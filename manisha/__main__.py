@@ -1338,6 +1338,7 @@ class App:
         if self.speech is not None:
             self.speech.close()
             self.speech = None
+        self.missions.close()
         self.root.destroy()
 
     def _skills_page(self):
