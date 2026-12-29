@@ -41,7 +41,8 @@ def _safe_member_path(info, model_id):
     if not name or "\\" in name:
         raise ValueError("Model archive contains an unsafe path.")
     relative = PurePosixPath(name)
-    if relative.is_absolute() or any(part in {"", ".", ".."} for part in relative.parts):
+    raw_parts = name.rstrip("/").split("/")
+    if relative.is_absolute() or any(part in {"", ".", ".."} for part in raw_parts) or any(part in {"", ".", ".."} for part in relative.parts):
         raise ValueError("Model archive contains an unsafe path.")
     if not relative.parts or relative.parts[0] != model_id or ":" in relative.parts[0]:
         raise ValueError("Model archive contains an unexpected top-level folder.")
