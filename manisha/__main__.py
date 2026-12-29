@@ -230,8 +230,9 @@ class App:
             return
         registry = self._excel_tool_registry()
         tools = registry.openai_tools() if registry else None
+        request_history = list(self.history)
         if not registry:
-            self.history.insert(0, {
+            request_history.insert(0, {
                 "role": "system",
                 "content": "No Excel workbook is currently selected. If the user asks for workbook analysis, ask them to select it in the Excel section first. Never claim to have inspected a file you cannot access.",
             })
@@ -239,7 +240,7 @@ class App:
         self.status.configure(text="● CONNECTING TO AI", fg=ACCENT)
         threading.Thread(
             target=self._ask_provider,
-            args=(config, key, list(self.history), registry, tools),
+            args=(config, key, request_history, registry, tools),
             daemon=True,
         ).start()
 
