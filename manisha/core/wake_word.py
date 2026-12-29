@@ -12,7 +12,7 @@ from pathlib import Path
 
 
 def _normalize_phrase(value):
-    return " ".join(re.findall(r"[^\\W_]+", str(value).casefold(), flags=re.UNICODE))
+    return " ".join(re.findall(r"[^\W_]+", str(value).casefold(), flags=re.UNICODE))
 
 
 def _wake_variants(wake_word):
@@ -37,9 +37,9 @@ def contains_wake_word(transcript, wake_word="manisha"):
 def remove_wake_word(transcript, wake_word="manisha"):
     """Return speech after the first standalone wake phrase, including Hindi transcripts."""
     for phrase in _wake_variants(wake_word):
-        pattern = r"(?<!\\w)" + r"\\s+".join(
+        pattern = r"(?<!\w)" + r"\s+".join(
             re.escape(part) for part in phrase.split()
-        ) + r"(?!\\w)"
+        ) + r"(?!\w)"
         match = re.search(pattern, str(transcript), flags=re.IGNORECASE | re.UNICODE)
         if match:
             return str(transcript)[match.end():].lstrip(" ,.:;!?-").strip()
