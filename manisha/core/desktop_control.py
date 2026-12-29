@@ -14,7 +14,7 @@ _SAFE_KEYS = {
     "enter", "tab", "esc", "left", "right", "up", "down",
     "backspace", "delete", "home", "end", "pageup", "pagedown", "space",
 }
-_SAFE_SHORTCUTS = {"ctrl+a", "ctrl+z", "ctrl+y"}
+_SAFE_SHORTCUTS = {"ctrl+a", "ctrl+c", "ctrl+z", "ctrl+y"}
 
 
 class DesktopController:
