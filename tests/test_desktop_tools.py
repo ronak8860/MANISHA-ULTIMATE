@@ -128,3 +128,17 @@ def test_irreversible_or_external_tasks_block_desktop_actions(request):
     with pytest.raises(DesktopControlError, match="sensitive or irreversible"):
         call(registry, "desktop.press_key", {"key": "enter"}, session)
     assert backend.actions == []
+
+
+def test_click_rejects_numbers_not_written_as_a_coordinate_pair():
+    registry, backend, session = make_registry("My order is 120 and date is 240. Click the button.")
+    with pytest.raises(DesktopControlError, match="explicitly supplied"):
+        call(registry, "desktop.click", {"x": 120, "y": 240}, session)
+    assert backend.actions == []
+
+
+def test_type_text_requires_exact_case_sensitive_user_text():
+    registry, backend, session = make_registry('Type "Hello MANISHA" into Notepad.')
+    with pytest.raises(DesktopControlError, match="exactly match"):
+        call(registry, "desktop.type_text", {"text": "hello manisha"}, session)
+    assert backend.actions == []
