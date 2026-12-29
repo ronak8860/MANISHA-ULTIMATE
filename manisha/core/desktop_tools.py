@@ -54,13 +54,12 @@ def register_desktop_tools(registry, controller, *, user_request):
                 "Desktop keyboard control is disabled for sensitive or irreversible tasks."
             )
         key = payload["key"]
-        key_pattern = re.escape(key).replace(r"\\+", r"\\s*\\+\\s*")
-        explicitly_pressed = re.search(
-            rf"\\b(?:press|hit|tap)\\s+(?:the\\s+)?{key_pattern}\\b",
-            request,
-            re.IGNORECASE,
+        normalized_request = re.sub(r"[^a-z0-9]", "", request.casefold())
+        normalized_key = re.sub(r"[^a-z0-9]", "", key.casefold())
+        has_action_verb = bool(
+            re.search(r"\b(?:press|hit|tap)\b", request, re.IGNORECASE)
         )
-        if not explicitly_pressed:
+        if not has_action_verb or normalized_key not in normalized_request:
             raise DesktopControlError(
                 "The requested key or shortcut must be explicitly named by the user."
             )
@@ -75,7 +74,7 @@ def register_desktop_tools(registry, controller, *, user_request):
         amount = payload["amount"]
         direction = "up" if amount > 0 else "down" if amount < 0 else ""
         if not direction or not re.search(
-            rf"\\bscroll(?:\\s+(?:the\\s+)?(?:page|window))?\\s+{direction}\\b",
+            rf"\bscroll(?:\s+(?:the\s+)?(?:page|window))?\s+{direction}\b",
             request,
             re.IGNORECASE,
         ):
