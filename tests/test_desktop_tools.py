@@ -113,6 +113,18 @@ def test_type_text_still_refuses_password_fields():
 ])
 def test_sensitive_payment_tasks_block_all_desktop_actions(tool, payload):
     registry, backend, session = make_registry("Please complete the payment.")
-    with pytest.raises(DesktopControlError, match="payment or credential"):
+    with pytest.raises(DesktopControlError, match="sensitive or irreversible"):
         call(registry, tool, payload, session)
+    assert backend.actions == []
+
+
+@pytest.mark.parametrize("request", [
+    "Delete the selected file.",
+    "Send this message.",
+    "Install the requested software.",
+])
+def test_irreversible_or_external_tasks_block_desktop_actions(request):
+    registry, backend, session = make_registry(request)
+    with pytest.raises(DesktopControlError, match="sensitive or irreversible"):
+        call(registry, "desktop.press_key", {"key": "enter"}, session)
     assert backend.actions == []
