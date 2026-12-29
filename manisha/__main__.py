@@ -477,6 +477,42 @@ class App:
         self._label(voice_panel, "Download a small offline model here or choose an existing folder. Audio stays local and is never saved by wake detection.", 9, MUTED).pack(anchor="w", pady=(8, 0))
         speech_enabled = tk.BooleanVar(value=current.get("speech_enabled", "false").casefold() == "true")
         speech_rate = tk.IntVar(value=int(current.get("speech_rate", "175")))
+        voice_row = tk.Frame(voice_panel, bg=PANEL)
+        voice_row.pack(fill="x", pady=(10, 0))
+        self._label(voice_row, "Windows speaking voice", 9, MUTED, True).pack(side="left", padx=(0, 12))
+        voice_labels = ["System default"]
+        voice_ids = {"System default": ""}
+        voice_status = "Installed voices are listed from Windows."
+        voice_probe = None
+        try:
+            voice_probe = SpeechController(rate=speech_rate.get())
+            installed_voices = voice_probe.list_voices(timeout=3)
+            for item in installed_voices:
+                language_hint = ", ".join(item["languages"])
+                label = item["name"] + (f" ({language_hint})" if language_hint else "")
+                if label in voice_ids:
+                    label += f" [{len(voice_labels)}]"
+                voice_labels.append(label)
+                voice_ids[label] = item["id"]
+            if not installed_voices:
+                voice_status = "No installed Windows voices were detected."
+        except Exception as exc:
+            voice_status = "Could not read Windows voices: " + str(exc)[:90]
+        finally:
+            if voice_probe is not None:
+                voice_probe.close()
+        selected_voice = next(
+            (label for label, voice_id in voice_ids.items()
+             if voice_id and voice_id == current.get("speech_voice_id", "")),
+            "System default",
+        )
+        speech_voice = tk.StringVar(value=selected_voice)
+        voice_picker = ttk.Combobox(
+            voice_row, textvariable=speech_voice, values=voice_labels,
+            state="readonly", width=42,
+        )
+        voice_picker.pack(side="left")
+        self._label(voice_panel, voice_status, 9, MUTED).pack(anchor="w", pady=(5, 0))
         rate_row = tk.Frame(voice_panel, bg=PANEL)
         rate_row.pack(fill="x", pady=(10, 0))
         self._label(rate_row, "Speaking speed", 9, MUTED, True).pack(side="left", padx=(0, 12))
@@ -492,7 +528,7 @@ class App:
         self._button(voice_panel, "Stop speaking", self._stop_speaking).pack(anchor="w", pady=(6, 0))
         self._button(
             voice_panel, "Save voice reply preference",
-            lambda: self._save_speech_preference(speech_enabled, speech_rate),
+            lambda: self._save_speech_preference(speech_enabled, speech_rate, speech_voice, voice_ids),
         ).pack(anchor="w", pady=(6, 0))
         self._label(
             voice_panel,
@@ -508,6 +544,7 @@ class App:
                 data["wake_model_language"] = model_language.get().strip().casefold()
                 data["speech_enabled"] = "true" if speech_enabled.get() else "false"
                 data["speech_rate"] = str(speech_rate.get())
+                data["speech_voice_id"] = voice_ids.get(speech_voice.get(), "")
                 self.settings.save(data, secret.get())
                 if not speech_enabled.get():
                     self._stop_speaking()
@@ -627,9 +664,14 @@ class App:
         if hasattr(self, "wake_status_label") and self.wake_status_label.winfo_exists():
             self.wake_status_label.configure(text="Microphone wake word is OFF", fg=MUTED)
 
-    def _save_speech_preference(self, enabled, rate):
+    def _save_speech_preference(self, enabled, rate, voice, voice_ids):
         try:
-            self.settings.save_speech_settings(enabled.get(), rate=rate.get())
+            self.settings.save_speech_settings(
+                enabled.get(), rate=rate.get(), voice_id=voice_ids.get(voice.get(), "")
+            )
+            if self.speech is not None:
+                self.speech.close()
+                self.speech = None
             if not enabled.get():
                 self._stop_speaking()
             messagebox.showinfo("MANISHA Voice", "Offline speech preference saved.")
@@ -640,7 +682,11 @@ class App:
         if self.settings.load().get("speech_enabled", "false").casefold() != "true":
             return
         if self.speech is None:
-            self.speech = SpeechController(rate=int(self.settings.load().get("speech_rate", "175")))
+            current = self.settings.load()
+            self.speech = SpeechController(
+                rate=int(current.get("speech_rate", "175")),
+                voice_id=current.get("speech_voice_id", ""),
+            )
         if not self.speech.speak(message) and self.speech.error:
             self.status.configure(text="● OFFLINE SPEECH UNAVAILABLE", fg="#ff9b8f")
 

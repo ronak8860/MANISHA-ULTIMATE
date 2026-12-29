@@ -51,3 +51,11 @@ def test_speech_rate_rejects_out_of_range_values(tmp_path):
     store = SettingsStore(tmp_path, secret_backend=None)
     with pytest.raises(ValueError):
         store.save_speech_settings(True, rate=400)
+
+
+
+def test_selected_speech_voice_is_persisted_without_provider_setup(tmp_path):
+    store = SettingsStore(tmp_path, secret_backend=None)
+    saved = store.save_speech_settings(True, rate=180, voice_id="voice-hi")
+    assert saved["speech_voice_id"] == "voice-hi"
+    assert store.load()["speech_voice_id"] == "voice-hi"
