@@ -109,3 +109,74 @@ def test_controller_refuses_unknown_operation():
     with pytest.raises(DesktopControlError, match="not supported"):
         controller.operate_control("Language", "submit")
     assert backend.actions == []
+
+
+class FakeUIAControl:
+    def __init__(self, name, control_type, state=0):
+        self.element_info = type("Info", (), {"name": name, "control_type": control_type})()
+        self.state = state
+        self.visible = True
+        self.enabled = True
+        self.selected = None
+        self.toggled = 0
+
+    def is_visible(self):
+        return self.visible
+
+    def is_enabled(self):
+        return self.enabled
+
+    def select(self, value=None):
+        self.selected = value
+
+    def selected_text(self):
+        return [self.selected] if self.selected is not None else []
+
+    def get_toggle_state(self):
+        return self.state
+
+    def toggle(self):
+        self.state = 1 - self.state
+        self.toggled += 1
+
+    def is_selected(self):
+        return self.state == 1
+
+
+def make_windows_backend(control):
+    from manisha.core.desktop_control import WindowsDesktopBackend
+    backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
+    backend._active_controls = lambda: ([], [control])
+    return backend
+
+
+def test_windows_backend_selects_and_verifies_combo_option():
+    control = FakeUIAControl("Language", "ComboBox")
+    backend = make_windows_backend(control)
+    backend.operate_control("Language", "select_option", "English")
+    assert control.selected == "English"
+
+
+def test_windows_backend_changes_checkbox_only_when_needed_and_verifies():
+    control = FakeUIAControl("Enable listening", "CheckBox", state=0)
+    backend = make_windows_backend(control)
+    backend.operate_control("Enable listening", "set_checkbox", True)
+    assert control.state == 1
+    assert control.toggled == 1
+    backend.operate_control("Enable listening", "set_checkbox", True)
+    assert control.toggled == 1
+
+
+def test_windows_backend_selects_and_verifies_radio_option():
+    control = FakeUIAControl("Remember me", "RadioButton", state=0)
+    backend = make_windows_backend(control)
+    backend.operate_control("Remember me", "select_radio")
+    assert control.state == 0
+    assert control.is_selected() is False
+
+
+def test_windows_backend_refuses_control_type_mismatch():
+    control = FakeUIAControl("Language", "Edit")
+    backend = make_windows_backend(control)
+    with pytest.raises(DesktopControlError, match="does not match"):
+        backend.operate_control("Language", "select_option", "English")
