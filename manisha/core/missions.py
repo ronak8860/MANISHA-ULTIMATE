@@ -88,7 +88,7 @@ class MissionStore:
         return [self._decode(row) for row in rows]
 
     def transition(self, mission_id, new_status, expected_status=None, reason=None):
-        if new_status not in MISSION_STATES:
+        if not isinstance(new_status, str) or new_status not in MISSION_STATES:
             raise InvalidMissionTransition(f"Unknown mission status: {new_status}")
         if reason is not None and not isinstance(reason, str):
             raise ValueError("Mission transition reason must be text.")
