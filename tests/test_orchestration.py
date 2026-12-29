@@ -1,0 +1,126 @@
+import pytest
+
+from manisha.core.missions import MissionStore
+from manisha.core.orchestration import (
+    MissionPlanError, MissionRunner, SpecialistError, SpecialistRegistry,
+    validate_mission_plan,
+)
+
+
+def plan(steps=None):
+    return {"steps": steps or [
+        {"id": "research", "title": "Gather facts", "specialist": "research",
+         "capability": "research.summarize", "input": {"topic": "dispatch SLA"}},
+        {"id": "qa", "title": "Check result", "specialist": "qa",
+         "capability": "qa.review", "input": {"strict": True}},
+    ]}
+
+
+def specialists(calls):
+    registry = SpecialistRegistry()
+    registry.register(
+        "research", {"research.summarize"},
+        lambda capability, payload: calls.append((capability, payload)) or {"summary": "ready"},
+    )
+    registry.register(
+        "qa", {"qa.review"},
+        lambda capability, payload: calls.append((capability, payload)) or {"passed": True},
+    )
+    return registry
+
+
+def test_specialist_registry_only_dispatches_registered_capabilities():
+    calls = []
+    registry = specialists(calls)
+    assert registry.dispatch("research", "research.summarize", {"topic": "SLA"}) == {"summary": "ready"}
+    with pytest.raises(SpecialistError, match="not allowed"):
+        registry.dispatch("research", "qa.review", {})
+    with pytest.raises(SpecialistError, match="not registered"):
+        registry.dispatch("shell", "run.command", {})
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("bad_plan", [
+    None, {}, {"steps": []}, {"steps": [{}]},
+    {"steps": [{"id": "x", "title": "Run", "specialist": "shell",
+                "capability": "shell.exec", "command": "whoami"}]},
+    {"steps": [
+        {"id": "same", "title": "One", "specialist": "research", "capability": "research.summarize"},
+        {"id": "same", "title": "Two", "specialist": "research", "capability": "research.summarize"},
+    ]},
+])
+def test_mission_plan_rejects_invalid_or_executable_payloads(bad_plan):
+    with pytest.raises(MissionPlanError):
+        validate_mission_plan(bad_plan)
+
+
+def test_mission_runner_executes_steps_and_persists_progress_and_results(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    calls = []
+    mission_id = store.create("Prepare dispatch brief", plan=plan())
+    result = MissionRunner(store, specialists(calls)).run(mission_id)
+
+    assert result["status"] == "COMPLETED"
+    assert result["mission"]["progress"] == 100
+    assert [call[0] for call in calls] == ["research.summarize", "qa.review"]
+    steps = store.list_step_runs(mission_id)
+    assert [step["status"] for step in steps] == ["COMPLETED", "COMPLETED"]
+    assert steps[0]["result"] == {"summary": "ready"}
+    assert any(event["event_type"] == "step_completed" for event in store.list_events(mission_id))
+
+
+def test_mission_runner_blocks_on_specialist_error_and_resumes_after_fix(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Prepare dispatch brief", plan=plan())
+    registry = SpecialistRegistry()
+    attempts = {"count": 0}
+
+    def flaky(capability, payload):
+        attempts["count"] += 1
+        if attempts["count"] == 1:
+            raise RuntimeError("provider temporarily unavailable")
+        return {"ok": True}
+
+    registry.register("research", {"research.summarize"}, flaky)
+    registry.register("qa", {"qa.review"}, lambda capability, payload: {"passed": True})
+    runner = MissionRunner(store, registry)
+
+    blocked = runner.run(mission_id)
+    assert blocked["status"] == "BLOCKED"
+    assert store.get(mission_id)["status"] == "BLOCKED"
+    assert store.list_step_runs(mission_id)[0]["attempts"] == 1
+
+    resumed = runner.run(mission_id)
+    assert resumed["status"] == "COMPLETED"
+    assert store.list_step_runs(mission_id)[0]["attempts"] == 2
+
+
+def test_mission_runner_pause_is_persisted_before_next_step(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    calls = []
+    mission_id = store.create("Prepare dispatch brief", plan=plan())
+    result = MissionRunner(store, specialists(calls)).run(mission_id, should_stop=lambda: True)
+    assert result["status"] == "PAUSED"
+    assert store.get(mission_id)["progress"] == 0
+    assert calls == []
+
+
+def test_mission_runner_does_not_repeat_completed_steps_on_resume(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    calls = []
+    mission_id = store.create("Prepare dispatch brief", plan=plan())
+    runner = MissionRunner(store, specialists(calls))
+    runner.run(mission_id)
+    assert len(calls) == 2
+    assert runner.run(mission_id)["status"] == "COMPLETED"
+    assert len(calls) == 2
+
+
+def test_specialist_registry_rejects_duplicate_and_invalid_registration():
+    registry = SpecialistRegistry()
+    handler = lambda capability, payload: {}
+    registry.register("research", {"research.summarize"}, handler)
+    with pytest.raises(ValueError, match="already registered"):
+        registry.register("research", {"research.summarize"}, handler)
+    with pytest.raises(ValueError):
+        registry.register("bad name", {"research.summarize"}, handler)

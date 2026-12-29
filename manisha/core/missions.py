@@ -32,7 +32,7 @@ def _now():
 
 
 class MissionStore:
-    """Stores mission plans, progress and immutable activity events."""
+    """Stores mission plans, progress, step results and immutable activity events."""
 
     def __init__(self, path):
         self.path = Path(path)
@@ -51,7 +51,6 @@ class MissionStore:
                 updated_at TEXT NOT NULL
             )
         """)
-        # Upgrade databases created by earlier MANISHA versions without data loss.
         columns = {row["name"] for row in self.db.execute("PRAGMA table_info(missions)")}
         if "progress" not in columns:
             self.db.execute(
@@ -74,6 +73,25 @@ class MissionStore:
             "CREATE INDEX IF NOT EXISTS idx_mission_events_mission_id_id "
             "ON mission_events(mission_id, id)"
         )
+        self.db.execute("""
+            CREATE TABLE IF NOT EXISTS mission_step_runs (
+                mission_id INTEGER NOT NULL,
+                step_id TEXT NOT NULL,
+                ordinal INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                specialist TEXT NOT NULL,
+                capability TEXT NOT NULL,
+                input_json TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'PENDING',
+                attempts INTEGER NOT NULL DEFAULT 0,
+                result_json TEXT,
+                error TEXT,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY(mission_id, step_id),
+                UNIQUE(mission_id, ordinal),
+                FOREIGN KEY(mission_id) REFERENCES missions(id)
+            )
+        """)
         self.db.commit()
 
     def _record_event(self, mission_id, event_type, *, from_status=None,
@@ -139,6 +157,107 @@ class MissionStore:
             (mission_id, limit),
         ).fetchall()
         return [dict(row) for row in reversed(rows)]
+
+    def initialize_step_runs(self, mission_id, steps):
+        """Persist a validated plan once; retries reuse its original step definitions."""
+        if self.db.execute("SELECT 1 FROM missions WHERE id=?", (mission_id,)).fetchone() is None:
+            raise KeyError(mission_id)
+        existing = self.db.execute(
+            "SELECT step_id,ordinal,title,specialist,capability,input_json "
+            "FROM mission_step_runs WHERE mission_id=? ORDER BY ordinal",
+            (mission_id,),
+        ).fetchall()
+        expected = [
+            (s["id"], i, s["title"], s["specialist"], s["capability"],
+             json.dumps(s.get("input", {}), ensure_ascii=False, sort_keys=True))
+            for i, s in enumerate(steps)
+        ]
+        if existing:
+            actual = [tuple(row) for row in existing]
+            if actual != expected:
+                raise ValueError("Stored mission steps differ from the saved plan; refusing to replace execution history.")
+            return
+        now = _now()
+        self.db.executemany(
+            """INSERT INTO mission_step_runs
+               (mission_id,step_id,ordinal,title,specialist,capability,input_json,updated_at)
+               VALUES(?,?,?,?,?,?,?,?)""",
+            [(mission_id, *step, now) for step in expected],
+        )
+        self.db.commit()
+
+    def list_step_runs(self, mission_id):
+        if self.db.execute("SELECT 1 FROM missions WHERE id=?", (mission_id,)).fetchone() is None:
+            raise KeyError(mission_id)
+        rows = self.db.execute(
+            """SELECT step_id,ordinal,title,specialist,capability,input_json,status,
+                      attempts,result_json,error,updated_at
+               FROM mission_step_runs WHERE mission_id=? ORDER BY ordinal""",
+            (mission_id,),
+        ).fetchall()
+        result = []
+        for row in rows:
+            item = dict(row)
+            item["input"] = json.loads(item.pop("input_json"))
+            item["result"] = json.loads(item.pop("result_json")) if item["result_json"] else None
+            result.append(item)
+        return result
+
+    def record_step_started(self, mission_id, step_id):
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            row = self.db.execute(
+                "SELECT status,attempts FROM mission_step_runs WHERE mission_id=? AND step_id=?",
+                (mission_id, step_id),
+            ).fetchone()
+            if row is None:
+                raise KeyError(step_id)
+            if row["status"] == "COMPLETED":
+                self.db.commit()
+                return row["attempts"]
+            attempts = row["attempts"] + 1
+            self.db.execute(
+                """UPDATE mission_step_runs SET status='RUNNING',attempts=?,error=NULL,
+                   updated_at=? WHERE mission_id=? AND step_id=?""",
+                (attempts, _now(), mission_id, step_id),
+            )
+            self._record_event(mission_id, "step_started", detail=f"{step_id} attempt {attempts}")
+            self.db.commit()
+            return attempts
+        except Exception:
+            self.db.rollback()
+            raise
+
+    def record_step_finished(self, mission_id, step_id, *, result=None, error=None):
+        if (result is None) == (error is None):
+            raise ValueError("Provide exactly one of result or error.")
+        try:
+            result_json = json.dumps(result, ensure_ascii=False, default=str) if error is None else None
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Step result must be JSON serializable.") from exc
+        clean_error = str(error)[:2000] if error is not None else None
+        status = "COMPLETED" if error is None else "FAILED"
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            row = self.db.execute(
+                "SELECT status FROM mission_step_runs WHERE mission_id=? AND step_id=?",
+                (mission_id, step_id),
+            ).fetchone()
+            if row is None:
+                raise KeyError(step_id)
+            self.db.execute(
+                """UPDATE mission_step_runs SET status=?,result_json=?,error=?,updated_at=?
+                   WHERE mission_id=? AND step_id=?""",
+                (status, result_json, clean_error, _now(), mission_id, step_id),
+            )
+            self._record_event(
+                mission_id, "step_completed" if error is None else "step_failed",
+                detail=step_id if error is None else f"{step_id}: {clean_error}",
+            )
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
 
     def update_progress(self, mission_id, progress, detail=None):
         if isinstance(progress, bool) or not isinstance(progress, int) or not 0 <= progress <= 100:

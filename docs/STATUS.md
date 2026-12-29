@@ -5,7 +5,7 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 | Area | Status | Notes |
 |---|---|---|
 | Windows desktop GUI | IMPLEMENTED | Tkinter control center; Windows runtime smoke test still required. |
-| Local task store and Mission Control | PARTIALLY IMPLEMENTED | SQLite mission state, validated transitions, persisted progress, append-only activity events, legacy DB migration and Tkinter Mission Tracker UI with manual progress/status controls, pause/resume and event history; automatic planner updates and agent orchestration remain incomplete. |
+| Local task store and Mission Control | PARTIALLY IMPLEMENTED | SQLite mission state, validated transitions, persisted progress, append-only activity events, legacy DB migration, manual UI controls, plus a tested sequential mission runner with persisted step attempts/results, automatic progress, pause and retry; UI launch of planned missions remains to be wired. |
 | AI chat and provider routing | NEEDS CONFIGURATION | OpenAI-compatible provider support; user must configure a provider and key locally. Free-tier availability is provider-dependent. |
 | Tool calling | IMPLEMENTED | Typed tool registry, bounded tool rounds and policy-gated execution. |
 | Full Control Mode | PARTIALLY IMPLEMENTED | Task-scoped routine desktop actions; payment and credential automation denied; consequential actions remain gated. |
@@ -17,10 +17,10 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 | Wake word and offline speech | PARTIALLY IMPLEMENTED | Optional local Vosk wake listener and Windows speech output; language model and microphone setup required. |
 | Memory | PARTIALLY IMPLEMENTED | Local SQLite categories, source/confidence/scope/expiry, search, delete and JSON export; full user-facing controls and migrations remain. |
 | Excel | PARTIALLY IMPLEMENTED | Workbook inspection/read tools plus formula/fill/chart utilities; workbook-specific write verification and native PivotTables remain incomplete. |
-| Multi-agent specialist orchestration | NOT IMPLEMENTED | No bounded specialist-agent delegation runtime yet. |
+| Multi-agent specialist orchestration | PARTIALLY IMPLEMENTED | Trusted-code specialist registry with capability allowlists and sequential mission dispatch; no autonomous LLM delegation or built-in provider-backed agents yet. |
 | Skill Factory and Digital Twin | PARTIALLY IMPLEMENTED | Read-only inventory replenishment scenario calculator exists; no isolated skill sandbox or broader digital-twin simulation runtime. |
 | Uniware, GeM, email and calendar integrations | NEEDS CONFIGURATION / NOT IMPLEMENTED | No verified production connector or credentials; do not assume these workflows can mutate external systems. |
-| Windows installer | IMPLEMENTED / CI VERIFIED | Windows Actions build and installer artifact succeeded for the current main build; each new release commit must pass again. |
+| Windows installer | IMPLEMENTED / CI VERIFIED | Windows Actions build and installer artifact succeeded for the last verified commit; every new release commit must pass again. |
 | Complete 60-skill product | NOT COMPLETE | The skill matrix is a roadmap/status inventory, not evidence that all skills exist. |
 
 ## Release verification
