@@ -11,6 +11,7 @@ from manisha.core.ai import chat_completion, ProviderError
 from manisha.core.app_launcher import launch_app, parse_launch_command, AppLaunchError
 from manisha.core.tool_registry import ToolRegistry
 from manisha.tools.excel import ExcelTools
+from manisha.core.memory import MemoryStore, MemoryValidationError
 
 BG = "#10141d"
 PANEL = "#171e2b"
@@ -21,11 +22,12 @@ ACCENT = "#6c8cff"
 GREEN = "#35c99a"
 
 class App:
-    NAV = ("Dashboard", "AI Chat", "Excel", "Mission Control", "Skills", "Settings", "Diagnostics")
+    NAV = ("Dashboard", "AI Chat", "Excel", "Memory", "Mission Control", "Skills", "Settings", "Diagnostics")
 
     def __init__(self, root):
         APP_DIR.mkdir(parents=True, exist_ok=True)
         self.store = TaskStore(DB_PATH)
+        self.memory = MemoryStore(DB_PATH)
         self.settings = SettingsStore(APP_DIR)
         self.root = root
         self.history = []
@@ -108,6 +110,7 @@ class App:
         if page == "Dashboard": self._dashboard()
         elif page == "AI Chat": self._chat_page()
         elif page == "Excel": self._excel_page()
+        elif page == "Memory": self._memory_page()
         elif page == "Mission Control": self._mission_page()
         elif page == "Skills": self._skills_page()
         elif page == "Settings": self._settings_page()
@@ -292,6 +295,111 @@ class App:
         self.task_list.delete(0, "end")
         for task_id, title, state in self.store.list():
             self.task_list.insert("end", f"#{task_id}   [{state.upper()}]   {title}")
+
+
+    def _memory_page(self):
+        self._heading("Memory Center", "Manage what MANISHA stores locally. Nothing here is sent to an AI provider.")
+        toolbar = tk.Frame(self.content, bg=BG)
+        toolbar.pack(fill="x", pady=(0, 10))
+        self.memory_search = tk.Entry(toolbar, bg=PANEL_ALT, fg=TEXT, insertbackground=TEXT,
+                                      relief="flat", font=("Segoe UI", 10))
+        self.memory_search.pack(side="left", fill="x", expand=True, ipady=10, padx=(0, 8))
+        self.memory_search.insert(0, "Search saved memories...")
+        self.memory_search.bind("<Return>", lambda event: self.refresh_memories())
+        self._button(toolbar, "Search", self.refresh_memories, True).pack(side="left", padx=4)
+        self._button(toolbar, "Clear", self._clear_memory_search).pack(side="left", padx=4)
+
+        form = tk.Frame(self.content, bg=PANEL, padx=14, pady=14)
+        form.pack(fill="x", pady=(0, 12))
+        self.memory_category = ttk.Combobox(
+            form, values=("preference", "project", "semantic", "procedural", "episodic", "working"),
+            state="readonly", width=14
+        )
+        self.memory_category.set("preference")
+        self.memory_category.pack(side="left", padx=(0, 8))
+        self.memory_scope = tk.Entry(form, bg=PANEL_ALT, fg=TEXT, insertbackground=TEXT,
+                                     relief="flat", width=16)
+        self.memory_scope.insert(0, "global")
+        self.memory_scope.pack(side="left", padx=(0, 8), ipady=8)
+        self.memory_content = tk.Entry(form, bg=PANEL_ALT, fg=TEXT, insertbackground=TEXT,
+                                       relief="flat", font=("Segoe UI", 10))
+        self.memory_content.pack(side="left", fill="x", expand=True, padx=(0, 8), ipady=9)
+        self.memory_content.bind("<Return>", lambda event: self.add_memory())
+        self._button(form, "Save memory", self.add_memory, True).pack(side="right")
+
+        columns = ("id", "category", "content", "scope", "source", "created")
+        self.memory_table = ttk.Treeview(self.content, columns=columns, show="headings", selectmode="browse")
+        for key, label, width in (
+            ("id", "ID", 55), ("category", "CATEGORY", 105), ("content", "MEMORY", 340),
+            ("scope", "SCOPE", 105), ("source", "SOURCE", 90), ("created", "SAVED", 145)
+        ):
+            self.memory_table.heading(key, text=label)
+            self.memory_table.column(key, width=width, anchor="w")
+        self.memory_table.pack(fill="both", expand=True)
+        footer = tk.Frame(self.content, bg=BG)
+        footer.pack(fill="x", pady=(10, 0))
+        self._button(footer, "Delete selected", self.delete_memory).pack(side="left")
+        self._button(footer, "Export JSON", self.export_memories).pack(side="left", padx=8)
+        self._label(footer, "Local SQLite storage · secrets and OTP patterns are blocked", 9, MUTED).pack(side="right")
+        self.refresh_memories()
+
+    def _clear_memory_search(self):
+        self.memory_search.delete(0, "end")
+        self.refresh_memories()
+
+    def refresh_memories(self):
+        if not hasattr(self, "memory_table") or not self.memory_table.winfo_exists():
+            return
+        self.memory_table.delete(*self.memory_table.get_children())
+        query = self.memory_search.get().strip()
+        records = self.memory.search(query) if query and query != "Search saved memories..." else self.memory.list()
+        for item in records:
+            created = item["created_at"].replace("T", " ")[:16]
+            self.memory_table.insert(
+                "", "end", iid=str(item["id"]),
+                values=(item["id"], item["category"], item["content"], item["scope"], item["source"], created)
+            )
+
+    def add_memory(self):
+        content = self.memory_content.get().strip()
+        try:
+            self.memory.add(
+                category=self.memory_category.get(),
+                content=content,
+                source="user",
+                scope=self.memory_scope.get().strip() or "global",
+            )
+            self.memory_content.delete(0, "end")
+            self.refresh_memories()
+            self.status.configure(text="● MEMORY SAVED LOCALLY", fg=GREEN)
+        except MemoryValidationError as exc:
+            messagebox.showwarning("Memory not saved", str(exc))
+
+    def delete_memory(self):
+        selected = self.memory_table.selection()
+        if not selected:
+            messagebox.showinfo("Memory Center", "Select a memory to delete.")
+            return
+        memory_id = int(selected[0])
+        if not messagebox.askyesno("Delete memory", "Delete the selected memory permanently?"):
+            return
+        self.memory.delete(memory_id)
+        self.refresh_memories()
+        self.status.configure(text="● MEMORY DELETED", fg=GREEN)
+
+    def export_memories(self):
+        destination = filedialog.asksaveasfilename(
+            title="Export MANISHA memories",
+            defaultextension=".json",
+            filetypes=[("JSON files", "*.json")],
+        )
+        if not destination:
+            return
+        try:
+            Path(destination).write_text(self.memory.export_json(), encoding="utf-8")
+            messagebox.showinfo("Memory Center", "Memory export completed.")
+        except OSError as exc:
+            messagebox.showerror("Memory export", str(exc))
 
     def _settings_page(self):
         self._heading("Settings", "Provider credentials are stored separately from ordinary app settings.")
