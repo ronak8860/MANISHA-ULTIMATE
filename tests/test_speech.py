@@ -136,13 +136,18 @@ def test_speech_controller_applies_selected_installed_voice():
     assert engine.properties["voice"] == "voice-hi"
 
 
-def test_speech_controller_rejects_voice_id_not_installed():
-    import pytest
+def test_speech_controller_falls_back_when_selected_voice_is_not_installed():
     engine = FakeEngine()
-    engine.getProperty = lambda key: []
-    controller = SpeechController(engine_factory=lambda: engine, voice_id="missing", poll_interval=0.001)
+    engine.getProperty = lambda key: [] if key == "voices" else None
+    controller = SpeechController(
+        engine_factory=lambda: engine, voice_id="missing", poll_interval=0.001
+    )
+    assert controller.speak("Hello")
     assert controller.wait_until_idle(timeout=1)
-    assert "not installed" in controller.error
+    assert controller.error == ""
+    assert "System default" in controller.voice_warning
+    assert engine.spoken == ["Hello"]
+    assert "voice" not in engine.properties
     controller.close()
 
 
