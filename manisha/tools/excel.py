@@ -61,6 +61,49 @@ class ExcelTools:
         return str(output)
 
     @staticmethod
+    def workbook_info(source):
+        """Return basic workbook structure without changing the source file."""
+        source = Path(source)
+        if not source.is_file():
+            raise FileNotFoundError(f"Workbook not found: {source}")
+        workbook = load_workbook(source, read_only=True, data_only=False)
+        try:
+            return {
+                "file_name": source.name,
+                "sheets": [
+                    {"name": sheet.title, "max_row": sheet.max_row, "max_column": sheet.max_column}
+                    for sheet in workbook.worksheets
+                ],
+            }
+        finally:
+            workbook.close()
+
+    @staticmethod
+    def read_range(source, sheet, cell_range, max_cells=500):
+        """Read a bounded range; the model cannot choose or alter the file path."""
+        min_col, min_row, max_col, max_row = ExcelTools._cell_range(cell_range)
+        if (max_col - min_col + 1) * (max_row - min_row + 1) > max_cells:
+            raise ValueError(f"Read range is too large; limit is {max_cells} cells.")
+        source = Path(source)
+        if not source.is_file():
+            raise FileNotFoundError(f"Workbook not found: {source}")
+        workbook = load_workbook(source, read_only=True, data_only=False)
+        try:
+            worksheet = ExcelTools._sheet(workbook, sheet)
+            rows = []
+            for row in worksheet.iter_rows(
+                min_row=min_row, max_row=max_row, min_col=min_col, max_col=max_col,
+                values_only=True,
+            ):
+                rows.append([
+                    value.isoformat() if hasattr(value, "isoformat") else value
+                    for value in row
+                ])
+            return {"sheet": sheet, "range": cell_range.upper(), "rows": rows}
+        finally:
+            workbook.close()
+
+    @staticmethod
     def put_formula(source, output, sheet, cell, formula):
         """Write one formula to exactly the requested worksheet cell."""
         target = ExcelTools._single_cell(cell)
