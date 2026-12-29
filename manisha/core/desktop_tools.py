@@ -323,3 +323,7 @@ def register_desktop_tools(registry, controller, *, user_request):
         action=policy,
         handler=type_text,
     )
+
+    # Choice controls share the same task session, exact-user-input guard and policy gate.
+    from manisha.core.browser_choice_tools import register_browser_choice_tools
+    register_browser_choice_tools(registry, controller, user_request=request)
