@@ -5,6 +5,10 @@ moving a real mouse or typing into the user's desktop.
 """
 from __future__ import annotations
 
+import ipaddress
+import webbrowser
+from urllib.parse import urlsplit
+
 
 class DesktopControlError(RuntimeError):
     """Raised when a desktop action is unsafe or unavailable."""
@@ -86,6 +90,28 @@ class DesktopController:
         if not isinstance(name, str) or not name.strip() or len(name.strip()) > 120:
             raise DesktopControlError("Control name must be non-empty and at most 120 characters.")
         self.backend.click_control(name.strip())
+
+    def open_url(self, url):
+        """Open an explicitly supplied public HTTP(S) URL in the default browser."""
+        self._authorize()
+        if not isinstance(url, str) or not url or len(url) > 2048 or any(ch.isspace() for ch in url):
+            raise DesktopControlError("Browser URL must be a valid HTTP(S) URL under 2048 characters.")
+        try:
+            parsed = urlsplit(url)
+            host = parsed.hostname
+            if parsed.scheme not in {"http", "https"} or not host or parsed.username or parsed.password:
+                raise ValueError("Unsupported URL form.")
+            if host.casefold() == "localhost" or host.casefold().endswith((".localhost", ".local", ".internal")):
+                raise ValueError("Local destinations are not allowed.")
+            try:
+                address = ipaddress.ip_address(host)
+            except ValueError:
+                address = None
+            if address is not None and not address.is_global:
+                raise ValueError("Non-public IP destinations are not allowed.")
+        except ValueError as exc:
+            raise DesktopControlError("Only public HTTP(S) URLs without embedded credentials are allowed.") from exc
+        self.backend.open_url(url)
 
 
 class WindowsDesktopBackend:
@@ -198,3 +224,11 @@ class WindowsDesktopBackend:
             raise
         except Exception as exc:
             raise DesktopControlError("Could not click the selected UI Automation control.") from exc
+
+    def open_url(self, url):
+        try:
+            opened = webbrowser.open(url, new=2, autoraise=True)
+        except Exception as exc:
+            raise DesktopControlError("Could not open the URL in the default browser.") from exc
+        if not opened:
+            raise DesktopControlError("The default browser did not accept the URL.")
