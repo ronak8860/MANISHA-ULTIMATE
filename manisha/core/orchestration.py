@@ -205,9 +205,17 @@ def register_mission_tools(tool_registry, mission_store, permission_context=None
             "status": "QUEUED",
         },
     )
+    def should_stop():
+        """Re-check live task authorization between mission steps; fail closed."""
+        try:
+            context = permission_context() or {}
+            return bool(context.get("emergency_stopped"))
+        except Exception:
+            return True
+
     tool_registry.register(
         name="mission.run",
-        description="Run or resume a saved mission sequentially with persisted progress and step outcomes.",
+        description="Run or resume a saved mission sequentially with persisted progress and step outcomes. Emergency Stop pauses before the next step.",
         input_schema={
             "type": "object",
             "properties": {
@@ -217,6 +225,8 @@ def register_mission_tools(tool_registry, mission_store, permission_context=None
             "additionalProperties": False,
         },
         action={"kind": "read", "scope": "local"},
-        handler=lambda payload: runner.run(payload["mission_id"]),
+        handler=lambda payload: runner.run(
+            payload["mission_id"], should_stop=should_stop
+        ),
     )
     return runner
