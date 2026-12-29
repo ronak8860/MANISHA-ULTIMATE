@@ -116,7 +116,7 @@ def test_speech_controller_lists_installed_voices_on_worker_thread():
     class Voice:
         id = "voice-en"
         name = "English Voice"
-        languages = [b"\\x05en-US"]
+        languages = [b"\x05en-US"]
 
     engine = FakeEngine()
     engine.getProperty = lambda key: [Voice()] if key == "voices" else None
