@@ -14,13 +14,14 @@ from pathlib import Path
 MEMORY_CATEGORIES = {
     "working", "episodic", "semantic", "procedural", "project", "preference"
 }
+_UNSET = object()
 _SECRET_PATTERNS = (
-    re.compile(r"(?i)\b(?:password|passwd|secret)\s*[:=]\s*\S+"),
-    re.compile(r"\bsk-[A-Za-z0-9_-]{16,}\b"),
-    re.compile(r"\bgsk_[A-Za-z0-9_-]{16,}\b"),
-    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
-    re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b"),
-    re.compile(r"(?i)\bOTP\s*(?:is|:|=)\s*\d{4,8}\b"),
+    re.compile(r"(?i)\\b(?:password|passwd|secret)\\s*[:=]\\s*\\S+"),
+    re.compile(r"\\bsk-[A-Za-z0-9_-]{16,}\\b"),
+    re.compile(r"\\bgsk_[A-Za-z0-9_-]{16,}\\b"),
+    re.compile(r"\\bgh[pousr]_[A-Za-z0-9]{20,}\\b"),
+    re.compile(r"\\bxox[baprs]-[A-Za-z0-9-]{10,}\\b"),
+    re.compile(r"(?i)\\bOTP\\s*(?:is|:|=)\\s*\\d{4,8}\\b"),
 )
 
 
@@ -29,6 +30,8 @@ class MemoryValidationError(ValueError):
 
 
 class MemoryStore:
+    """SQLite memory store with correction, expiry, and bounded review operations."""
+
     def __init__(self, database_path):
         self.database_path = Path(database_path)
         self.database_path.parent.mkdir(parents=True, exist_ok=True)
@@ -68,6 +71,10 @@ class MemoryStore:
                 "CREATE INDEX IF NOT EXISTS idx_memories_category_scope "
                 "ON memories(category, scope)"
             )
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_memories_expiry "
+                "ON memories(expires_at)"
+            )
 
     @staticmethod
     def _validate(category, content, source, confidence, scope, expires_at):
@@ -76,7 +83,9 @@ class MemoryStore:
         if not isinstance(content, str) or not content.strip() or len(content) > 4000:
             raise MemoryValidationError("Memory content must contain 1–4000 characters.")
         if any(pattern.search(content) for pattern in _SECRET_PATTERNS):
-            raise MemoryValidationError("This looks like a password, secret, token or OTP; it was not saved.")
+            raise MemoryValidationError(
+                "This looks like a password, secret, token or OTP; it was not saved."
+            )
         if not isinstance(source, str) or not source.strip() or len(source) > 120:
             raise MemoryValidationError("A source label of 1–120 characters is required.")
         if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not 0 <= confidence <= 1:
@@ -95,6 +104,30 @@ class MemoryStore:
     def _record(row):
         return dict(row)
 
+    @staticmethod
+    def _parse_time(value):
+        if isinstance(value, datetime):
+            parsed = value
+        elif isinstance(value, str):
+            try:
+                parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            except ValueError as exc:
+                raise MemoryValidationError("Time must be a valid ISO date/time.") from exc
+        else:
+            raise MemoryValidationError("Time must be a valid ISO date/time.")
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.astimezone(timezone.utc)
+
+    @classmethod
+    def _is_expired(cls, expires_at, now):
+        return bool(expires_at) and cls._parse_time(expires_at) <= now
+
+    @staticmethod
+    def _validate_limit(limit):
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
+            raise MemoryValidationError("Memory result limit must be an integer from 1 to 500.")
+
     def add(self, category, content, source="user", confidence=1.0,
             scope="global", expires_at=None):
         self._validate(category, content, source, confidence, scope, expires_at)
@@ -112,7 +145,40 @@ class MemoryStore:
             ).fetchone()
         return self._record(row)
 
-    def list(self, category=None, scope=None):
+    def update(self, memory_id, *, category=None, content=None, source=None,
+               confidence=None, scope=None, expires_at=_UNSET):
+        """Correct an existing record while preserving unspecified provenance fields."""
+        if isinstance(memory_id, bool) or not isinstance(memory_id, int) or memory_id <= 0:
+            raise MemoryValidationError("Memory ID must be a positive integer.")
+        with self._connection() as connection:
+            current = connection.execute(
+                "SELECT * FROM memories WHERE id = ?", (memory_id,)
+            ).fetchone()
+            if current is None:
+                return None
+            values = {
+                "category": current["category"] if category is None else category,
+                "content": current["content"] if content is None else content,
+                "source": current["source"] if source is None else source,
+                "confidence": current["confidence"] if confidence is None else confidence,
+                "scope": current["scope"] if scope is None else scope,
+                "expires_at": current["expires_at"] if expires_at is _UNSET else expires_at,
+            }
+            self._validate(**values)
+            connection.execute(
+                """UPDATE memories SET category=?, content=?, source=?, confidence=?,
+                   scope=?, expires_at=? WHERE id=?""",
+                (values["category"], values["content"].strip(), values["source"].strip(),
+                 float(values["confidence"]), values["scope"].strip(),
+                 values["expires_at"], memory_id),
+            )
+            row = connection.execute(
+                "SELECT * FROM memories WHERE id = ?", (memory_id,)
+            ).fetchone()
+        return self._record(row)
+
+    def list(self, category=None, scope=None, *, include_expired=False, limit=500):
+        self._validate_limit(limit)
         clauses, values = [], []
         if category is not None:
             if not isinstance(category, str) or category not in MEMORY_CATEGORIES:
@@ -120,6 +186,8 @@ class MemoryStore:
             clauses.append("category = ?")
             values.append(category)
         if scope is not None:
+            if not isinstance(scope, str) or not scope.strip():
+                raise MemoryValidationError("Scope must be a non-empty string.")
             clauses.append("scope = ?")
             values.append(scope)
         where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
@@ -127,9 +195,15 @@ class MemoryStore:
             rows = connection.execute(
                 "SELECT * FROM memories" + where + " ORDER BY id DESC", values
             ).fetchall()
-        return [self._record(row) for row in rows]
+        now = datetime.now(timezone.utc)
+        visible = [
+            self._record(row) for row in rows
+            if include_expired or not self._is_expired(row["expires_at"], now)
+        ]
+        return visible[:limit]
 
-    def search(self, query, category=None, scope=None):
+    def search(self, query, category=None, scope=None, *, include_expired=False, limit=100):
+        self._validate_limit(limit)
         if not isinstance(query, str) or not query.strip():
             raise MemoryValidationError("Search text is required.")
         clauses = ["content LIKE ?"]
@@ -140,6 +214,8 @@ class MemoryStore:
             clauses.append("category = ?")
             values.append(category)
         if scope is not None:
+            if not isinstance(scope, str) or not scope.strip():
+                raise MemoryValidationError("Scope must be a non-empty string.")
             clauses.append("scope = ?")
             values.append(scope)
         with self._connection() as connection:
@@ -147,7 +223,30 @@ class MemoryStore:
                 "SELECT * FROM memories WHERE " + " AND ".join(clauses) + " ORDER BY id DESC",
                 values,
             ).fetchall()
-        return [self._record(row) for row in rows]
+        now = datetime.now(timezone.utc)
+        visible = [
+            self._record(row) for row in rows
+            if include_expired or not self._is_expired(row["expires_at"], now)
+        ]
+        return visible[:limit]
+
+    def purge_expired(self, now=None):
+        """Permanently remove expired rows; callers should expose this as an explicit action."""
+        cutoff = self._parse_time(now or datetime.now(timezone.utc))
+        with self._connection() as connection:
+            rows = connection.execute(
+                "SELECT id, expires_at FROM memories WHERE expires_at IS NOT NULL"
+            ).fetchall()
+            expired_ids = [
+                row["id"] for row in rows
+                if self._is_expired(row["expires_at"], cutoff)
+            ]
+            if expired_ids:
+                connection.executemany(
+                    "DELETE FROM memories WHERE id = ?",
+                    [(memory_id,) for memory_id in expired_ids],
+                )
+        return len(expired_ids)
 
     def delete(self, memory_id):
         if isinstance(memory_id, bool) or not isinstance(memory_id, int) or memory_id <= 0:
@@ -156,5 +255,12 @@ class MemoryStore:
             cursor = connection.execute("DELETE FROM memories WHERE id = ?", (memory_id,))
         return cursor.rowcount == 1
 
-    def export_json(self):
-        return json.dumps(self.list(), ensure_ascii=False, indent=2)
+    def export_json(self, category=None, scope=None, *, include_expired=False, limit=500):
+        return json.dumps(
+            self.list(
+                category=category, scope=scope,
+                include_expired=include_expired, limit=limit,
+            ),
+            ensure_ascii=False,
+            indent=2,
+        )
