@@ -40,6 +40,7 @@ class App:
         self.history = []
         self.busy = False
         self.emergency_stopped = False
+        self.active_task_session = None
         self.active_workbook = None
         self.wake_listener = None
         self.speech = None
@@ -104,6 +105,8 @@ class App:
     def _emergency_stop(self):
         """Block subsequent registered-tool actions and stop local speech output."""
         self.emergency_stopped = True
+        if self.active_task_session is not None:
+            self.active_task_session.stop()
         self._stop_speaking()
         self.status.configure(text="● EMERGENCY STOP ACTIVE", fg="#ff9b8f")
         messagebox.showwarning("MANISHA Emergency Stop", "Emergency Stop is active. Restart MANISHA to resume task actions.")
@@ -349,17 +352,25 @@ class App:
         self.status.configure(text="● CONNECTING TO AI", fg=ACCENT)
         threading.Thread(
             target=self._ask_provider,
-            args=(config, key, request_history, registry, tools),
+            args=(config, key, request_history, registry, tools, self._start_task_session()),
             daemon=True,
         ).start()
 
-    def _ask_provider(self, config, key, history, registry=None, tools=None):
+    def _start_task_session(self):
+        """Create a short-lived authorization scope for this explicit user request."""
+        from manisha.core.task_session import TaskSession
+        session = TaskSession()
+        self.active_task_session = session
+        return session
+
+    def _ask_provider(self, config, key, history, registry=None, tools=None, task_session=None):
         try:
             executor = (
                 lambda name, arguments: registry.call(
                     name, arguments, autonomy_level=1,
                     full_control_enabled=config.get("full_control_enabled", "false").casefold() == "true",
-                    task_active=True, emergency_stopped=self.emergency_stopped,
+                    task_active=bool(task_session and task_session.is_active()),
+                    emergency_stopped=self.emergency_stopped or not bool(task_session and task_session.is_active()),
                 ) if registry else None
             )
             answer = chat_completion(
@@ -368,6 +379,11 @@ class App:
             self.root.after(0, lambda: self._chat_result(answer, None))
         except ProviderError as exc:
             self.root.after(0, lambda error=str(exc): self._chat_result("", error))
+        finally:
+            if task_session is not None:
+                task_session.close()
+            if self.active_task_session is task_session:
+                self.active_task_session = None
 
     def _chat_result(self, answer, error):
         self.busy = False
@@ -910,6 +926,8 @@ class App:
         self._submit_message(message, source="VOICE")
 
     def _on_close(self):
+        if self.active_task_session is not None:
+            self.active_task_session.stop()
         self._stop_wake_listener()
         if self.speech is not None:
             self.speech.close()
