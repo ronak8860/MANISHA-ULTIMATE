@@ -132,6 +132,7 @@ class ToolRegistry:
         self._validate_payload(spec.input_schema, payload)
         decision = evaluate_permission(spec.action, autonomy_level, approved)
         if decision["decision"] != "allow":
-            return {"status": decision["decision"], "reason": decision["reason"]}
+            status = "denied" if decision["decision"] == "deny" else decision["decision"]
+            return {"status": status, "reason": decision["reason"]}
         result = spec.handler(dict(payload))
         return {"status": "success", "result": result}
