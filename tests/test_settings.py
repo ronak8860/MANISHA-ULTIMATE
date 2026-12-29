@@ -59,3 +59,27 @@ def test_selected_speech_voice_is_persisted_without_provider_setup(tmp_path):
     saved = store.save_speech_settings(True, rate=180, voice_id="voice-hi")
     assert saved["speech_voice_id"] == "voice-hi"
     assert store.load()["speech_voice_id"] == "voice-hi"
+
+
+def test_full_control_mode_is_off_by_default_and_persists_when_enabled(tmp_path):
+    store = SettingsStore(tmp_path, secret_backend=None)
+    assert store.load()["full_control_enabled"] == "false"
+    saved = store.save({
+        "provider": "openai-compatible",
+        "base_url": "https://api.openai.com/v1",
+        "model": "demo",
+        "full_control_enabled": "true",
+    })
+    assert saved["full_control_enabled"] == "true"
+    assert store.load()["full_control_enabled"] == "true"
+
+
+def test_full_control_mode_setting_normalizes_false_values(tmp_path):
+    store = SettingsStore(tmp_path, secret_backend=None)
+    saved = store.save({
+        "provider": "openai-compatible",
+        "base_url": "https://api.openai.com/v1",
+        "model": "demo",
+        "full_control_enabled": "anything",
+    })
+    assert saved["full_control_enabled"] == "false"

@@ -39,6 +39,8 @@ class App:
         self.root = root
         self.history = []
         self.busy = False
+        self.emergency_stopped = False
+        self.active_task_session = None
         self.active_workbook = None
         self.wake_listener = None
         self.speech = None
@@ -79,6 +81,7 @@ class App:
                  font=("Segoe UI", 9, "bold")).pack(side="left", padx=10, pady=(9, 0))
         self.status = tk.Label(header, text="● LOCAL APP READY", bg=BG, fg=GREEN, font=("Segoe UI", 9, "bold"))
         self.status.pack(side="right", pady=10)
+        self._button(header, "Emergency Stop", self._emergency_stop).pack(side="right", padx=(0, 14), pady=2)
         body = tk.Frame(self.root, bg=BG)
         body.pack(fill="both", expand=True, padx=18, pady=(0, 18))
         self.sidebar = tk.Frame(body, bg=PANEL, width=210, padx=12, pady=16)
@@ -98,6 +101,15 @@ class App:
                     9, MUTED).pack(fill="x", padx=10, pady=8)
         self.content = tk.Frame(body, bg=BG, padx=22, pady=10)
         self.content.pack(side="left", fill="both", expand=True)
+
+    def _emergency_stop(self):
+        """Block subsequent registered-tool actions and stop local speech output."""
+        self.emergency_stopped = True
+        if self.active_task_session is not None:
+            self.active_task_session.stop()
+        self._stop_speaking()
+        self.status.configure(text="● EMERGENCY STOP ACTIVE", fg="#ff9b8f")
+        messagebox.showwarning("MANISHA Emergency Stop", "Emergency Stop is active. Restart MANISHA to resume task actions.")
 
     def _clear(self):
         for child in self.content.winfo_children():
@@ -311,6 +323,8 @@ class App:
         app_key = parse_launch_command(message)
         if app_key:
             try:
+                if self.emergency_stopped:
+                    raise AppLaunchError("Emergency Stop is active. Restart MANISHA to resume actions.")
                 app_name = launch_app(app_key)
                 reply = f"Opening {app_name} on this computer."
                 self.status.configure(text="● LOCAL APP OPENED", fg=GREEN)
@@ -338,15 +352,26 @@ class App:
         self.status.configure(text="● CONNECTING TO AI", fg=ACCENT)
         threading.Thread(
             target=self._ask_provider,
-            args=(config, key, request_history, registry, tools),
+            args=(config, key, request_history, registry, tools, self._start_task_session()),
             daemon=True,
         ).start()
 
-    def _ask_provider(self, config, key, history, registry=None, tools=None):
+    def _start_task_session(self):
+        """Create a short-lived authorization scope for this explicit user request."""
+        from manisha.core.task_session import TaskSession
+        session = TaskSession()
+        self.active_task_session = session
+        return session
+
+    def _ask_provider(self, config, key, history, registry=None, tools=None, task_session=None):
         try:
             executor = (
-                lambda name, arguments: registry.call(name, arguments, autonomy_level=1)
-                if registry else None
+                lambda name, arguments: registry.call(
+                    name, arguments, autonomy_level=1,
+                    full_control_enabled=config.get("full_control_enabled", "false").casefold() == "true",
+                    task_active=bool(task_session and task_session.is_active()),
+                    emergency_stopped=self.emergency_stopped or not bool(task_session and task_session.is_active()),
+                ) if registry else None
             )
             answer = chat_completion(
                 config, key, history, tools=tools, tool_executor=executor
@@ -354,6 +379,11 @@ class App:
             self.root.after(0, lambda: self._chat_result(answer, None))
         except ProviderError as exc:
             self.root.after(0, lambda error=str(exc): self._chat_result("", error))
+        finally:
+            if task_session is not None:
+                task_session.close()
+            if self.active_task_session is task_session:
+                self.active_task_session = None
 
     def _chat_result(self, answer, error):
         self.busy = False
@@ -499,9 +529,17 @@ class App:
             messagebox.showerror("Memory export", str(exc))
 
     def _settings_page(self):
-        self._heading("Settings", "Provider credentials and hands-free wake word controls.")
+        self._heading("Settings", "Provider credentials, Full Control Mode and hands-free voice controls.")
         current = self.settings.load()
         form = tk.Frame(self.content, bg=PANEL, padx=20, pady=20); form.pack(fill="x")
+        full_control_panel = tk.Frame(self.content, bg=PANEL, padx=20, pady=16)
+        full_control_panel.pack(fill="x", pady=(12, 0))
+        self._label(full_control_panel, "FULL CONTROL MODE", 11, TEXT, True).pack(anchor="w")
+        self._label(full_control_panel, "One mode for routine tasks: MANISHA can carry out task-scoped, reversible local actions without asking at every step. Payments and passwords/credentials are never automated; irreversible or sensitive actions still require approval. Emergency Stop and visible task status are safety requirements.", 9, MUTED).pack(anchor="w", pady=(5, 10))
+        full_control_enabled = tk.BooleanVar(value=current.get("full_control_enabled", "false").casefold() == "true")
+        tk.Checkbutton(full_control_panel, text="Enable Full Control Mode", variable=full_control_enabled,
+                       bg=PANEL, fg=TEXT, selectcolor=PANEL_ALT, activebackground=PANEL,
+                       activeforeground=TEXT, font=("Segoe UI", 9)).pack(anchor="w")
         fields = {}
         for label, key, value in (("Provider type", "provider", current["provider"]),
                                   ("API base URL", "base_url", current["base_url"]),
@@ -622,6 +660,7 @@ class App:
                 data["speech_enabled"] = "true" if speech_enabled.get() else "false"
                 data["speech_rate"] = str(speech_rate.get())
                 data["speech_voice_id"] = voice_ids.get(speech_voice.get(), "")
+                data["full_control_enabled"] = "true" if full_control_enabled.get() else "false"
                 self.settings.save(data, secret.get())
                 if not speech_enabled.get():
                     self._stop_speaking()
@@ -887,6 +926,8 @@ class App:
         self._submit_message(message, source="VOICE")
 
     def _on_close(self):
+        if self.active_task_session is not None:
+            self.active_task_session.stop()
         self._stop_wake_listener()
         if self.speech is not None:
             self.speech.close()
