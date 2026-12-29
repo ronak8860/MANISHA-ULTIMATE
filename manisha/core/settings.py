@@ -80,6 +80,8 @@ class SettingsStore:
         data["wake_word_enabled"] = "true" if enabled else "false"
         data["wake_model_path"] = str(model_path).strip()
         data["wake_model_language"] = language
+        if speech_enabled is not None:
+            data["speech_enabled"] = "true" if speech_enabled else "false"
         self.directory.mkdir(parents=True, exist_ok=True)
         temporary = self.path.with_suffix(".tmp")
         temporary.write_text(json.dumps(data, indent=2), encoding="utf-8")
