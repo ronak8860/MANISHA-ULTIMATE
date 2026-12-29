@@ -68,6 +68,14 @@ class WakeWordSession:
         self._awake_until = current + self.active_seconds
         return True
 
+    def accept_command(self, now=None):
+        """Accept a follow-up utterance and keep the hands-free session alive."""
+        current = time.monotonic() if now is None else now
+        if not self.is_awake(current):
+            return False
+        self._awake_until = current + self.active_seconds
+        return True
+
 
 class VoskWakeWordListener:
     """Background, local-only microphone listener for the configured wake word.
@@ -78,7 +86,7 @@ class VoskWakeWordListener:
     """
 
     def __init__(self, model_path, on_wake, on_command=None, wake_word="manisha",
-                 sample_rate=16000, active_seconds=12, device=None):
+                 sample_rate=16000, active_seconds=30, device=None):
         self.model_path = Path(model_path)
         self.on_wake = on_wake
         self.on_command = on_command or (lambda transcript: None)
@@ -161,8 +169,9 @@ class VoskWakeWordListener:
                     command = remove_wake_word(transcript, self.wake_word)
                     if command:
                         self.on_command(command)
-                elif self.session.is_awake():
-                    self.on_command(transcript)
+                elif self.session.accept_command():
+                    command = remove_wake_word(transcript, self.wake_word)
+                    self.on_command(command or transcript)
             except (ValueError, json.JSONDecodeError):
                 continue
 
