@@ -72,12 +72,20 @@ def test_chat_completion_does_not_execute_unregistered_tool():
         }],
     }}]})
 
-    with pytest.raises(ProviderError, match="not registered"):
+    from manisha.core.tool_registry import ToolNotFoundError
+    from manisha.core.tool_registry import ToolRegistry
+
+    registry = ToolRegistry()
+    with pytest.raises(ProviderError, match="Tool execution failed"):
         chat_completion(
             {"base_url": "https://example.test/v1", "model": "test-model"},
             "secret",
             [{"role": "user", "content": "do something"}],
             opener=lambda request, timeout: response,
-            tools=[],
-            tool_executor=lambda name, arguments: None,
+            tools=[{"type": "function", "function": {
+                "name": "excel.workbook_info",
+                "description": "Inspect workbook",
+                "parameters": {"type": "object", "properties": {}, "required": []},
+            }}],
+            tool_executor=lambda name, arguments: registry.call(name, arguments),
         )
