@@ -30,7 +30,7 @@ def remove_wake_word(transcript, wake_word="manisha"):
     phrase = _normalize_phrase(wake_word)
     if not phrase:
         return str(transcript).strip()
-    pattern = r"(?<![a-z0-9])" + r"\\s+".join(
+    pattern = r"(?<![a-z0-9])" + r"\s+".join(
         re.escape(part) for part in phrase.split()
     ) + r"(?![a-z0-9])"
     match = re.search(pattern, str(transcript), flags=re.IGNORECASE)
