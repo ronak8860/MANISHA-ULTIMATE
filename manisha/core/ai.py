@@ -3,8 +3,12 @@ import json
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
+APP_VERSION = "0.2.1"
+
+
 class ProviderError(RuntimeError):
     pass
+
 
 def chat_completion(settings, api_key, messages, timeout=45, opener=urlopen):
     if not api_key:
@@ -14,6 +18,8 @@ def chat_completion(settings, api_key, messages, timeout=45, opener=urlopen):
     request = Request(url, data=payload, headers={
         "Authorization": "Bearer " + api_key,
         "Content-Type": "application/json",
+        "Accept": "application/json",
+        "User-Agent": f"MANISHA/{APP_VERSION} (desktop-assistant)",
     }, method="POST")
     try:
         with opener(request, timeout=timeout) as response:
