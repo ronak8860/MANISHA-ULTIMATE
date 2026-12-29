@@ -34,3 +34,11 @@ def test_normalizes_application_aliases():
                         launcher=lambda argv, **kwargs: calls.append(argv))
     assert result == "Word"
     assert calls == [["WINWORD.EXE"]]
+
+
+def test_parses_only_explicit_open_commands():
+    from manisha.core.app_launcher import parse_launch_command
+    assert parse_launch_command("Please open Excel") == "excel"
+    assert parse_launch_command("start ms word") == "ms word"
+    assert parse_launch_command("open my downloads folder") is None
+    assert parse_launch_command("delete Excel") is None
