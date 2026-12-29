@@ -6,6 +6,7 @@ a model provider and stores only explicitly supplied text.
 import json
 import re
 import sqlite3
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -38,8 +39,17 @@ class MemoryStore:
         connection.row_factory = sqlite3.Row
         return connection
 
+    @contextmanager
+    def _connection(self):
+        connection = self._connect()
+        try:
+            with connection:
+                yield connection
+        finally:
+            connection.close()
+
     def _initialize(self):
-        with self._connect() as connection:
+        with self._connection() as connection:
             connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS memories (
@@ -61,7 +71,7 @@ class MemoryStore:
 
     @staticmethod
     def _validate(category, content, source, confidence, scope, expires_at):
-        if category not in MEMORY_CATEGORIES:
+        if not isinstance(category, str) or category not in MEMORY_CATEGORIES:
             raise MemoryValidationError("Unsupported memory category.")
         if not isinstance(content, str) or not content.strip() or len(content) > 4000:
             raise MemoryValidationError("Memory content must contain 1–4000 characters.")
@@ -73,8 +83,13 @@ class MemoryStore:
             raise MemoryValidationError("Confidence must be a number between 0 and 1.")
         if not isinstance(scope, str) or not scope.strip() or len(scope) > 120:
             raise MemoryValidationError("A scope of 1–120 characters is required.")
-        if expires_at is not None and (not isinstance(expires_at, str) or not expires_at.strip()):
-            raise MemoryValidationError("Expiry must be an ISO date/time string or null.")
+        if expires_at is not None:
+            if not isinstance(expires_at, str) or not expires_at.strip():
+                raise MemoryValidationError("Expiry must be an ISO date/time string or null.")
+            try:
+                datetime.fromisoformat(expires_at.replace("Z", "+00:00"))
+            except ValueError as exc:
+                raise MemoryValidationError("Expiry must be a valid ISO date/time.") from exc
 
     @staticmethod
     def _record(row):
@@ -84,7 +99,7 @@ class MemoryStore:
             scope="global", expires_at=None):
         self._validate(category, content, source, confidence, scope, expires_at)
         created_at = datetime.now(timezone.utc).isoformat()
-        with self._connect() as connection:
+        with self._connection() as connection:
             cursor = connection.execute(
                 """INSERT INTO memories
                    (category, content, source, confidence, scope, created_at, expires_at)
@@ -100,7 +115,7 @@ class MemoryStore:
     def list(self, category=None, scope=None):
         clauses, values = [], []
         if category is not None:
-            if category not in MEMORY_CATEGORIES:
+            if not isinstance(category, str) or category not in MEMORY_CATEGORIES:
                 raise MemoryValidationError("Unsupported memory category.")
             clauses.append("category = ?")
             values.append(category)
@@ -108,7 +123,7 @@ class MemoryStore:
             clauses.append("scope = ?")
             values.append(scope)
         where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
-        with self._connect() as connection:
+        with self._connection() as connection:
             rows = connection.execute(
                 "SELECT * FROM memories" + where + " ORDER BY id DESC", values
             ).fetchall()
@@ -120,14 +135,14 @@ class MemoryStore:
         clauses = ["content LIKE ?"]
         values = ["%" + query.strip() + "%"]
         if category is not None:
-            if category not in MEMORY_CATEGORIES:
+            if not isinstance(category, str) or category not in MEMORY_CATEGORIES:
                 raise MemoryValidationError("Unsupported memory category.")
             clauses.append("category = ?")
             values.append(category)
         if scope is not None:
             clauses.append("scope = ?")
             values.append(scope)
-        with self._connect() as connection:
+        with self._connection() as connection:
             rows = connection.execute(
                 "SELECT * FROM memories WHERE " + " AND ".join(clauses) + " ORDER BY id DESC",
                 values,
@@ -137,7 +152,7 @@ class MemoryStore:
     def delete(self, memory_id):
         if isinstance(memory_id, bool) or not isinstance(memory_id, int) or memory_id <= 0:
             raise MemoryValidationError("Memory ID must be a positive integer.")
-        with self._connect() as connection:
+        with self._connection() as connection:
             cursor = connection.execute("DELETE FROM memories WHERE id = ?", (memory_id,))
         return cursor.rowcount == 1
 
