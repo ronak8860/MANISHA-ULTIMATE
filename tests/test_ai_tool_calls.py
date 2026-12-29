@@ -55,8 +55,9 @@ def test_chat_completion_executes_registered_tool_and_returns_final_answer():
 
     assert answer == "Workbook has one sheet."
     assert calls[0]["tools"][0]["function"]["name"] == "excel.workbook_info"
-    assert calls[1]["messages"][-2]["role"] == "tool"
-    assert json.loads(calls[1]["messages"][-2]["content"]) == {"sheets": ["Sheet1"]}
+    assert calls[1]["messages"][-2]["role"] == "assistant"
+    assert calls[1]["messages"][-1]["role"] == "tool"
+    assert json.loads(calls[1]["messages"][-1]["content"]) == {"sheets": ["Sheet1"]}
 
 
 def test_chat_completion_does_not_execute_unregistered_tool():
