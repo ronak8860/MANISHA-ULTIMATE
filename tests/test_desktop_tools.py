@@ -29,6 +29,17 @@ class FakeBackend:
     def type_text(self, value):
         self.actions.append(("type", value))
 
+    def inspect_controls(self, query=None, limit=40):
+        controls = [{"name": "Save", "control_type": "Button", "rect": [10, 20, 90, 50], "visible": True, "enabled": True}]
+        if query:
+            controls = [item for item in controls if query.casefold() in item["name"].casefold()]
+        return controls[:limit]
+
+    def click_control(self, name):
+        if name.casefold() != "save":
+            raise DesktopControlError("Control name is missing or ambiguous.")
+        self.actions.append(("click_element", name))
+
 
 def make_registry(request, backend=None):
     from manisha.core.desktop_control import DesktopController
@@ -53,7 +64,8 @@ def test_registers_four_desktop_tools_with_closed_schemas():
     registry, _, session = make_registry("Scroll down and press Enter.")
     names = {item["name"] for item in registry.describe()}
     assert names == {
-        "desktop.click", "desktop.press_key", "desktop.scroll", "desktop.type_text"
+        "desktop.click", "desktop.press_key", "desktop.scroll", "desktop.type_text",
+        "desktop.inspect_screen", "desktop.click_element"
     }
 
 
@@ -162,4 +174,36 @@ def test_press_key_requires_an_explicit_action_verb():
     registry, backend, session = make_registry("Ctrl+C is a useful shortcut.")
     with pytest.raises(DesktopControlError, match="explicitly named"):
         call(registry, "desktop.press_key", {"key": "ctrl+c"}, session)
+    assert backend.actions == []
+
+def test_screen_inspection_returns_accessible_controls():
+    registry, backend, session = make_registry("Look at the screen.")
+    result = call(registry, "desktop.inspect_screen", {}, session)
+    assert result["status"] == "success"
+    assert result["result"]["controls"][0]["name"] == "Save"
+    assert backend.actions == []
+
+
+def test_element_click_requires_exact_target_in_user_request():
+    registry, backend, session = make_registry('Click the "Save" button.')
+    result = call(registry, "desktop.click_element", {"target": "Save"}, session)
+    assert result["status"] == "success"
+    assert backend.actions == [("click_element", "Save")]
+
+
+def test_element_click_rejects_target_not_named_by_user():
+    registry, backend, session = make_registry("Click the blue button.")
+    with pytest.raises(DesktopControlError, match="explicitly included"):
+        call(registry, "desktop.click_element", {"target": "Save"}, session)
+    assert backend.actions == []
+
+
+def test_sensitive_task_blocks_screen_inspection_and_element_click():
+    registry, backend, session = make_registry("Please complete the payment.")
+    for name, payload in [
+        ("desktop.inspect_screen", {}),
+        ("desktop.click_element", {"target": "payment"}),
+    ]:
+        with pytest.raises(DesktopControlError, match="sensitive or irreversible"):
+            call(registry, name, payload, session)
     assert backend.actions == []

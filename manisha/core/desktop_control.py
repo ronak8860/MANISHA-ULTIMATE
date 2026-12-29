@@ -71,6 +71,22 @@ class DesktopController:
             raise DesktopControlError("Typing into password or credential fields is never allowed.")
         self.backend.type_text(value)
 
+    def inspect_controls(self, query=None, limit=40):
+        """Read visible UI Automation labels and bounds for the active window."""
+        self._authorize()
+        if query is not None and (not isinstance(query, str) or len(query) > 120):
+            raise DesktopControlError("Control search text must be at most 120 characters.")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 40:
+            raise DesktopControlError("Control inspection limit must be between 1 and 40.")
+        return self.backend.inspect_controls(query=query, limit=limit)
+
+    def click_control(self, name):
+        """Click one uniquely named, visible, enabled UI Automation control."""
+        self._authorize()
+        if not isinstance(name, str) or not name.strip() or len(name.strip()) > 120:
+            raise DesktopControlError("Control name must be non-empty and at most 120 characters.")
+        self.backend.click_control(name.strip())
+
 
 class WindowsDesktopBackend:
     """Lazy Windows adapter using PyAutoGUI and UI Automation password detection."""
@@ -118,3 +134,67 @@ class WindowsDesktopBackend:
 
     def type_text(self, value):
         self._pyautogui.write(value, interval=0.01)
+
+    def _active_controls(self):
+        """Return active-window controls with UIA labels and safe geometry only."""
+        try:
+            window = self._desktop(backend="uia").get_active()
+            controls = [window] + window.descendants()
+            result = []
+            for control in controls:
+                try:
+                    info = control.element_info
+                    name = (info.name or "").strip()
+                    if not name or not control.is_visible():
+                        continue
+                    rect = control.rectangle()
+                    left, top, right, bottom = int(rect.left), int(rect.top), int(rect.right), int(rect.bottom)
+                    if right <= left or bottom <= top:
+                        continue
+                    result.append({
+                        "name": name[:160],
+                        "control_type": str(info.control_type or "Unknown")[:40],
+                        "rect": [left, top, right, bottom],
+                        "visible": True,
+                        "enabled": bool(control.is_enabled()),
+                    })
+                except Exception:
+                    continue
+            return result, controls
+        except Exception as exc:
+            raise DesktopControlError("Could not inspect the active window with Windows UI Automation.") from exc
+
+    def inspect_controls(self, query=None, limit=40):
+        result, _ = self._active_controls()
+        if query:
+            needle = query.casefold().strip()
+            result = [item for item in result if needle in item["name"].casefold()]
+        return result[:limit]
+
+    def click_control(self, name):
+        result, _ = self._active_controls()
+        matches = [
+            item for item in result
+            if item["name"].casefold() == name.casefold()
+        ]
+        if len(matches) != 1:
+            raise DesktopControlError("Control name is missing or ambiguous in the active window.")
+        item = matches[0]
+        if not item["visible"] or not item["enabled"]:
+            raise DesktopControlError("Control is not visible and enabled.")
+        try:
+            window = self._desktop(backend="uia").get_active()
+            live = []
+            for control in [window] + window.descendants():
+                try:
+                    if (control.element_info.name or "").strip().casefold() == name.casefold() and control.is_visible() and control.is_enabled():
+                        live.append(control)
+                except Exception:
+                    continue
+            if len(live) != 1:
+                raise DesktopControlError("Control changed or became ambiguous before clicking.")
+            live[0].click_input()
+        except DesktopControlError:
+            raise
+        except Exception as exc:
+            raise DesktopControlError("Could not click the selected UI Automation control.") from exc
