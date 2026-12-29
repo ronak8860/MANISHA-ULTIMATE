@@ -87,3 +87,13 @@ class SettingsStore:
         temporary.write_text(json.dumps(data, indent=2), encoding="utf-8")
         temporary.replace(self.path)
         return data
+
+    def save_speech_settings(self, enabled):
+        """Persist the local TTS toggle without requiring cloud-provider settings."""
+        data = self.load()
+        data["speech_enabled"] = "true" if enabled else "false"
+        self.directory.mkdir(parents=True, exist_ok=True)
+        temporary = self.path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        temporary.replace(self.path)
+        return data
