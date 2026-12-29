@@ -4,6 +4,7 @@ from copy import deepcopy
 import re
 
 from manisha.core.permissions import evaluate_permission
+from manisha.core.full_control import evaluate_full_control_action
 
 
 class ToolNotFoundError(KeyError):
@@ -139,12 +140,18 @@ class ToolRegistry:
             for spec in self._tools.values()
         ]
 
-    def call(self, name, payload, autonomy_level=1, approved=False):
+    def call(self, name, payload, autonomy_level=1, approved=False,\n             full_control_enabled=False, task_active=False, emergency_stopped=False):
         spec = self._tools.get(name)
         if spec is None:
             raise ToolNotFoundError(name)
         self._validate_payload(spec.input_schema, payload)
-        decision = evaluate_permission(spec.action, autonomy_level, approved)
+        if full_control_enabled:
+            decision = evaluate_full_control_action(
+                spec.action, enabled=True, task_active=task_active,
+                approved=approved, emergency_stopped=emergency_stopped,
+            )
+        else:
+            decision = evaluate_permission(spec.action, autonomy_level, approved)
         if decision["decision"] != "allow":
             status = "denied" if decision["decision"] == "deny" else decision["decision"]
             return {"status": status, "reason": decision["reason"]}
