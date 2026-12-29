@@ -39,6 +39,7 @@ class App:
         self.root = root
         self.history = []
         self.busy = False
+        self.emergency_stopped = False
         self.active_workbook = None
         self.wake_listener = None
         self.speech = None
@@ -79,6 +80,7 @@ class App:
                  font=("Segoe UI", 9, "bold")).pack(side="left", padx=10, pady=(9, 0))
         self.status = tk.Label(header, text="● LOCAL APP READY", bg=BG, fg=GREEN, font=("Segoe UI", 9, "bold"))
         self.status.pack(side="right", pady=10)
+        self._button(header, "Emergency Stop", self._emergency_stop).pack(side="right", padx=(0, 14), pady=2)
         body = tk.Frame(self.root, bg=BG)
         body.pack(fill="both", expand=True, padx=18, pady=(0, 18))
         self.sidebar = tk.Frame(body, bg=PANEL, width=210, padx=12, pady=16)
@@ -98,6 +100,13 @@ class App:
                     9, MUTED).pack(fill="x", padx=10, pady=8)
         self.content = tk.Frame(body, bg=BG, padx=22, pady=10)
         self.content.pack(side="left", fill="both", expand=True)
+
+    def _emergency_stop(self):
+        """Block subsequent registered-tool actions and stop local speech output."""
+        self.emergency_stopped = True
+        self._stop_speaking()
+        self.status.configure(text="● EMERGENCY STOP ACTIVE", fg="#ff9b8f")
+        messagebox.showwarning("MANISHA Emergency Stop", "Emergency Stop is active. Restart MANISHA to resume task actions.")
 
     def _clear(self):
         for child in self.content.winfo_children():
@@ -311,6 +320,8 @@ class App:
         app_key = parse_launch_command(message)
         if app_key:
             try:
+                if self.emergency_stopped:
+                    raise AppLaunchError("Emergency Stop is active. Restart MANISHA to resume actions.")
                 app_name = launch_app(app_key)
                 reply = f"Opening {app_name} on this computer."
                 self.status.configure(text="● LOCAL APP OPENED", fg=GREEN)
@@ -345,8 +356,11 @@ class App:
     def _ask_provider(self, config, key, history, registry=None, tools=None):
         try:
             executor = (
-                lambda name, arguments: registry.call(name, arguments, autonomy_level=1)
-                if registry else None
+                lambda name, arguments: registry.call(
+                    name, arguments, autonomy_level=1,
+                    full_control_enabled=config.get("full_control_enabled", "false").casefold() == "true",
+                    task_active=True, emergency_stopped=self.emergency_stopped,
+                ) if registry else None
             )
             answer = chat_completion(
                 config, key, history, tools=tools, tool_executor=executor
