@@ -101,9 +101,9 @@ def test_type_text_rejects_model_invented_content():
 
 def test_type_text_still_refuses_password_fields():
     backend = FakeBackend(password=True)
-    registry, backend, session = make_registry('Type "not a password" into the field.', backend)
+    registry, backend, session = make_registry('Type "not a secret" into the field.', backend)
     with pytest.raises(DesktopControlError, match="password"):
-        call(registry, "desktop.type_text", {"text": "not a password"}, session)
+        call(registry, "desktop.type_text", {"text": "not a secret"}, session)
     assert backend.actions == []
 
 
