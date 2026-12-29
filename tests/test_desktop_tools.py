@@ -105,3 +105,14 @@ def test_type_text_still_refuses_password_fields():
     with pytest.raises(DesktopControlError, match="password"):
         call(registry, "desktop.type_text", {"text": "not a password"}, session)
     assert backend.actions == []
+
+
+@pytest.mark.parametrize("tool,payload", [
+    ("desktop.press_key", {"key": "enter"}),
+    ("desktop.scroll", {"amount": -2}),
+])
+def test_sensitive_payment_tasks_block_all_desktop_actions(tool, payload):
+    registry, backend, session = make_registry("Please complete the payment.")
+    with pytest.raises(DesktopControlError, match="payment or credential"):
+        call(registry, tool, payload, session)
+    assert backend.actions == []
