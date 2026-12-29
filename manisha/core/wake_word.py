@@ -25,6 +25,20 @@ def contains_wake_word(transcript, wake_word="manisha"):
                for index in range(len(words) - len(target) + 1))
 
 
+def remove_wake_word(transcript, wake_word="manisha"):
+    """Return speech after the first standalone wake phrase, if any."""
+    phrase = _normalize_phrase(wake_word)
+    if not phrase:
+        return str(transcript).strip()
+    pattern = r"(?<![a-z0-9])" + r"\s+".join(
+        re.escape(part) for part in phrase.split()
+    ) + r"(?![a-z0-9])"
+    match = re.search(pattern, str(transcript), flags=re.IGNORECASE)
+    if not match:
+        return str(transcript).strip()
+    return str(transcript)[match.end():].lstrip(" ,.:;!?-").strip()
+
+
 class WakeWordSession:
     """Small deterministic state machine preventing repeated wake events."""
 
@@ -56,10 +70,11 @@ class VoskWakeWordListener:
     UI changes onto their main thread (for Tkinter, use root.after).
     """
 
-    def __init__(self, model_path, on_wake, wake_word="manisha",
-                 sample_rate=16000, active_seconds=8, device=None):
+    def __init__(self, model_path, on_wake, on_command=None, wake_word="manisha",
+                 sample_rate=16000, active_seconds=12, device=None):
         self.model_path = Path(model_path)
         self.on_wake = on_wake
+        self.on_command = on_command or (lambda transcript: None)
         self.wake_word = wake_word
         self.sample_rate = sample_rate
         self.device = device
@@ -128,11 +143,19 @@ class VoskWakeWordListener:
             except queue.Empty:
                 continue
             try:
-                recognizer.AcceptWaveform(chunk)
+                if not recognizer.AcceptWaveform(chunk):
+                    continue
                 result = json.loads(recognizer.Result())
-                transcript = result.get("text", "")
-                if transcript and self.session.process_transcript(transcript):
+                transcript = result.get("text", "").strip()
+                if not transcript:
+                    continue
+                if self.session.process_transcript(transcript):
                     self.on_wake()
+                    command = remove_wake_word(transcript, self.wake_word)
+                    if command:
+                        self.on_command(command)
+                elif self.session.is_awake():
+                    self.on_command(transcript)
             except (ValueError, json.JSONDecodeError):
                 continue
 

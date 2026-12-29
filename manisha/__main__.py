@@ -12,6 +12,7 @@ from manisha.core.app_launcher import launch_app, parse_launch_command, AppLaunc
 from manisha.core.tool_registry import ToolRegistry
 from manisha.tools.excel import ExcelTools
 from manisha.core.memory import MemoryStore, MemoryValidationError
+from manisha.core.wake_word import VoskWakeWordListener
 
 BG = "#10141d"
 PANEL = "#171e2b"
@@ -33,6 +34,8 @@ class App:
         self.history = []
         self.busy = False
         self.active_workbook = None
+        self.wake_listener = None
+        root.protocol("WM_DELETE_WINDOW", self._on_close)
         root.title("MANISHA ULTIMATE")
         root.geometry("1180x760")
         root.minsize(900, 620)
@@ -40,6 +43,7 @@ class App:
         self._style()
         self._shell()
         self.show("Dashboard")
+        root.after(1200, self._start_wake_listener_if_enabled)
 
     def _style(self):
         style = ttk.Style()
@@ -207,9 +211,16 @@ class App:
 
     def send(self):
         message = self.chat_entry.get().strip()
-        if not message or self.busy: return
+        if not message:
+            return
         self.chat_entry.delete(0, "end")
-        self._chat_write("YOU", message)
+        self._submit_message(message)
+
+    def _submit_message(self, message, source="YOU"):
+        message = message.strip()
+        if not message or self.busy:
+            return
+        self._chat_write(source, message)
         self.history.append({"role": "user", "content": message})
 
         # Handle explicit, allowlisted desktop-app requests locally.
@@ -402,7 +413,7 @@ class App:
             messagebox.showerror("Memory export", str(exc))
 
     def _settings_page(self):
-        self._heading("Settings", "Provider credentials are stored separately from ordinary app settings.")
+        self._heading("Settings", "Provider credentials and hands-free wake word controls.")
         current = self.settings.load()
         form = tk.Frame(self.content, bg=PANEL, padx=20, pady=20); form.pack(fill="x")
         fields = {}
@@ -418,9 +429,34 @@ class App:
         secret.pack(fill="x", ipady=9)
         note = self._label(form, "Key is never written to settings.json or shown after saving.", 9, MUTED)
         note.pack(anchor="w", pady=10)
+
+        voice_panel = tk.Frame(self.content, bg=PANEL, padx=20, pady=18)
+        voice_panel.pack(fill="x", pady=(14, 0))
+        self._label(voice_panel, "HANDS-FREE WAKE WORD", 11, TEXT, True).pack(anchor="w")
+        self._label(voice_panel, "Say “MANISHA” to wake the assistant. Wake detection runs locally; microphone access stays off until you enable it.", 9, MUTED).pack(anchor="w", pady=(5, 10))
+        wake_enabled = tk.BooleanVar(value=current.get("wake_word_enabled", "false").casefold() == "true")
+        tk.Checkbutton(voice_panel, text="Enable microphone wake word", variable=wake_enabled,
+                       bg=PANEL, fg=TEXT, selectcolor=PANEL_ALT, activebackground=PANEL,
+                       activeforeground=TEXT, font=("Segoe UI", 9)).pack(anchor="w")
+        model_row = tk.Frame(voice_panel, bg=PANEL)
+        model_row.pack(fill="x", pady=(8, 0))
+        model_entry = tk.Entry(model_row, bg=PANEL_ALT, fg=TEXT, insertbackground=TEXT, relief="flat")
+        model_entry.insert(0, current.get("wake_model_path", ""))
+        model_entry.pack(side="left", fill="x", expand=True, ipady=9, padx=(0, 8))
+        self._button(model_row, "Choose offline model folder", lambda: self._choose_wake_model(model_entry)).pack(side="right")
+        self.wake_status_label = self._label(voice_panel, "Microphone wake word is OFF", 9, MUTED)
+        self.wake_status_label.pack(anchor="w", pady=(10, 0))
+        wake_actions = tk.Frame(voice_panel, bg=PANEL)
+        wake_actions.pack(fill="x", pady=(10, 0))
+        self._button(wake_actions, "Apply & Start listening", lambda: self._save_wake_settings(wake_enabled, model_entry)).pack(side="left")
+        self._button(wake_actions, "Stop listening", self._stop_wake_listener).pack(side="left", padx=8)
+        self._label(voice_panel, "Choose a locally installed Vosk model folder first. No microphone audio is saved or sent to the cloud by wake detection.", 9, MUTED).pack(anchor="w", pady=(8, 0))
+
         def save():
             try:
                 data = {key: widget.get() for key, widget in fields.items()}
+                data["wake_word_enabled"] = "true" if wake_enabled.get() else "false"
+                data["wake_model_path"] = model_entry.get().strip()
                 self.settings.save(data, secret.get())
                 secret.delete(0, "end")
                 messagebox.showinfo("MANISHA", "Provider settings saved securely.")
@@ -429,6 +465,78 @@ class App:
                 messagebox.showerror("Settings", str(exc))
         self._button(form, "Save settings", save, True).pack(anchor="w", pady=(8, 0))
         self._label(self.content, "Compatible with providers exposing the OpenAI chat-completions API.", 9, MUTED).pack(anchor="w", pady=12)
+
+    def _choose_wake_model(self, entry):
+        selected = filedialog.askdirectory(title="Select the extracted Vosk offline model folder")
+        if selected:
+            entry.delete(0, "end")
+            entry.insert(0, selected)
+
+    def _save_wake_settings(self, enabled, model_entry):
+        current = self.settings.load()
+        current["wake_word_enabled"] = "true" if enabled.get() else "false"
+        current["wake_model_path"] = model_entry.get().strip()
+        try:
+            self.settings.save(current)
+        except (ValueError, RuntimeError) as exc:
+            messagebox.showerror("Wake word settings", str(exc))
+            return
+        if enabled.get():
+            self._start_wake_listener()
+        else:
+            self._stop_wake_listener()
+
+    def _start_wake_listener_if_enabled(self):
+        current = self.settings.load()
+        if current.get("wake_word_enabled", "false").casefold() == "true":
+            self._start_wake_listener()
+
+    def _start_wake_listener(self):
+        if self.wake_listener and self.wake_listener.running:
+            self.status.configure(text="● WAKE WORD ACTIVE · MIC ON", fg=GREEN)
+            return
+        model_path = self.settings.load().get("wake_model_path", "").strip()
+        if not model_path:
+            messagebox.showinfo("MANISHA Wake Word", "Choose an extracted offline Vosk model folder in Settings first.")
+            return
+        try:
+            self.wake_listener = VoskWakeWordListener(
+                model_path=model_path,
+                on_wake=lambda: self.root.after(0, self._handle_wake),
+                on_command=lambda text: self.root.after(0, lambda value=text: self._handle_voice_command(value)),
+                wake_word="manisha",
+            )
+            self.wake_listener.start()
+            self.status.configure(text="● WAKE WORD ACTIVE · MIC ON", fg=GREEN)
+            if hasattr(self, "wake_status_label") and self.wake_status_label.winfo_exists():
+                self.wake_status_label.configure(text="Microphone wake word is ON", fg=GREEN)
+        except (FileNotFoundError, RuntimeError, OSError) as exc:
+            self.wake_listener = None
+            self.status.configure(text="● WAKE WORD UNAVAILABLE", fg="#ff9b8f")
+            messagebox.showerror("MANISHA Wake Word", str(exc))
+
+    def _stop_wake_listener(self):
+        if self.wake_listener:
+            self.wake_listener.stop()
+            self.wake_listener = None
+        self.status.configure(text="● MICROPHONE OFF", fg=MUTED)
+        if hasattr(self, "wake_status_label") and self.wake_status_label.winfo_exists():
+            self.wake_status_label.configure(text="Microphone wake word is OFF", fg=MUTED)
+
+    def _handle_wake(self):
+        if self.page != "AI Chat":
+            self.show("AI Chat")
+        self.status.configure(text="● MANISHA AWAKE · LISTENING", fg=GREEN)
+        self._chat_write("MANISHA", "Ji, main sun rahi hoon. Bataiye, kya kaam hai?")
+
+    def _handle_voice_command(self, message):
+        if self.page != "AI Chat":
+            self.show("AI Chat")
+        self._submit_message(message, source="VOICE")
+
+    def _on_close(self):
+        self._stop_wake_listener()
+        self.root.destroy()
 
     def _skills_page(self):
         self._heading("Skill Library", "Capability status is shown honestly; unavailable skills are not simulated.")
