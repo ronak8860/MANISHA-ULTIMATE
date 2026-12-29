@@ -125,6 +125,20 @@ class ToolRegistry:
             for spec in self._tools.values()
         ]
 
+    def openai_tools(self):
+        """Return provider-compatible function schemas, excluding internal policy data."""
+        return [
+            {
+                "type": "function",
+                "function": {
+                    "name": spec.name,
+                    "description": spec.description,
+                    "parameters": deepcopy(spec.input_schema),
+                },
+            }
+            for spec in self._tools.values()
+        ]
+
     def call(self, name, payload, autonomy_level=1, approved=False):
         spec = self._tools.get(name)
         if spec is None:
