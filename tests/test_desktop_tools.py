@@ -68,13 +68,14 @@ def call(registry, name, payload, session):
     )
 
 
-def test_registers_four_desktop_tools_with_closed_schemas():
+def test_registers_all_desktop_tools_with_closed_schemas():
     registry, _, session = make_registry("Scroll down and press Enter.")
     names = {item["name"] for item in registry.describe()}
     assert names == {
         "desktop.click", "desktop.press_key", "desktop.scroll", "desktop.type_text",
         "desktop.inspect_screen", "desktop.click_element", "desktop.open_url",
-        "desktop.read_browser_page", "desktop.open_browser_link", "desktop.fill_browser_field"
+        "desktop.read_browser_page", "desktop.open_browser_link", "desktop.fill_browser_field",
+        "desktop.select_browser_option", "desktop.set_browser_checkbox", "desktop.select_browser_radio"
     }
 
 
