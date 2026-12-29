@@ -10,6 +10,7 @@ DEFAULTS = {
     "wake_word_enabled": "false",
     "wake_model_path": "",
     "wake_model_language": "hindi",
+    "speech_enabled": "false",
 }
 
 class SettingsStore:
@@ -71,7 +72,7 @@ class SettingsStore:
         except Exception:
             return ""
 
-    def save_voice_settings(self, enabled, model_path, language):
+    def save_voice_settings(self, enabled, model_path, language, speech_enabled=None):
         """Persist local voice preferences without requiring a cloud AI provider."""
         if language not in {"hindi", "english"}:
             raise ValueError(f"Unsupported voice model language: {language}")
