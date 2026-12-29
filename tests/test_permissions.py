@@ -46,3 +46,13 @@ def test_scheduled_action_requires_level_four_and_approval():
 def test_dangerous_actions_are_always_denied(action):
     result = evaluate_permission(action, autonomy_level=4, approved=True)
     assert result["decision"] == "deny"
+
+
+def test_level_one_allows_allowlisted_app_launch():
+    result = evaluate_permission({"kind": "launch_app", "scope": "local"}, autonomy_level=1)
+    assert result["decision"] == "allow"
+
+
+def test_level_zero_rejects_app_launch():
+    result = evaluate_permission({"kind": "launch_app", "scope": "local"}, autonomy_level=0)
+    assert result["decision"] == "deny"
