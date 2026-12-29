@@ -9,7 +9,10 @@ from manisha.core.config import APP_DIR, DB_PATH
 from manisha.core.tasks import TaskStore
 from manisha.core.missions import MissionStore, InvalidMissionTransition
 from manisha.core.orchestration import register_mission_tools
-from manisha.core.digital_twin import simulate_inventory_replenishment
+from manisha.core.digital_twin import (
+    simulate_inventory_replenishment, simulate_workload_capacity,
+    simulate_delivery_delay, simulate_process_improvement,
+)
 from manisha.core.file_tools import FileTools
 from manisha.core.settings import SettingsStore
 from manisha.core.ai import chat_completion, ProviderError
@@ -481,6 +484,55 @@ class App:
             action={"kind": "read", "scope": "local"},
             handler=lambda payload: simulate_inventory_replenishment(**payload),
         )
+        registry.register(
+            name="operations.simulate_workload_capacity",
+            description="Estimate order-processing capacity, shortfall and additional hours from user-supplied staffing and throughput assumptions. Read-only scenario only.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "orders": {"type": "integer"},
+                    "staff": {"type": "integer"},
+                    "units_per_person_hour": {"type": "number"},
+                    "hours_available": {"type": "number"},
+                },
+                "required": ["orders", "staff", "units_per_person_hour", "hours_available"],
+                "additionalProperties": False,
+            },
+            action={"kind": "read", "scope": "local"},
+            handler=lambda payload: simulate_workload_capacity(**payload),
+        )
+        registry.register(
+            name="logistics.simulate_delivery_delay",
+            description="Project a hypothetical delivery date after an additional delay. Uses explicit ISO dates; never changes shipment or carrier status.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "expected_delivery_date": {"type": "string", "description": "Expected delivery date YYYY-MM-DD."},
+                    "additional_delay_days": {"type": "integer"},
+                    "today": {"type": "string", "description": "Optional reference date YYYY-MM-DD."},
+                },
+                "required": ["expected_delivery_date", "additional_delay_days"],
+                "additionalProperties": False,
+            },
+            action={"kind": "read", "scope": "local"},
+            handler=lambda payload: simulate_delivery_delay(**payload),
+        )
+        registry.register(
+            name="operations.simulate_process_improvement",
+            description="Compare baseline and proposed processing time for a user-supplied volume. Read-only scenario only.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "volume": {"type": "integer"},
+                    "current_seconds_per_unit": {"type": "number"},
+                    "proposed_seconds_per_unit": {"type": "number"},
+                },
+                "required": ["volume", "current_seconds_per_unit", "proposed_seconds_per_unit"],
+                "additionalProperties": False,
+            },
+            action={"kind": "read", "scope": "local"},
+            handler=lambda payload: simulate_process_improvement(**payload),
+        )
         full_control_enabled = config.get("full_control_enabled", "false").casefold() == "true"
         desktop_error = ""
         if full_control_enabled:
@@ -530,7 +582,11 @@ class App:
                 "scenario calculator. Use only stock/demand/lead-time values supplied by "
                 "the user or selected workbook data. State assumptions clearly. Never "
                 "claim the tool updated stock, created a purchase order or changed any "
-                "warehouse/marketplace record."
+                "warehouse/marketplace record. The operations.simulate_workload_capacity, "
+                "logistics.simulate_delivery_delay and operations.simulate_process_improvement "
+                "tools are also hypothetical read-only scenario calculators. State assumptions "
+                "clearly and never claim they changed staff schedules, shipments, carrier states "
+                "or live warehouse processes."
             ),
         })
         if self.active_workbook:

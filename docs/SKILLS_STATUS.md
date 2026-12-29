@@ -49,11 +49,11 @@ This matrix records honest baseline status. It is not a promise that a listed sk
 | 43 | PDF and Documents | NEEDS CONFIGURATION | PDF/Word processing |
 | 44 | Excel Automation | PARTIALLY IMPLEMENTED | Read ranges, exact-cell formulas, exact-range fill, charts saved to a new copy; native PivotTables remain incomplete |
 | 45 | Database Management | PARTIALLY IMPLEMENTED | SQLite; migrations/backup controls |
-| 46 | Business Intelligence | NEEDS CONFIGURATION | KPI/report workflows |
-| 47 | Inventory Management | PARTIALLY IMPLEMENTED | Read-only reorder-point scenario calculator; no production stock writes or live connector |
-| 48 | Warehouse Management | NEEDS CONFIGURATION | Shelf/bin/batch workflows |
+| 46 | Business Intelligence | PARTIALLY IMPLEMENTED | Read-only process-time and workload scenario calculations; live KPI connectors and report automation remain unimplemented |
+| 47 | Inventory Management | PARTIALLY IMPLEMENTED | Read-only reorder-point and target-stock scenario calculator; no production stock writes or live connector |
+| 48 | Warehouse Management | PARTIALLY IMPLEMENTED | Read-only staffing/capacity and process-time simulations; no shelf/bin/batch live workflow |
 | 49 | Barcode and QR | NEEDS CONFIGURATION | Generate/scan adapters |
-| 50 | Logistics | NEEDS CONFIGURATION | AWB/courier/tracking adapters |
+| 50 | Logistics | PARTIALLY IMPLEMENTED | Read-only delivery-delay date projection; no AWB/courier/tracking connector |
 | 51 | E-commerce | NEEDS CONFIGURATION | Order/product workflows |
 | 52 | Finance Assistance | NEEDS CONFIGURATION | Read/analysis only by default |
 | 53 | Email Management | NEEDS CONFIGURATION | Provider connector and send approval |

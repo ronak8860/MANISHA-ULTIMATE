@@ -24,3 +24,14 @@ The Windows installer includes the optional Vosk and sounddevice dependencies. S
 
 ## Windows installer
 The Windows CI workflow builds a GUI executable and Inno Setup installer. Inspect the latest successful workflow and artifact before distributing an installer.
+
+
+## Read-only operations simulations
+
+AI Chat exposes four deterministic scenario tools:
+- `inventory.simulate_replenishment`: stock cover, reorder point and suggested replenishment quantity.
+- `operations.simulate_workload_capacity`: estimated capacity, order shortfall and additional hours.
+- `logistics.simulate_delivery_delay`: projected delivery date and late-day estimate.
+- `operations.simulate_process_improvement`: baseline/proposed processing time and time saved.
+
+All calculations use explicit user-supplied assumptions. They do not read or modify production inventory, staff schedules, shipments, carrier status or warehouse systems. They are planning estimates, not forecasts calibrated against live operational data.
