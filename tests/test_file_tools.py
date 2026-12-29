@@ -56,14 +56,14 @@ def test_read_text_file_redacts_inline_credentials_and_bearer_tokens(tmp_path):
     path = tmp_path / "settings.txt"
     path.write_text(
         "API_KEY=sk-abcdefghijklmnopqrstuvwxyz123456\n"
-        "password: my-secret-value\n"
+        "password: \"my secret value\"\n"
         "Authorization: Bearer abcdefghijklmnopqrstuvwxyz123456\n"
         "safe=value\n",
         encoding="utf-8",
     )
     result = FileTools.read_text_file(path)
     assert "abcdefghijklmnopqrstuvwxyz123456" not in result
-    assert "my-secret-value" not in result
+    assert "my secret value" not in result
     assert "Bearer abcdefghijklmnopqrstuvwxyz123456" not in result
     assert "safe=value" in result
 
