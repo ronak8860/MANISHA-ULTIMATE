@@ -482,37 +482,33 @@ class App:
         self._label(voice_row, "Windows speaking voice", 9, MUTED, True).pack(side="left", padx=(0, 12))
         voice_labels = ["System default"]
         voice_ids = {"System default": ""}
-        voice_status = "Installed voices are listed from Windows."
-        voice_probe = None
-        try:
-            voice_probe = SpeechController(rate=speech_rate.get())
-            installed_voices = voice_probe.list_voices(timeout=3)
-            for item in installed_voices:
-                language_hint = ", ".join(item["languages"])
-                label = item["name"] + (f" ({language_hint})" if language_hint else "")
-                if label in voice_ids:
-                    label += f" [{len(voice_labels)}]"
-                voice_labels.append(label)
-                voice_ids[label] = item["id"]
-            if not installed_voices:
-                voice_status = "No installed Windows voices were detected."
-        except Exception as exc:
-            voice_status = "Could not read Windows voices: " + str(exc)[:90]
-        finally:
-            if voice_probe is not None:
-                voice_probe.close()
-        selected_voice = next(
-            (label for label, voice_id in voice_ids.items()
-             if voice_id and voice_id == current.get("speech_voice_id", "")),
-            "System default",
-        )
+        saved_voice_id = current.get("speech_voice_id", "")
+        selected_voice = "System default"
+        if saved_voice_id:
+            selected_voice = "Saved voice (refresh to verify)"
+            voice_labels.append(selected_voice)
+            voice_ids[selected_voice] = saved_voice_id
         speech_voice = tk.StringVar(value=selected_voice)
         voice_picker = ttk.Combobox(
             voice_row, textvariable=speech_voice, values=voice_labels,
             state="readonly", width=42,
         )
         voice_picker.pack(side="left")
-        self._label(voice_panel, voice_status, 9, MUTED).pack(anchor="w", pady=(5, 0))
+        voice_status = self._label(
+            voice_panel, "Installed voices are checked in the background.",
+            9, MUTED,
+        )
+        voice_status.pack(anchor="w", pady=(5, 0))
+        refresh_button = self._button(
+            voice_row, "Refresh voices",
+            lambda: self._refresh_speech_voices(
+                voice_picker, speech_voice, voice_ids, voice_status, refresh_button
+            ),
+        )
+        refresh_button.pack(side="left", padx=(8, 0))
+        self.root.after(150, lambda: self._refresh_speech_voices(
+            voice_picker, speech_voice, voice_ids, voice_status, refresh_button
+        ))
         rate_row = tk.Frame(voice_panel, bg=PANEL)
         rate_row.pack(fill="x", pady=(10, 0))
         self._label(rate_row, "Speaking speed", 9, MUTED, True).pack(side="left", padx=(0, 12))
@@ -663,6 +659,75 @@ class App:
         self.status.configure(text="● MICROPHONE OFF", fg=MUTED)
         if hasattr(self, "wake_status_label") and self.wake_status_label.winfo_exists():
             self.wake_status_label.configure(text="Microphone wake word is OFF", fg=MUTED)
+
+    def _refresh_speech_voices(self, picker, selected, voice_ids, status, button):
+        """Refresh Windows voices off the Tk thread and update only live widgets."""
+        if not all(widget.winfo_exists() for widget in (picker, status, button)):
+            return
+        button.configure(state="disabled")
+        status.configure(text="Checking installed Windows voices…", fg=ACCENT)
+
+        def worker():
+            probe = None
+            voices = []
+            error = ""
+            try:
+                probe = SpeechController()
+                voices = probe.list_voices(timeout=5)
+            except Exception as exc:
+                error = str(exc)[:120]
+            finally:
+                if probe is not None:
+                    probe.close()
+
+            def finish():
+                if not all(widget.winfo_exists() for widget in (picker, status, button)):
+                    return
+                button.configure(state="normal")
+                if error:
+                    status.configure(text="Voice check failed · " + error, fg="#ff9b8f")
+                    return
+                previous_id = voice_ids.get(selected.get(), "")
+                voice_ids.clear()
+                voice_ids["System default"] = ""
+                labels = ["System default"]
+                for item in voices:
+                    voice_id = item.get("id", "")
+                    if not voice_id:
+                        continue
+                    language_hint = ", ".join(item.get("languages", []))
+                    label = item.get("name") or "Windows voice"
+                    if language_hint:
+                        label += f" ({language_hint})"
+                    if label in voice_ids:
+                        label += f" [{len(labels)}]"
+                    labels.append(label)
+                    voice_ids[label] = voice_id
+                selected_label = next(
+                    (label for label, voice_id in voice_ids.items()
+                     if voice_id and voice_id == previous_id),
+                    "System default",
+                )
+                picker.configure(values=labels)
+                selected.set(selected_label)
+                if not voices:
+                    status.configure(text="No installed Windows voices detected.", fg=MUTED)
+                elif previous_id and selected_label == "System default":
+                    status.configure(
+                        text="Saved voice is unavailable. System default selected; save to confirm.",
+                        fg="#e8b86b",
+                    )
+                else:
+                    status.configure(text=f"{len(voices)} installed voice(s) found.", fg=GREEN)
+
+            try:
+                self.root.after(0, finish)
+            except tk.TclError:
+                pass
+
+        threading.Thread(
+            target=worker, name="MANISHA-VoiceDiscovery", daemon=True
+        ).start()
 
     def _save_speech_preference(self, enabled, rate, voice, voice_ids):
         try:

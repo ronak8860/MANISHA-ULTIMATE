@@ -53,3 +53,8 @@ The Settings page includes a local speaking-speed slider (120–220 words-per-mi
 ## Choosing an offline Windows voice
 
 Open Settings and use **Windows speaking voice** to select one of the voices installed in Windows, or choose **System default**. MANISHA reads the available voice names and language hints from the local Windows speech engine. The selected voice ID and speaking rate are saved locally and applied to future replies. No cloud text-to-speech service is used. Hindi voices appear only when a compatible Hindi voice is installed in Windows; MANISHA does not download voice packs automatically.
+
+
+## Voice discovery and recovery
+
+Opening Settings checks installed Windows speaking voices in a background worker so the desktop interface remains responsive. Use **Refresh voices** after installing a Windows speech voice to update the list. If a previously selected voice is no longer installed, MANISHA falls back to the Windows System default instead of disabling speech; refresh the list and save the replacement selection when convenient.
