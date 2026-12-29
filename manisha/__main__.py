@@ -539,7 +539,7 @@ class App:
         actions = tk.Frame(missions_tab, bg=BG)
         actions.pack(fill="x", pady=(10, 0))
         for label, status in (
-            ("Plan", "PLANNED"), ("Start", "RUNNING"),
+            ("Plan", "PLANNED"), ("Start / Resume", "RUNNING"), ("Pause", "PAUSED"),
             ("Request approval", "AWAITING_APPROVAL"), ("Block", "BLOCKED"),
             ("Complete", "COMPLETED"), ("Cancel", "CANCELLED")
         ):

@@ -7,6 +7,7 @@ Mission records are stored in SQLite with a durable plan payload, status, progre
 - `PLANNED`: plan is ready for execution review.
 - `AWAITING_APPROVAL`: a gated action needs explicit user approval.
 - `RUNNING`: an approved mission is executing.
+- `PAUSED`: a user-paused mission; progress updates remain disabled until it resumes.
 - `BLOCKED`: execution cannot proceed until a dependency or user input is available.
 - `FAILED`: execution ended with an error; retry requires returning to `PLANNED`.
 - `COMPLETED`: terminal success state; progress is finalized at 100%.
@@ -25,5 +26,8 @@ Mission records are stored in SQLite with a durable plan payload, status, progre
 - Mission and event list queries are bounded to at most 500 records.
 - This module stores and validates mission state; it does not itself execute tools or bypass the tool permission registry. Malformed target-state values are rejected with a controlled validation error.
 
+## Desktop Mission Control UI
+The Tkinter Mission Control page includes separate Task Queue and Mission Tracker tabs. The tracker creates and lists missions, displays status and progress, shows chronological activity history, and exposes validated actions to plan, start/resume, pause, request approval, block, complete or cancel a mission. A progress slider and optional step note save progress only while a mission is RUNNING. Invalid transitions are shown without mutating the mission.
+
 ## Current limitation
-The state machine is implemented as a core service. The existing Tkinter Mission Control screen has not yet been migrated to display or control these mission records, and no planner currently drives progress updates automatically.
+The UI is a local mission tracker, not an autonomous planner or agent orchestrator. Users update mission state and progress manually; no planner currently drives progress updates automatically.
