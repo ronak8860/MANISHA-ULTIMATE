@@ -5,7 +5,7 @@ from manisha.core.desktop_control import DesktopControlError, DesktopController
 
 class FakeBackend:
     def __init__(self, controls=None):
-        self.controls = controls or [
+        self.controls = controls if controls is not None else [
             {"name": "Save", "control_type": "Button", "rect": [10, 20, 90, 50], "visible": True, "enabled": True},
             {"name": "Cancel", "control_type": "Button", "rect": [100, 20, 180, 50], "visible": True, "enabled": True},
         ]
