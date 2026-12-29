@@ -6,7 +6,7 @@ from manisha.core.desktop_control import DesktopControlError
 
 _SENSITIVE_TASK_TERMS = re.compile(
     r"\b(pay|payment|payments|checkout|bank|banking|upi|transfer|purchase|buy|transaction|refund|otp|one[- ]time code|password|"
-    r"passcode|credential|cvv|card number|security code)\b",
+    r"passcode|credential|cvv|card number|security code|delete|remove|erase|format|install|admin|share|send|submit|publish|post)\b",
     re.IGNORECASE,
 )
 
