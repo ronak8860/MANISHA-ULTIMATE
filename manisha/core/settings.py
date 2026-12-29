@@ -7,6 +7,8 @@ DEFAULTS = {
     "provider": "openai-compatible",
     "base_url": "https://api.openai.com/v1",
     "model": "",
+    "wake_word_enabled": "false",
+    "wake_model_path": "",
 }
 
 class SettingsStore:
@@ -44,6 +46,7 @@ class SettingsStore:
 
     def save(self, settings, api_key=""):
         data = {key: str(settings.get(key, DEFAULTS[key])).strip() for key in DEFAULTS}
+        data["wake_word_enabled"] = "true" if data["wake_word_enabled"].casefold() in {"1", "true", "yes", "on"} else "false"
         if not data["model"]:
             raise ValueError("Model name is required.")
         data["base_url"] = self._validate_url(data["base_url"])
