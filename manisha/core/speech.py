@@ -1,9 +1,27 @@
 """Offline Windows speech output with a dedicated, interruptible worker thread."""
+import html
 import queue
+import re
 import threading
 
 
 MAX_SPEECH_CHARS = 2000
+
+
+def prepare_speech_text(text):
+    """Convert common Markdown replies into readable speech and omit code/URLs."""
+    value = str(text)
+    value = re.sub(r"```[\\s\\S]*?```", " ", value)
+    value = re.sub(r"`([^`]+)`", r"\\1", value)
+    value = re.sub(r"\\[([^\\]]+)\\]\\([^)]+\\)", r"\\1", value)
+    value = re.sub(r"https?://\\S+", " ", value)
+    value = re.sub(r"(?m)^\\s{0,3}#{1,6}\\s*", "", value)
+    value = re.sub(r"(?m)^\\s*[-*+]\\s+", "", value)
+    value = re.sub(r"(?m)^\\s*>\\s?", "", value)
+    value = re.sub(r"<[^>]+>", " ", value)
+    value = re.sub(r"[*_~|]", " ", value)
+    value = html.unescape(value)
+    return " ".join(value.split())
 
 
 class SpeechController:
@@ -28,7 +46,7 @@ class SpeechController:
         return pyttsx3.init()
 
     def speak(self, text):
-        value = str(text).strip()
+        value = prepare_speech_text(text)
         if not value or len(value) > MAX_SPEECH_CHARS or self._closed or self.error:
             return False
         self._idle.clear()
