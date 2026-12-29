@@ -1,5 +1,6 @@
 """Typed, permission-gated registry for MANISHA's built-in tools."""
 from dataclasses import dataclass
+from copy import deepcopy
 import re
 
 from manisha.core.permissions import evaluate_permission
@@ -46,8 +47,8 @@ class ToolRegistry:
         self._tools[name] = ToolSpec(
             name=name,
             description=description.strip(),
-            input_schema=schema,
-            action=dict(action),
+            input_schema=deepcopy(schema),
+            action=deepcopy(action),
             handler=handler,
         )
 
@@ -70,9 +71,14 @@ class ToolRegistry:
             raise ValueError("Each tool property needs a supported type.")
         if any(not isinstance(key, str) or key not in properties for key in required):
             raise ValueError("Required fields must exist in properties.")
+        for key, value in properties.items():
+            if "enum" in value and not isinstance(value["enum"], list):
+                raise ValueError(f"Enum for property {key!r} must be a list.")
+            if "description" in value and not isinstance(value["description"], str):
+                raise ValueError(f"Description for property {key!r} must be text.")
         return {
             "type": "object",
-            "properties": {key: dict(value) for key, value in properties.items()},
+            "properties": deepcopy(properties),
             "required": list(required),
             "additionalProperties": False,
         }
@@ -115,7 +121,7 @@ class ToolRegistry:
         """Return safe metadata only; handlers and secrets are never exposed."""
         return [
             {"name": spec.name, "description": spec.description,
-             "input_schema": spec.input_schema, "action": spec.action}
+             "input_schema": deepcopy(spec.input_schema), "action": deepcopy(spec.action)}
             for spec in self._tools.values()
         ]
 
