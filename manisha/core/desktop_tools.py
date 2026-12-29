@@ -54,6 +54,12 @@ def register_desktop_tools(registry, controller, *, user_request):
                 "Desktop keyboard control is disabled for sensitive or irreversible tasks."
             )
         key = payload["key"]
+        requested_key = re.sub(r"[^a-z0-9]", "", key.casefold())
+        normalized_request = re.sub(r"[^a-z0-9]", "", request.casefold())
+        if requested_key not in normalized_request:
+            raise DesktopControlError(
+                "The requested key or shortcut must be explicitly named by the user."
+            )
         controller.press_key(key)
         return {"action": "press_key", "key": key}
 
@@ -63,6 +69,11 @@ def register_desktop_tools(registry, controller, *, user_request):
                 "Desktop scrolling is disabled for sensitive or irreversible tasks."
             )
         amount = payload["amount"]
+        direction = "up" if amount > 0 else "down" if amount < 0 else ""
+        if not direction or not re.search(rf"\\b{direction}\\b", request, re.IGNORECASE):
+            raise DesktopControlError(
+                "Scroll direction must be explicitly requested by the user."
+            )
         controller.scroll(amount)
         return {"action": "scroll", "amount": amount}
 
