@@ -39,7 +39,7 @@ def test_analyze_image_sends_png_as_data_uri_to_vision_chat_endpoint():
     assert captured["url"] == "https://example.com/v1/chat/completions"
     assert captured["authorization"] == "Bearer test-secret"
     assert captured["body"]["model"] == "vision-model"
-    content = captured["body"]["messages"][0]["content"]
+    content = captured["body"]["messages"][1]["content"]
     assert content[0]["text"] == "Describe this screen."
     assert content[1]["image_url"]["url"].startswith("data:image/png;base64,")
     assert base64.b64decode(content[1]["image_url"]["url"].split(",", 1)[1]) == b"\x89PNG\r\n\x1a\nimage-data"
