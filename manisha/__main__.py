@@ -166,7 +166,7 @@ class App:
             answer = chat_completion(config, key, history)
             self.root.after(0, lambda: self._chat_result(answer, None))
         except ProviderError as exc:
-            self.root.after(0, lambda: self._chat_result("", str(exc)))
+            self.root.after(0, lambda error=str(exc): self._chat_result("", error))
 
     def _chat_result(self, answer, error):
         self.busy = False
