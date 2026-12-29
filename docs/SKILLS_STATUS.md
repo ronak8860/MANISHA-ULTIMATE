@@ -59,11 +59,11 @@ This matrix records honest baseline status. It is not a promise that a listed sk
 | 53 | Email Management | NEEDS CONFIGURATION | Provider connector and send approval |
 | 54 | Calendar and Reminders | NEEDS CONFIGURATION | Calendar/reminder adapter |
 | 55 | Smart Home and IoT | DISABLED | Only supported devices with explicit setup |
-| 56 | Multi-Agent Collaboration | NEEDS CONFIGURATION | Scoped specialist agents |
-| 57 | Autonomous Workflows | NEEDS CONFIGURATION | Mission Control with autonomy limits |
+| 56 | Multi-Agent Collaboration | PARTIALLY IMPLEMENTED | Trusted registered-tool specialist dispatch; independent LLM agents remain unimplemented |
+| 57 | Autonomous Workflows | PARTIALLY IMPLEMENTED | Persistent mission plans, bounded sequential dispatch, pause/retry and progress; broader autonomous planning remains limited |
 | 58 | API and MCP Integrations | NEEDS CONFIGURATION | Approved connector registry |
 | 59 | Cybersecurity and Privacy | PARTIALLY IMPLEMENTED | Expand threat model and security tests |
-| 60 | Monitoring and Self-Improvement | PARTIALLY IMPLEMENTED | Structured telemetry and controlled proposals |
+| 60 | Monitoring and Self-Improvement | PARTIALLY IMPLEMENTED | Structured telemetry and controlled proposals; Skill Factory supports metadata-only proposals and explicit review, not installation |
 
 ## Status definitions
 - IMPLEMENTED: code exists, but may not yet be verified in the target environment.

@@ -1,7 +1,7 @@
 """MANISHA desktop application entry point."""
 import threading
 import tkinter as tk
-from tkinter import ttk, messagebox, filedialog
+from tkinter import ttk, messagebox, filedialog, simpledialog
 from pathlib import Path
 from io import BytesIO
 
@@ -21,6 +21,7 @@ from manisha.core.desktop_control import (
 from manisha.core.desktop_tools import register_desktop_tools
 from manisha.tools.excel import ExcelTools
 from manisha.core.memory import MemoryStore, MemoryValidationError
+from manisha.core.skill_factory import SkillProposalStore, SkillProposalError
 from manisha.core.wake_word import VoskWakeWordListener
 from manisha.core.voice_models import download_and_install_model
 from manisha.core.speech import SpeechController
@@ -44,6 +45,7 @@ class App:
         self.store = TaskStore(DB_PATH)
         self.missions = MissionStore(DB_PATH)
         self.memory = MemoryStore(DB_PATH)
+        self.skill_proposals = SkillProposalStore(APP_DIR / "skill-proposals.sqlite3")
         self.settings = SettingsStore(APP_DIR)
         self.root = root
         self.history = []
@@ -794,6 +796,16 @@ class App:
                 "", "end",
                 values=(stamp, event["event_type"].replace("_", " ").title(), detail),
             )
+        for step in self.missions.list_step_runs(mission_id):
+            stamp = step["updated_at"].replace("T", " ")[:16]
+            detail = f"{step['title']} · attempts {step['attempts']}"
+            if step["error"]:
+                detail += " · " + step["error"][:100]
+            elif step["result"] is not None:
+                detail += " · result saved"
+            self.mission_events.insert(
+                "", "end", values=(stamp, f"Step {step['status']}", detail),
+            )
 
     def transition_selected_mission(self, target_status):
         mission_id = self._selected_mission_id()
@@ -890,7 +902,8 @@ class App:
         self.memory_table.pack(fill="both", expand=True)
         footer = tk.Frame(self.content, bg=BG)
         footer.pack(fill="x", pady=(10, 0))
-        self._button(footer, "Delete selected", self.delete_memory).pack(side="left")
+        self._button(footer, "Edit selected", self.edit_memory).pack(side="left")
+        self._button(footer, "Delete selected", self.delete_memory).pack(side="left", padx=8)
         self._button(footer, "Export JSON", self.export_memories).pack(side="left", padx=8)
         self._label(footer, "Local SQLite storage · secrets and OTP patterns are blocked", 9, MUTED).pack(side="right")
         self.refresh_memories()
@@ -926,6 +939,31 @@ class App:
             self.status.configure(text="● MEMORY SAVED LOCALLY", fg=GREEN)
         except MemoryValidationError as exc:
             messagebox.showwarning("Memory not saved", str(exc))
+
+    def edit_memory(self):
+        selected = self.memory_table.selection()
+        if not selected:
+            messagebox.showinfo("Memory Center", "Select a memory to edit.")
+            return
+        memory_id = int(selected[0])
+        item = next((record for record in self.memory.list(include_expired=True)
+                     if record["id"] == memory_id), None)
+        if item is None:
+            messagebox.showwarning("Memory Center", "The selected memory no longer exists.")
+            self.refresh_memories()
+            return
+        updated = simpledialog.askstring(
+            "Edit memory", "Correct the saved memory text:",
+            initialvalue=item["content"], parent=self.root,
+        )
+        if updated is None:
+            return
+        try:
+            self.memory.update(memory_id, content=updated)
+            self.refresh_memories()
+            self.status.configure(text="● MEMORY UPDATED", fg=GREEN)
+        except MemoryValidationError as exc:
+            messagebox.showwarning("Memory not updated", str(exc))
 
     def delete_memory(self):
         selected = self.memory_table.selection()
@@ -1358,6 +1396,7 @@ class App:
             self.speech.close()
             self.speech = None
         self.missions.close()
+        self.skill_proposals.close()
         self.root.destroy()
 
     def _skills_page(self):
@@ -1370,7 +1409,8 @@ class App:
             ("Browser accessible-control automation", "PARTIALLY IMPLEMENTED · WINDOWS TEST PENDING", "#e8b86b"),
             ("Read-only inventory replenishment simulation", "PARTIALLY IMPLEMENTED", "#e8b86b"),
             ("Local file list / read / safe copy", "PARTIALLY IMPLEMENTED", "#e8b86b"),
-            ("Specialist multi-agent orchestration", "NOT IMPLEMENTED", MUTED),
+            ("Specialist orchestration", "PARTIAL · TRUSTED TOOL DISPATCH", "#e8b86b"),
+            ("Skill Factory", "PROPOSAL + REVIEW ONLY", "#e8b86b"),
             ("Uniware / GeM integrations", "NOT IMPLEMENTED", MUTED),
             ("Native Excel PivotTables", "NOT IMPLEMENTED", MUTED),
         ]
@@ -1378,6 +1418,112 @@ class App:
             line = tk.Frame(self.content, bg=PANEL, padx=16, pady=14); line.pack(fill="x", pady=4)
             self._label(line, name, 10, TEXT, True).pack(side="left")
             tk.Label(line, text=state, bg=PANEL, fg=color, font=("Segoe UI", 8, "bold")).pack(side="right")
+        self._button(
+            self.content, "Open Skill Factory", self._open_skill_factory, True
+        ).pack(anchor="w", pady=(14, 6))
+        self._label(
+            self.content,
+            "Skill proposals are metadata-only. Approval means eligible for a future isolated sandbox review; it does not install or execute code.",
+            9, MUTED,
+        ).pack(anchor="w")
+
+    def _open_skill_factory(self):
+        window = tk.Toplevel(self.root)
+        window.title("MANISHA · Skill Factory")
+        window.geometry("900x650")
+        window.configure(bg=BG)
+        window.transient(self.root)
+        self._label(window, "Skill Proposal Workshop", 18, TEXT, True).pack(anchor="w", padx=18, pady=(16, 4))
+        self._label(
+            window,
+            "Describe the skill, required capabilities, least-privilege permissions, tests and rollback. No code is run or installed.",
+            9, MUTED,
+        ).pack(anchor="w", padx=18, pady=(0, 12))
+        form = tk.Frame(window, bg=PANEL, padx=14, pady=12)
+        form.pack(fill="x", padx=18)
+        fields = {}
+        definitions = (
+            ("name", "Skill name"), ("summary", "Purpose / summary"),
+            ("capabilities", "Capabilities (comma separated)"),
+            ("dependencies", "Dependencies (package names, comma separated)"),
+            ("permissions", "Permissions: read_files, write_files, browser_read, desktop_control, network_read, local_compute"),
+            ("test_plan", "Test plan (comma separated)"), ("rollback_plan", "Rollback plan"),
+        )
+        for row, (key, label) in enumerate(definitions):
+            self._label(form, label, 8, MUTED, True).grid(row=row, column=0, sticky="w", padx=(0, 10), pady=4)
+            entry = tk.Entry(form, bg=PANEL_ALT, fg=TEXT, insertbackground=TEXT, relief="flat")
+            entry.grid(row=row, column=1, sticky="ew", pady=4, ipady=6)
+            fields[key] = entry
+        form.grid_columnconfigure(1, weight=1)
+        self._button(
+            form, "Submit proposal", lambda: self._create_skill_proposal(fields, proposals), True
+        ).grid(row=len(definitions), column=1, sticky="e", pady=(8, 0))
+        columns = ("id", "name", "status", "reviewed")
+        proposals = ttk.Treeview(window, columns=columns, show="headings", height=10)
+        for key, label, width in (
+            ("id", "ID", 55), ("name", "SKILL", 250),
+            ("status", "REVIEW STATUS", 210), ("reviewed", "REVIEWED", 160),
+        ):
+            proposals.heading(key, text=label)
+            proposals.column(key, width=width, anchor="w")
+        proposals.pack(fill="both", expand=True, padx=18, pady=12)
+        actions = tk.Frame(window, bg=BG)
+        actions.pack(fill="x", padx=18, pady=(0, 14))
+        self._button(actions, "Approve for sandbox review", lambda: self._review_skill_proposal(proposals, "APPROVED_FOR_SANDBOX"), True).pack(side="left")
+        self._button(actions, "Reject", lambda: self._review_skill_proposal(proposals, "REJECTED")).pack(side="left", padx=8)
+        self._button(actions, "Refresh", lambda: self._refresh_skill_proposals(proposals)).pack(side="right")
+        self._refresh_skill_proposals(proposals)
+
+    def _refresh_skill_proposals(self, table):
+        if not table.winfo_exists():
+            return
+        table.delete(*table.get_children())
+        for item in self.skill_proposals.list():
+            reviewed = (item["reviewed_at"] or "").replace("T", " ")[:16]
+            table.insert(
+                "", "end", iid=str(item["id"]),
+                values=(item["id"], item["name"], item["status"], reviewed or "—"),
+            )
+
+    def _create_skill_proposal(self, fields, table):
+        def split_values(key):
+            return [value.strip() for value in fields[key].get().split(",") if value.strip()]
+        try:
+            proposal_id = self.skill_proposals.propose(
+                name=fields["name"].get(), summary=fields["summary"].get(),
+                capabilities=split_values("capabilities"),
+                dependencies=split_values("dependencies"),
+                permissions=split_values("permissions"),
+                test_plan=split_values("test_plan"),
+                rollback_plan=fields["rollback_plan"].get(),
+            )
+            self._refresh_skill_proposals(table)
+            table.selection_set(str(proposal_id))
+            self.status.configure(text="● SKILL PROPOSAL SAVED", fg=GREEN)
+            messagebox.showinfo("Skill Factory", "Proposal saved locally. It has not been installed or executed.")
+        except SkillProposalError as exc:
+            messagebox.showwarning("Skill proposal not saved", str(exc))
+
+    def _review_skill_proposal(self, table, decision):
+        selected = table.selection()
+        if not selected:
+            messagebox.showinfo("Skill Factory", "Select a proposal first.")
+            return
+        proposal_id = int(selected[0])
+        approved = decision == "APPROVED_FOR_SANDBOX"
+        prompt = (
+            "Approve this proposal for a future isolated sandbox review? This does not install or run it."
+            if approved else "Reject this skill proposal?"
+        )
+        if not messagebox.askyesno("Review skill proposal", prompt, default="no", parent=table.winfo_toplevel()):
+            return
+        note = "User approved for future isolated sandbox review." if approved else "User rejected the proposal."
+        try:
+            self.skill_proposals.review(proposal_id, decision, note, confirmed=True)
+            self._refresh_skill_proposals(table)
+            self.status.configure(text="● SKILL PROPOSAL REVIEWED", fg=GREEN)
+        except (SkillProposalError, KeyError) as exc:
+            messagebox.showwarning("Skill review unchanged", str(exc))
 
     def _diagnostics_page(self):
         self._heading("Diagnostics", "Local application status and setup guidance.")

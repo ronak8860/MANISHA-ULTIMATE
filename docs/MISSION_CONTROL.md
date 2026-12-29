@@ -27,7 +27,7 @@ Mission records are stored in SQLite with a durable plan payload, status, progre
 - This module stores and validates mission state; it does not itself execute tools or bypass the tool permission registry. Malformed target-state values are rejected with a controlled validation error.
 
 ## Desktop Mission Control UI
-The Tkinter Mission Control page includes separate Task Queue and Mission Tracker tabs. The tracker creates and lists missions, displays status and progress, shows chronological activity history, and exposes validated actions to plan, start/resume, pause, request approval, block, complete or cancel a mission. A progress slider and optional step note save progress only while a mission is RUNNING. Invalid transitions are shown without mutating the mission.
+The Tkinter Mission Control page includes separate Task Queue and Mission Tracker tabs. The tracker creates and lists missions, displays status and progress, shows chronological activity history plus persisted execution-step status, attempt counts and bounded errors, and exposes validated actions to plan, start/resume, pause, request approval, block, complete or cancel a mission. A progress slider and optional step note save progress only while a mission is RUNNING. Invalid transitions are shown without mutating the mission.
 
 ## Current limitation
-The UI is a local mission tracker, not an autonomous planner or agent orchestrator. Users update mission state and progress manually; no planner currently drives progress updates automatically.
+The UI remains a local mission tracker and does not yet start arbitrary saved plans directly from the desktop page. AI Chat can create and run bounded missions through the registered tool layer; step results are visible in Mission Tracker. Independent LLM-to-LLM delegation and planner-driven planning remain unimplemented.
