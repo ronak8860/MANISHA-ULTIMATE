@@ -499,9 +499,17 @@ class App:
             messagebox.showerror("Memory export", str(exc))
 
     def _settings_page(self):
-        self._heading("Settings", "Provider credentials and hands-free wake word controls.")
+        self._heading("Settings", "Provider credentials, Full Control Mode and hands-free voice controls.")
         current = self.settings.load()
         form = tk.Frame(self.content, bg=PANEL, padx=20, pady=20); form.pack(fill="x")
+        full_control_panel = tk.Frame(self.content, bg=PANEL, padx=20, pady=16)
+        full_control_panel.pack(fill="x", pady=(12, 0))
+        self._label(full_control_panel, "FULL CONTROL MODE", 11, TEXT, True).pack(anchor="w")
+        self._label(full_control_panel, "One mode for routine tasks: MANISHA can carry out task-scoped, reversible local actions without asking at every step. Payments and passwords/credentials are never automated; irreversible or sensitive actions still require approval. Emergency Stop and visible task status are safety requirements.", 9, MUTED).pack(anchor="w", pady=(5, 10))
+        full_control_enabled = tk.BooleanVar(value=current.get("full_control_enabled", "false").casefold() == "true")
+        tk.Checkbutton(full_control_panel, text="Enable Full Control Mode", variable=full_control_enabled,
+                       bg=PANEL, fg=TEXT, selectcolor=PANEL_ALT, activebackground=PANEL,
+                       activeforeground=TEXT, font=("Segoe UI", 9)).pack(anchor="w")
         fields = {}
         for label, key, value in (("Provider type", "provider", current["provider"]),
                                   ("API base URL", "base_url", current["base_url"]),
@@ -622,6 +630,7 @@ class App:
                 data["speech_enabled"] = "true" if speech_enabled.get() else "false"
                 data["speech_rate"] = str(speech_rate.get())
                 data["speech_voice_id"] = voice_ids.get(speech_voice.get(), "")
+                data["full_control_enabled"] = "true" if full_control_enabled.get() else "false"
                 self.settings.save(data, secret.get())
                 if not speech_enabled.get():
                     self._stop_speaking()
