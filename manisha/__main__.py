@@ -8,6 +8,7 @@ from io import BytesIO
 from manisha.core.config import APP_DIR, DB_PATH
 from manisha.core.tasks import TaskStore
 from manisha.core.missions import MissionStore, InvalidMissionTransition
+from manisha.core.digital_twin import simulate_inventory_replenishment
 from manisha.core.settings import SettingsStore
 from manisha.core.ai import chat_completion, ProviderError
 from manisha.core.app_launcher import launch_app, parse_launch_command, AppLaunchError
@@ -418,6 +419,25 @@ class App:
             return
         task_session = self._start_task_session()
         registry = self._excel_tool_registry() or ToolRegistry()
+        registry.register(
+            name="inventory.simulate_replenishment",
+            description="Run a read-only inventory replenishment scenario using supplied stock, daily demand, lead time, safety stock and review period. Never changes production data.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "sku": {"type": "string", "description": "SKU label for this hypothetical scenario."},
+                    "on_hand": {"type": "integer", "description": "Current on-hand quantity supplied by the user."},
+                    "daily_demand": {"type": "number", "description": "Average daily demand quantity."},
+                    "lead_time_days": {"type": "integer", "description": "Supplier lead time in days."},
+                    "safety_stock": {"type": "integer", "description": "Desired safety stock quantity."},
+                    "review_period_days": {"type": "integer", "description": "Days until the next replenishment review."},
+                },
+                "required": ["sku", "on_hand", "daily_demand", "lead_time_days", "safety_stock", "review_period_days"],
+                "additionalProperties": False,
+            },
+            action={"kind": "read", "scope": "local"},
+            handler=lambda payload: simulate_inventory_replenishment(**payload),
+        )
         full_control_enabled = config.get("full_control_enabled", "false").casefold() == "true"
         desktop_error = ""
         if full_control_enabled:
@@ -433,6 +453,16 @@ class App:
 
         tools = registry.openai_tools() if registry.describe() else None
         request_history = list(self.history)
+        request_history.insert(0, {
+            "role": "system",
+            "content": (
+                "The inventory.simulate_replenishment tool is a hypothetical, read-only "
+                "scenario calculator. Use only stock/demand/lead-time values supplied by "
+                "the user or selected workbook data. State assumptions clearly. Never "
+                "claim the tool updated stock, created a purchase order or changed any "
+                "warehouse/marketplace record."
+            ),
+        })
         if self.active_workbook:
             request_history.insert(0, {
                 "role": "system",
@@ -1269,6 +1299,7 @@ class App:
             ("Cloud AI chat", "NEEDS CONFIGURATION", "#e8b86b"),
             ("Wake word and offline speech", "PARTIALLY IMPLEMENTED", "#e8b86b"),
             ("Browser accessible-control automation", "PARTIALLY IMPLEMENTED · WINDOWS TEST PENDING", "#e8b86b"),
+            ("Read-only inventory replenishment simulation", "PARTIALLY IMPLEMENTED", "#e8b86b"),
             ("Specialist multi-agent orchestration", "NOT IMPLEMENTED", MUTED),
             ("Uniware / GeM integrations", "NOT IMPLEMENTED", MUTED),
             ("Native Excel PivotTables", "NOT IMPLEMENTED", MUTED),

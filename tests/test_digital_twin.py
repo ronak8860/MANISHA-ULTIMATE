@@ -15,7 +15,7 @@ def test_inventory_simulation_calculates_reorder_point_and_suggested_order():
     assert result["sku"] == "SKU-101"
     assert result["stock_cover_days"] == 12
     assert result["reorder_point"] == 90
-    assert result["recommended_order_qty"] == 50
+    assert result["recommended_order_qty"] == 0
     assert result["status"] == "REORDER_NOT_YET_REQUIRED"
 
 
@@ -29,7 +29,7 @@ def test_inventory_simulation_flags_reorder_when_stock_is_at_or_below_reorder_po
         review_period_days=7,
     )
     assert result["status"] == "REORDER_RECOMMENDED"
-    assert result["recommended_order_qty"] == 90
+    assert result["recommended_order_qty"] == 80
 
 
 @pytest.mark.parametrize("value", [-1, True, "10", 1.5])

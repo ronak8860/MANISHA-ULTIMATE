@@ -17,7 +17,7 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 | Memory | PARTIALLY IMPLEMENTED | Local SQLite categories, source/confidence/scope/expiry, search, delete and JSON export; full user-facing controls and migrations remain. |
 | Excel | PARTIALLY IMPLEMENTED | Workbook inspection/read tools plus formula/fill/chart utilities; workbook-specific write verification and native PivotTables remain incomplete. |
 | Multi-agent specialist orchestration | NOT IMPLEMENTED | No bounded specialist-agent delegation runtime yet. |
-| Skill Factory and Digital Twin | NOT IMPLEMENTED | No real isolated skill sandbox or simulation runtime yet. |
+| Skill Factory and Digital Twin | PARTIALLY IMPLEMENTED | Read-only inventory replenishment scenario calculator exists; no isolated skill sandbox or broader digital-twin simulation runtime. |
 | Uniware, GeM, email and calendar integrations | NEEDS CONFIGURATION / NOT IMPLEMENTED | No verified production connector or credentials; do not assume these workflows can mutate external systems. |
 | Windows installer | IMPLEMENTED / CI VERIFIED | Windows Actions build and installer artifact succeeded for the current main build; each new release commit must pass again. |
 | Complete 60-skill product | NOT COMPLETE | The skill matrix is a roadmap/status inventory, not evidence that all skills exist. |

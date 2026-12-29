@@ -50,7 +50,7 @@ This matrix records honest baseline status. It is not a promise that a listed sk
 | 44 | Excel Automation | PARTIALLY IMPLEMENTED | Read ranges, exact-cell formulas, exact-range fill, charts saved to a new copy; native PivotTables remain incomplete |
 | 45 | Database Management | PARTIALLY IMPLEMENTED | SQLite; migrations/backup controls |
 | 46 | Business Intelligence | NEEDS CONFIGURATION | KPI/report workflows |
-| 47 | Inventory Management | NEEDS CONFIGURATION | SKU/stock/batch workflows |
+| 47 | Inventory Management | PARTIALLY IMPLEMENTED | Read-only reorder-point scenario calculator; no production stock writes or live connector |
 | 48 | Warehouse Management | NEEDS CONFIGURATION | Shelf/bin/batch workflows |
 | 49 | Barcode and QR | NEEDS CONFIGURATION | Generate/scan adapters |
 | 50 | Logistics | NEEDS CONFIGURATION | AWB/courier/tracking adapters |
