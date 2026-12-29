@@ -50,3 +50,10 @@ def test_completed_mission_is_terminal(tmp_path):
     store.transition(mission_id, "COMPLETED")
     with pytest.raises(InvalidMissionTransition):
         store.transition(mission_id, "RUNNING")
+
+
+def test_rejects_non_string_target_status(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Check inventory")
+    with pytest.raises(InvalidMissionTransition):
+        store.transition(mission_id, [])
