@@ -6,6 +6,7 @@ from pathlib import Path
 from io import BytesIO
 
 from manisha.core.config import APP_DIR, DB_PATH
+from manisha.core.backup import create_database_backup
 from manisha.core.tasks import TaskStore
 from manisha.core.missions import MissionStore, InvalidMissionTransition
 from manisha.core.orchestration import register_mission_tools
@@ -1222,6 +1223,37 @@ class App:
         test_button = self._button(save_row, "Test connection", test_connection)
         test_button.pack(side="left", padx=(8, 0))
         self._label(self.content, "Compatible with providers exposing the OpenAI chat-completions API. A connection test checks authentication and the /models endpoint only.", 9, MUTED).pack(anchor="w", pady=12)
+
+        backup_panel = tk.Frame(self.content, bg=PANEL, padx=20, pady=16)
+        backup_panel.pack(fill="x", pady=(8, 0))
+        self._label(backup_panel, "LOCAL DATABASE BACKUP", 11, TEXT, True).pack(anchor="w")
+        self._label(
+            backup_panel,
+            "Create a verified SQLite backup of tasks, missions and memory. The live database is not changed and existing backup files are never overwritten.",
+            9, MUTED,
+        ).pack(anchor="w", pady=(5, 10))
+        self._button(
+            backup_panel, "Create database backup", self._create_database_backup, True
+        ).pack(anchor="w")
+
+    def _create_database_backup(self):
+        destination = filedialog.asksaveasfilename(
+            title="Save MANISHA database backup",
+            defaultextension=".sqlite3",
+            filetypes=[("SQLite database", "*.sqlite3"), ("Database files", "*.db"), ("All files", "*.*")],
+        )
+        if not destination:
+            return
+        try:
+            result = create_database_backup(DB_PATH, destination)
+        except (OSError, ValueError, RuntimeError) as exc:
+            messagebox.showerror("Database backup failed", str(exc), parent=self.root)
+            return
+        messagebox.showinfo(
+            "Database backup verified",
+            f"Backup created and integrity-checked.\\n\\nFile: {result['path']}\\nSize: {result['size_bytes']} bytes",
+            parent=self.root,
+        )
 
     def _download_voice_model(self, language_var, model_entry, status_label, button, wake_enabled):
         language = language_var.get().strip().casefold()
