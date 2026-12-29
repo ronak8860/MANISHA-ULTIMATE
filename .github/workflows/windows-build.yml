@@ -1,0 +1,20 @@
+name: Build MANISHA Windows installer
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['manisha/**','installer/**','pyproject.toml']
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.11'}
+      - run: python -m pip install --upgrade pip pytest pyinstaller openpyxl keyring
+      - run: python -m pytest -q
+      - run: pyinstaller --noconfirm --clean --onefile --windowed --name MANISHA manisha/__main__.py
+      - uses: Minionguyjpro/Inno-Setup-Action@v1.2.5
+        with: {path: installer/MANISHA.iss, options: /O+}
+      - uses: actions/upload-artifact@v4
+        with: {name: MANISHA-Windows-Installer, path: release/MANISHA_Setup.exe}
