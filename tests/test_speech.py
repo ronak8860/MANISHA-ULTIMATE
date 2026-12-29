@@ -82,3 +82,16 @@ def test_unavailable_tts_backend_reports_clear_error():
     assert controller.wait_until_idle(timeout=1)
     assert "pyttsx3" in controller.error
     controller.close()
+
+def test_speech_text_skips_markdown_and_code_blocks():
+    from manisha.core.speech import prepare_speech_text
+    value = prepare_speech_text(
+        "## Namaste **Ronak**\n[Open report](https://example.com)\n"
+        "```python\nprint('secret')\n```"
+    )
+    assert value == "Namaste Ronak Open report"
+
+
+def test_speech_text_removes_raw_urls_and_collapses_whitespace():
+    from manisha.core.speech import prepare_speech_text
+    assert prepare_speech_text("See https://example.com\n\nDone.") == "See Done."
