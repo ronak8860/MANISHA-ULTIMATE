@@ -1,7 +1,7 @@
 """MANISHA desktop application entry point."""
 import threading
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, filedialog
 from pathlib import Path
 
 from manisha.core.config import APP_DIR, DB_PATH
@@ -9,6 +9,8 @@ from manisha.core.tasks import TaskStore
 from manisha.core.settings import SettingsStore
 from manisha.core.ai import chat_completion, ProviderError
 from manisha.core.app_launcher import launch_app, parse_launch_command, AppLaunchError
+from manisha.core.tool_registry import ToolRegistry
+from manisha.tools.excel import ExcelTools
 
 BG = "#10141d"
 PANEL = "#171e2b"
@@ -19,7 +21,7 @@ ACCENT = "#6c8cff"
 GREEN = "#35c99a"
 
 class App:
-    NAV = ("Dashboard", "AI Chat", "Mission Control", "Skills", "Settings", "Diagnostics")
+    NAV = ("Dashboard", "AI Chat", "Excel", "Mission Control", "Skills", "Settings", "Diagnostics")
 
     def __init__(self, root):
         APP_DIR.mkdir(parents=True, exist_ok=True)
@@ -28,6 +30,7 @@ class App:
         self.root = root
         self.history = []
         self.busy = False
+        self.active_workbook = None
         root.title("MANISHA ULTIMATE")
         root.geometry("1180x760")
         root.minsize(900, 620)
@@ -104,6 +107,7 @@ class App:
             button.configure(bg="#263654" if name == page else PANEL, fg=TEXT)
         if page == "Dashboard": self._dashboard()
         elif page == "AI Chat": self._chat_page()
+        elif page == "Excel": self._excel_page()
         elif page == "Mission Control": self._mission_page()
         elif page == "Skills": self._skills_page()
         elif page == "Settings": self._settings_page()
@@ -127,6 +131,57 @@ class App:
         self._label(self.content, "RECENT TASKS", 10, MUTED, True).pack(anchor="w", pady=(5, 8))
         for task_id, title, state in tasks[:5]:
             self._label(self.content, f"  #{task_id}   {title}   ·   {state}", 10, TEXT).pack(anchor="w", pady=5)
+
+    def _excel_page(self):
+        self._heading("Excel Workspace", "Choose a workbook. MANISHA can inspect sheets and read selected ranges without editing the file.")
+        panel = tk.Frame(self.content, bg=PANEL, padx=20, pady=20)
+        panel.pack(fill="x")
+        self._label(panel, "ACTIVE WORKBOOK", 9, MUTED, True).pack(anchor="w")
+        self.workbook_label = self._label(panel, self.active_workbook or "No workbook selected", 10, TEXT)
+        self.workbook_label.pack(anchor="w", pady=(8, 14))
+        self._button(panel, "Choose Excel workbook", self.choose_workbook, True).pack(anchor="w")
+        self._label(self.content, "Read-only tools are enabled in AI Chat only after you select a workbook here. Formula writes and chart creation will be added behind preview and confirmation.", 9, MUTED).pack(anchor="w", pady=16)
+
+    def choose_workbook(self):
+        selected = filedialog.askopenfilename(
+            title="Select an Excel workbook",
+            filetypes=[("Excel workbooks", "*.xlsx *.xlsm"), ("All files", "*.*")],
+        )
+        if selected:
+            self.active_workbook = selected
+            self.workbook_label.configure(text=selected)
+            self.status.configure(text="● EXCEL WORKBOOK READY", fg=GREEN)
+
+    def _excel_tool_registry(self):
+        if not self.active_workbook:
+            return None
+        registry = ToolRegistry()
+        workbook_path = self.active_workbook
+        registry.register(
+            name="excel.workbook_info",
+            description="Inspect the active Excel workbook and list worksheet names and dimensions.",
+            input_schema={"type": "object", "properties": {}, "required": [], "additionalProperties": False},
+            action={"kind": "read", "scope": "local"},
+            handler=lambda payload: ExcelTools.workbook_info(workbook_path),
+        )
+        registry.register(
+            name="excel.read_range",
+            description="Read up to 500 cells from a specified worksheet and range in the active workbook. Does not edit the workbook.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "sheet": {"type": "string", "description": "Exact worksheet name."},
+                    "cell_range": {"type": "string", "description": "Excel range such as A1:D20."},
+                },
+                "required": ["sheet", "cell_range"],
+                "additionalProperties": False,
+            },
+            action={"kind": "read", "scope": "local"},
+            handler=lambda payload: ExcelTools.read_range(
+                workbook_path, payload["sheet"], payload["cell_range"]
+            ),
+        )
+        return registry
 
     def _chat_page(self):
         self._heading("AI Chat", "Connect an OpenAI-compatible provider in Settings to enable cloud responses.")
@@ -173,13 +228,31 @@ class App:
         if not config["model"] or not key:
             self._chat_write("MANISHA", "AI provider is not configured. Open Settings, enter your model and API key, then save.")
             return
+        registry = self._excel_tool_registry()
+        tools = registry.openai_tools() if registry else None
+        request_history = list(self.history)
+        if not registry:
+            request_history.insert(0, {
+                "role": "system",
+                "content": "No Excel workbook is currently selected. If the user asks for workbook analysis, ask them to select it in the Excel section first. Never claim to have inspected a file you cannot access.",
+            })
         self.busy = True
         self.status.configure(text="● CONNECTING TO AI", fg=ACCENT)
-        threading.Thread(target=self._ask_provider, args=(config, key, list(self.history)), daemon=True).start()
+        threading.Thread(
+            target=self._ask_provider,
+            args=(config, key, request_history, registry, tools),
+            daemon=True,
+        ).start()
 
-    def _ask_provider(self, config, key, history):
+    def _ask_provider(self, config, key, history, registry=None, tools=None):
         try:
-            answer = chat_completion(config, key, history)
+            executor = (
+                lambda name, arguments: registry.call(name, arguments, autonomy_level=1)
+                if registry else None
+            )
+            answer = chat_completion(
+                config, key, history, tools=tools, tool_executor=executor
+            )
             self.root.after(0, lambda: self._chat_result(answer, None))
         except ProviderError as exc:
             self.root.after(0, lambda error=str(exc): self._chat_result("", error))
