@@ -80,6 +80,8 @@ class SpeechController:
             raise RuntimeError("Speech controller is closed.")
         if not self._ready.wait(timeout=max(0, timeout)):
             raise TimeoutError("Windows voice engine did not initialize in time.")
+        if self._closed:
+            raise RuntimeError("Speech controller is closed.")
         if self.error:
             raise RuntimeError(self.error)
         event = threading.Event()
