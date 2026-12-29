@@ -1,17 +1,26 @@
-import json
 from manisha.core.settings import SettingsStore
 
-def test_settings_round_trip_without_persisting_api_key(tmp_path):
-    store = SettingsStore(tmp_path, secret_backend=None)
-    store.save({"provider": "openai-compatible", "base_url": "https://api.openai.com/v1", "model": "gpt-4o-mini"}, api_key="secret")
+class FakeCredentialStore:
+    def __init__(self): self.values = {}
+    def set_password(self, service, username, password):
+        self.values[(service, username)] = password
+    def get_password(self, service, username):
+        return self.values.get((service, username))
+
+def test_settings_round_trip_keeps_api_key_out_of_json(tmp_path):
+    credentials = FakeCredentialStore()
+    store = SettingsStore(tmp_path, secret_backend=credentials)
+    store.save({"provider":"openai-compatible","base_url":"https://api.openai.com/v1","model":"gpt-4o-mini"}, api_key="secret-token")
     assert store.load()["model"] == "gpt-4o-mini"
+    assert store.get_api_key() == "secret-token"
     raw = (tmp_path / "settings.json").read_text(encoding="utf-8")
-    assert "secret" not in raw
+    assert "secret-token" not in raw
+    assert "api_key" not in raw
 
 def test_settings_reject_invalid_url(tmp_path):
     store = SettingsStore(tmp_path, secret_backend=None)
     try:
-        store.save({"provider": "openai-compatible", "base_url": "file:///tmp", "model": "demo"}, api_key="")
+        store.save({"provider":"openai-compatible","base_url":"file:///tmp","model":"demo"})
     except ValueError:
         pass
     else:
@@ -22,3 +31,8 @@ def test_settings_missing_file_uses_safe_defaults(tmp_path):
     settings = store.load()
     assert settings["model"] == ""
     assert settings["base_url"].startswith("https://")
+
+def test_settings_allow_http_only_for_loopback(tmp_path):
+    store = SettingsStore(tmp_path, secret_backend=None)
+    saved = store.save({"provider":"local","base_url":"http://127.0.0.1:11434/v1","model":"local-model"})
+    assert saved["base_url"] == "http://127.0.0.1:11434/v1"
