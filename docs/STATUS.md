@@ -1,10 +1,30 @@
-# Feature status
+# MANISHA feature status
 
-| Area | Status |
-|---|---|
-| Desktop GUI | Implemented; Windows runtime not yet verified |
-| Local task store | Implemented and unit tested |
-| Excel formula placement/fill and chart | Implemented; workbook-specific testing required |
-| Windows EXE/installer workflow | Configured; pending real GitHub Actions run |
-| Cloud AI, voice, browser/desktop automation, multi-agent, warehouse integrations | Not implemented |
-| Full 60-skill product | Not complete |
+This is an evidence-based snapshot of the current source tree. A source implementation is not the same as a verified Windows runtime feature; CI results and real-device checks are called out separately.
+
+| Area | Status | Notes |
+|---|---|---|
+| Windows desktop GUI | IMPLEMENTED | Tkinter control center; Windows runtime smoke test still required. |
+| Local task store and Mission Control | PARTIALLY IMPLEMENTED | SQLite task and mission state services exist; full planner, pause/resume and agent orchestration remain incomplete. |
+| AI chat and provider routing | NEEDS CONFIGURATION | OpenAI-compatible provider support; user must configure a provider and key locally. Free-tier availability is provider-dependent. |
+| Tool calling | IMPLEMENTED | Typed tool registry, bounded tool rounds and policy-gated execution. |
+| Full Control Mode | PARTIALLY IMPLEMENTED | Task-scoped routine desktop actions; payment and credential automation denied; consequential actions remain gated. |
+| Desktop UI Automation | IMPLEMENTED / WINDOWS TEST PENDING | Active-window inspection and guarded named-control actions; inaccessible custom controls are unsupported. |
+| Browser interaction | PARTIALLY IMPLEMENTED | Accessible page inspection, exact-link opening and exact-text field fill; no form submission, DOM scripting, CAPTCHA or authentication bypass. |
+| Browser dropdown, checkbox and radio controls | IMPLEMENTED / CI PENDING | New UIA control-pattern operations with exact user-supplied labels/options and state verification. |
+| Screen understanding | PARTIALLY IMPLEMENTED | User consent, screenshot preview and explicit send to configured vision provider; no continuous screen streaming. |
+| Wake word and offline speech | PARTIALLY IMPLEMENTED | Optional local Vosk wake listener and Windows speech output; language model and microphone setup required. |
+| Memory | PARTIALLY IMPLEMENTED | Local SQLite categories, source/confidence/scope/expiry, search, delete and JSON export; full user-facing controls and migrations remain. |
+| Excel | PARTIALLY IMPLEMENTED | Workbook inspection/read tools plus formula/fill/chart utilities; workbook-specific write verification and native PivotTables remain incomplete. |
+| Multi-agent specialist orchestration | NOT IMPLEMENTED | No bounded specialist-agent delegation runtime yet. |
+| Skill Factory and Digital Twin | NOT IMPLEMENTED | No real isolated skill sandbox or simulation runtime yet. |
+| Uniware, GeM, email and calendar integrations | NEEDS CONFIGURATION / NOT IMPLEMENTED | No verified production connector or credentials; do not assume these workflows can mutate external systems. |
+| Windows installer | IMPLEMENTED / CI VERIFIED | Windows Actions build and installer artifact succeeded for the current main build; each new release commit must pass again. |
+| Complete 60-skill product | NOT COMPLETE | The skill matrix is a roadmap/status inventory, not evidence that all skills exist. |
+
+## Release verification
+
+- CI tests must pass on the exact proposed commit.
+- Windows installer build must succeed on the same commit.
+- A clean Windows 11 install and real-device smoke test are still required before calling the release fully verified.
+- Do not mark a feature TESTED solely because a UI entry, tool schema, mock or documentation page exists.
