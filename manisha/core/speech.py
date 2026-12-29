@@ -11,13 +11,13 @@ MAX_SPEECH_CHARS = 2000
 def prepare_speech_text(text):
     """Convert common Markdown replies into readable speech and omit code/URLs."""
     value = str(text)
-    value = re.sub(r"\`\`\`[\\s\\S]*?\`\`\`", " ", value)
-    value = re.sub(r"\`([^\`]+)\`", r"\\1", value)
-    value = re.sub(r"\\[([^\\]]+)\\]\\([^)]+\\)", r"\\1", value)
-    value = re.sub(r"https?://\\S+", " ", value)
-    value = re.sub(r"(?m)^\\s{0,3}#{1,6}\\s*", "", value)
-    value = re.sub(r"(?m)^\\s*[-*+]\\s+", "", value)
-    value = re.sub(r"(?m)^\\s*>\\s?", "", value)
+    value = re.sub(r"\`\`\`[\s\S]*?\`\`\`", " ", value)
+    value = re.sub(r"\`([^\`]+)\`", r"\1", value)
+    value = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", value)
+    value = re.sub(r"https?://\S+", " ", value)
+    value = re.sub(r"(?m)^\s{0,3}#{1,6}\s*", "", value)
+    value = re.sub(r"(?m)^\s*[-*+]\s+", "", value)
+    value = re.sub(r"(?m)^\s*>\s?", "", value)
     value = re.sub(r"<[^>]+>", " ", value)
     value = re.sub(r"[*_~|]", " ", value)
     value = html.unescape(value)
@@ -29,7 +29,7 @@ def _voice_details(voice):
     for language in getattr(voice, "languages", ()) or ():
         if isinstance(language, bytes):
             language = language.decode("utf-8", "ignore")
-        language = str(language).lstrip("\\x00\\x05").strip()
+        language = str(language).lstrip("\x00\x05").strip()
         if language:
             languages.append(language)
     return {
