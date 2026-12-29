@@ -30,7 +30,7 @@ def test_analyze_image_sends_png_as_data_uri_to_vision_chat_endpoint():
     result = analyze_image(
         {"base_url": "https://example.com/v1", "model": "vision-model"},
         "test-secret",
-        b"\\x89PNG\\r\\n\\x1a\\nimage-data",
+        b"\x89PNG\r\n\x1a\nimage-data",
         "Describe this screen.",
         opener=opener,
     )
@@ -42,12 +42,12 @@ def test_analyze_image_sends_png_as_data_uri_to_vision_chat_endpoint():
     content = captured["body"]["messages"][0]["content"]
     assert content[0]["text"] == "Describe this screen."
     assert content[1]["image_url"]["url"].startswith("data:image/png;base64,")
-    assert base64.b64decode(content[1]["image_url"]["url"].split(",", 1)[1]) == b"\\x89PNG\\r\\n\\x1a\\nimage-data"
+    assert base64.b64decode(content[1]["image_url"]["url"].split(",", 1)[1]) == b"\x89PNG\r\n\x1a\nimage-data"
 
 
 def test_analyze_image_requires_api_key():
     with pytest.raises(VisionError, match="API key"):
-        analyze_image({"base_url": "https://example.com/v1", "model": "vision"}, "", b"\\x89PNG\\r\\n\\x1a\\nimage", "Describe")
+        analyze_image({"base_url": "https://example.com/v1", "model": "vision"}, "", b"\x89PNG\r\n\x1a\nimage", "Describe")
 
 
 def test_analyze_image_rejects_non_png_input():
@@ -57,4 +57,4 @@ def test_analyze_image_rejects_non_png_input():
 
 def test_analyze_image_rejects_blank_prompt():
     with pytest.raises(VisionError, match="prompt"):
-        analyze_image({"base_url": "https://example.com/v1", "model": "vision"}, "key", b"\\x89PNG\\r\\n\\x1a\\nimage", "   ")
+        analyze_image({"base_url": "https://example.com/v1", "model": "vision"}, "key", b"\x89PNG\r\n\x1a\nimage", "   ")
