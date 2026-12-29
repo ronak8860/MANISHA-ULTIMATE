@@ -16,12 +16,12 @@ MEMORY_CATEGORIES = {
 }
 _UNSET = object()
 _SECRET_PATTERNS = (
-    re.compile(r"(?i)\\b(?:password|passwd|secret)\\s*[:=]\\s*\\S+"),
-    re.compile(r"\\bsk-[A-Za-z0-9_-]{16,}\\b"),
-    re.compile(r"\\bgsk_[A-Za-z0-9_-]{16,}\\b"),
-    re.compile(r"\\bgh[pousr]_[A-Za-z0-9]{20,}\\b"),
-    re.compile(r"\\bxox[baprs]-[A-Za-z0-9-]{10,}\\b"),
-    re.compile(r"(?i)\\bOTP\\s*(?:is|:|=)\\s*\\d{4,8}\\b"),
+    re.compile(r"(?i)\b(?:password|passwd|secret)\s*[:=]\s*\S+"),
+    re.compile(r"\bsk-[A-Za-z0-9_-]{16,}\b"),
+    re.compile(r"\bgsk_[A-Za-z0-9_-]{16,}\b"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
+    re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b"),
+    re.compile(r"(?i)\bOTP\s*(?:is|:|=)\s*\d{4,8}\b"),
 )
 
 
