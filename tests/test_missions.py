@@ -119,3 +119,42 @@ def test_event_history_limit_is_validated(tmp_path):
     mission_id = store.create("Prepare dispatch report")
     with pytest.raises(ValueError):
         store.list_events(mission_id, limit=0)
+
+
+def test_legacy_mission_database_is_upgraded_without_losing_rows(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "legacy.sqlite"
+    db = sqlite3.connect(path)
+    db.execute("""
+        CREATE TABLE missions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            status TEXT NOT NULL,
+            plan_json TEXT,
+            detail TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )
+    """)
+    db.execute(
+        "INSERT INTO missions(title,status,created_at,updated_at) VALUES(?,?,?,?)",
+        ("Existing mission", "QUEUED", "2026-01-01T00:00:00+00:00", "2026-01-01T00:00:00+00:00"),
+    )
+    db.commit()
+    db.close()
+
+    store = MissionStore(path)
+    existing = store.get(1)
+    assert existing["title"] == "Existing mission"
+    assert existing["progress"] == 0
+    assert store.list_events(1) == []
+
+
+def test_completing_mission_sets_progress_to_100(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Check inventory")
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
+    completed = store.transition(mission_id, "COMPLETED")
+    assert completed["progress"] == 100
