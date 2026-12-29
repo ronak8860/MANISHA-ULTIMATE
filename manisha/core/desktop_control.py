@@ -91,6 +91,20 @@ class DesktopController:
             raise DesktopControlError("Control name must be non-empty and at most 120 characters.")
         self.backend.click_control(name.strip())
 
+    def operate_control(self, name, operation, value=None):
+        """Operate one explicitly grounded ComboBox, CheckBox or RadioButton."""
+        self._authorize()
+        if not isinstance(name, str) or not name.strip() or len(name.strip()) > 120:
+            raise DesktopControlError("Control name must be non-empty and at most 120 characters.")
+        allowed = {
+            "select_option": isinstance(value, str) and bool(value.strip()) and len(value) <= 120,
+            "set_checkbox": isinstance(value, bool),
+            "select_radio": value is None,
+        }
+        if operation not in allowed or not allowed[operation]:
+            raise DesktopControlError("This UI Automation control operation is not supported or has invalid input.")
+        self.backend.operate_control(name.strip(), operation, value)
+
     def open_url(self, url):
         """Open an explicitly supplied public HTTP(S) URL in the default browser."""
         self._authorize()
@@ -224,6 +238,55 @@ class WindowsDesktopBackend:
             raise
         except Exception as exc:
             raise DesktopControlError("Could not click the selected UI Automation control.") from exc
+
+    def operate_control(self, name, operation, value=None):
+        """Use UIA control patterns; never fall back to blind coordinate clicks."""
+        _, controls = self._active_controls()
+        matches = []
+        for control in controls:
+            try:
+                info = control.element_info
+                if ((info.name or "").strip().casefold() == name.casefold()
+                        and control.is_visible() and control.is_enabled()):
+                    matches.append(control)
+            except Exception:
+                continue
+        if len(matches) != 1:
+            raise DesktopControlError("Control changed or became ambiguous before operating.")
+        control = matches[0]
+        control_type = str(control.element_info.control_type or "").casefold()
+        try:
+            if operation == "select_option" and control_type == "combobox":
+                control.select(value)
+                selected = control.selected_text()
+                if selected != value:
+                    raise DesktopControlError("The dropdown did not confirm the requested option.")
+            elif operation == "set_checkbox" and control_type == "checkbox":
+                current = control.get_toggle_state()
+                if current not in (0, 1):
+                    raise DesktopControlError("This checkbox has an unsupported or indeterminate state.")
+                if bool(current) != value:
+                    control.toggle()
+                if control.get_toggle_state() != int(value):
+                    raise DesktopControlError("The checkbox state could not be verified.")
+            elif operation == "select_radio" and control_type == "radiobutton":
+                control.select()
+                selected = getattr(control, "is_selected", None)
+                if callable(selected):
+                    selected = selected()
+                if selected is not True:
+                    try:
+                        selected = control.get_toggle_state() == 1
+                    except Exception:
+                        selected = False
+                if not selected:
+                    raise DesktopControlError("The radio selection could not be verified.")
+            else:
+                raise DesktopControlError("The requested operation does not match the UI Automation control type.")
+        except DesktopControlError:
+            raise
+        except Exception as exc:
+            raise DesktopControlError("Windows UI Automation could not complete and verify the requested control operation.") from exc
 
     def open_url(self, url):
         try:
