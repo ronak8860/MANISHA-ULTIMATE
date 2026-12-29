@@ -12,31 +12,38 @@ from pathlib import Path
 
 
 def _normalize_phrase(value):
-    return " ".join(re.findall(r"[a-z0-9]+", str(value).casefold()))
+    return " ".join(re.findall(r"[^\\W_]+", str(value).casefold(), flags=re.UNICODE))
+
+
+def _wake_variants(wake_word):
+    phrase = _normalize_phrase(wake_word)
+    variants = [phrase] if phrase else []
+    if phrase == "manisha":
+        variants.extend(("मनीषा", "मनीशा", "मनिषा"))
+    return variants
 
 
 def contains_wake_word(transcript, wake_word="manisha"):
-    phrase = _normalize_phrase(wake_word)
     words = _normalize_phrase(transcript).split()
-    target = phrase.split()
-    if not target or len(target) > len(words):
-        return False
-    return any(words[index:index + len(target)] == target
-               for index in range(len(words) - len(target) + 1))
+    for variant in _wake_variants(wake_word):
+        target = variant.split()
+        if target and len(target) <= len(words):
+            if any(words[index:index + len(target)] == target
+                   for index in range(len(words) - len(target) + 1)):
+                return True
+    return False
 
 
 def remove_wake_word(transcript, wake_word="manisha"):
-    """Return speech after the first standalone wake phrase, if any."""
-    phrase = _normalize_phrase(wake_word)
-    if not phrase:
-        return str(transcript).strip()
-    pattern = r"(?<![a-z0-9])" + r"\s+".join(
-        re.escape(part) for part in phrase.split()
-    ) + r"(?![a-z0-9])"
-    match = re.search(pattern, str(transcript), flags=re.IGNORECASE)
-    if not match:
-        return str(transcript).strip()
-    return str(transcript)[match.end():].lstrip(" ,.:;!?-").strip()
+    """Return speech after the first standalone wake phrase, including Hindi transcripts."""
+    for phrase in _wake_variants(wake_word):
+        pattern = r"(?<!\\w)" + r"\\s+".join(
+            re.escape(part) for part in phrase.split()
+        ) + r"(?!\\w)"
+        match = re.search(pattern, str(transcript), flags=re.IGNORECASE | re.UNICODE)
+        if match:
+            return str(transcript)[match.end():].lstrip(" ,.:;!?-").strip()
+    return str(transcript).strip()
 
 
 class WakeWordSession:
