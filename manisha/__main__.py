@@ -14,6 +14,7 @@ from manisha.tools.excel import ExcelTools
 from manisha.core.memory import MemoryStore, MemoryValidationError
 from manisha.core.wake_word import VoskWakeWordListener
 from manisha.core.voice_models import download_and_install_model
+from manisha.core.speech import SpeechController
 
 BG = "#10141d"
 PANEL = "#171e2b"
@@ -36,6 +37,7 @@ class App:
         self.busy = False
         self.active_workbook = None
         self.wake_listener = None
+        self.speech = None
         root.protocol("WM_DELETE_WINDOW", self._on_close)
         root.title("MANISHA ULTIMATE")
         root.geometry("1180x760")
@@ -276,10 +278,12 @@ class App:
         self.busy = False
         if error:
             self._chat_write("MANISHA · ERROR", error)
+            self._speak_if_enabled(error)
             self.status.configure(text="● PROVIDER ERROR", fg="#ff9b8f")
         else:
             self.history.append({"role": "assistant", "content": answer})
             self._chat_write("MANISHA", answer)
+            self._speak_if_enabled(answer)
             self.status.configure(text="● AI CONNECTED", fg=GREEN)
 
     def _mission_page(self):
@@ -471,6 +475,18 @@ class App:
         self._button(wake_actions, "Apply & Start listening", lambda: self._save_wake_settings(wake_enabled, model_entry, model_language)).pack(side="left")
         self._button(wake_actions, "Stop listening", self._stop_wake_listener).pack(side="left", padx=8)
         self._label(voice_panel, "Download a small offline model here or choose an existing folder. Audio stays local and is never saved by wake detection.", 9, MUTED).pack(anchor="w", pady=(8, 0))
+        speech_enabled = tk.BooleanVar(value=current.get("speech_enabled", "false").casefold() == "true")
+        tk.Checkbutton(
+            voice_panel, text="Speak MANISHA replies using offline Windows voice",
+            variable=speech_enabled, bg=PANEL, fg=TEXT, selectcolor=PANEL_ALT,
+            activebackground=PANEL, activeforeground=TEXT, font=("Segoe UI", 9),
+        ).pack(anchor="w", pady=(14, 0))
+        self._button(voice_panel, "Stop speaking", self._stop_speaking).pack(anchor="w", pady=(6, 0))
+        self._label(
+            voice_panel,
+            "Speech uses installed Windows voices (no cloud TTS). Hindi voice availability depends on Windows language packs.",
+            9, MUTED,
+        ).pack(anchor="w", pady=(6, 0))
 
         def save():
             try:
@@ -478,7 +494,10 @@ class App:
                 data["wake_word_enabled"] = "true" if wake_enabled.get() else "false"
                 data["wake_model_path"] = model_entry.get().strip()
                 data["wake_model_language"] = model_language.get().strip().casefold()
+                data["speech_enabled"] = "true" if speech_enabled.get() else "false"
                 self.settings.save(data, secret.get())
+                if not speech_enabled.get():
+                    self._stop_speaking()
                 secret.delete(0, "end")
                 messagebox.showinfo("MANISHA", "Provider settings saved securely.")
                 self.status.configure(text="● SETTINGS SAVED", fg=GREEN)
@@ -595,19 +614,37 @@ class App:
         if hasattr(self, "wake_status_label") and self.wake_status_label.winfo_exists():
             self.wake_status_label.configure(text="Microphone wake word is OFF", fg=MUTED)
 
+    def _speak_if_enabled(self, message):
+        if self.settings.load().get("speech_enabled", "false").casefold() != "true":
+            return
+        if self.speech is None:
+            self.speech = SpeechController()
+        if not self.speech.speak(message) and self.speech.error:
+            self.status.configure(text="● OFFLINE SPEECH UNAVAILABLE", fg="#ff9b8f")
+
+    def _stop_speaking(self):
+        if self.speech is not None:
+            self.speech.stop()
+
     def _handle_wake(self):
         if self.page != "AI Chat":
             self.show("AI Chat")
         self.status.configure(text="● MANISHA AWAKE · LISTENING", fg=GREEN)
-        self._chat_write("MANISHA", "Ji, main sun rahi hoon. Bataiye, kya kaam hai?")
+        greeting = "Ji, main sun rahi hoon. Bataiye, kya kaam hai?"
+        self._chat_write("MANISHA", greeting)
+        self._speak_if_enabled(greeting)
 
     def _handle_voice_command(self, message):
+        self._stop_speaking()
         if self.page != "AI Chat":
             self.show("AI Chat")
         self._submit_message(message, source="VOICE")
 
     def _on_close(self):
         self._stop_wake_listener()
+        if self.speech is not None:
+            self.speech.close()
+            self.speech = None
         self.root.destroy()
 
     def _skills_page(self):
