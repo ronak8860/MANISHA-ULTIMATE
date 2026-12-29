@@ -259,6 +259,8 @@ class WindowsDesktopBackend:
             if operation == "select_option" and control_type == "combobox":
                 control.select(value)
                 selected = control.selected_text()
+                if isinstance(selected, (list, tuple)):
+                    selected = selected[0] if len(selected) == 1 else None
                 if selected != value:
                     raise DesktopControlError("The dropdown did not confirm the requested option.")
             elif operation == "set_checkbox" and control_type == "checkbox":
