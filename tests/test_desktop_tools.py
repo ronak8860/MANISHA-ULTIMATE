@@ -30,13 +30,18 @@ class FakeBackend:
         self.actions.append(("type", value))
 
     def inspect_controls(self, query=None, limit=40):
-        controls = [{"name": "Save", "control_type": "Button", "rect": [10, 20, 90, 50], "visible": True, "enabled": True}]
+        controls = [
+            {"name": "Save", "control_type": "Button", "rect": [10, 20, 90, 50], "visible": True, "enabled": True},
+            {"name": "Help Center", "control_type": "Hyperlink", "rect": [100, 20, 190, 50], "visible": True, "enabled": True},
+            {"name": "Email address", "control_type": "Edit", "rect": [10, 60, 190, 90], "visible": True, "enabled": True},
+            {"name": "Password", "control_type": "Edit", "rect": [10, 100, 190, 130], "visible": True, "enabled": True},
+        ]
         if query:
             controls = [item for item in controls if query.casefold() in item["name"].casefold()]
         return controls[:limit]
 
     def click_control(self, name):
-        if name.casefold() != "save":
+        if name.casefold() not in {"save", "help center", "email address", "password"}:
             raise DesktopControlError("Control name is missing or ambiguous.")
         self.actions.append(("click_element", name))
 
@@ -68,7 +73,8 @@ def test_registers_four_desktop_tools_with_closed_schemas():
     names = {item["name"] for item in registry.describe()}
     assert names == {
         "desktop.click", "desktop.press_key", "desktop.scroll", "desktop.type_text",
-        "desktop.inspect_screen", "desktop.click_element", "desktop.open_url"
+        "desktop.inspect_screen", "desktop.click_element", "desktop.open_url",
+        "desktop.read_browser_page", "desktop.open_browser_link", "desktop.fill_browser_field"
     }
 
 
@@ -250,4 +256,85 @@ def test_controller_rejects_unsafe_explicit_navigation_targets(url):
     registry, backend, session = make_registry(f"Open {url}.")
     with pytest.raises(DesktopControlError, match="public HTTP"):
         call(registry, "desktop.open_url", {"url": url}, session)
+    assert backend.actions == []
+
+
+def test_browser_page_read_returns_visible_accessible_content_only():
+    registry, backend, session = make_registry("Read the current browser page.")
+    result = call(registry, "desktop.read_browser_page", {}, session)
+    controls = result["result"]["controls"]
+    assert any(item["name"] == "Help Center" for item in controls)
+    assert all("value" not in item for item in controls)
+    assert backend.actions == []
+
+
+def test_browser_link_requires_user_named_visible_hyperlink():
+    registry, backend, session = make_registry('Open the "Help Center" link in the browser.')
+    result = call(registry, "desktop.open_browser_link", {"link_text": "Help Center"}, session)
+    assert result["status"] == "success"
+    assert backend.actions == [("click_element", "Help Center")]
+
+
+def test_browser_link_rejects_controls_that_are_not_links():
+    registry, backend, session = make_registry('Open the "Save" link in the browser.')
+    with pytest.raises(DesktopControlError, match="visible browser link"):
+        call(registry, "desktop.open_browser_link", {"link_text": "Save"}, session)
+    assert backend.actions == []
+
+
+def test_browser_link_rejects_page_suggested_link_not_requested_by_user():
+    registry, backend, session = make_registry("Read the browser page.")
+    with pytest.raises(DesktopControlError, match="explicitly named"):
+        call(registry, "desktop.open_browser_link", {"link_text": "Help Center"}, session)
+    assert backend.actions == []
+
+
+def test_browser_form_fill_uses_exact_user_text_and_named_edit_control():
+    registry, backend, session = make_registry('Fill the "Email address" field with "ronak@example.com".')
+    result = call(registry, "desktop.fill_browser_field", {
+        "field_name": "Email address", "text": "ronak@example.com"
+    }, session)
+    assert result["status"] == "success"
+    assert backend.actions == [
+        ("click_element", "Email address"), ("type", "ronak@example.com")
+    ]
+
+
+def test_browser_form_fill_rejects_model_invented_text():
+    registry, backend, session = make_registry('Fill the "Email address" field with "ronak@example.com".')
+    with pytest.raises(DesktopControlError, match="exactly match"):
+        call(registry, "desktop.fill_browser_field", {
+            "field_name": "Email address", "text": "other@example.com"
+        }, session)
+    assert backend.actions == []
+
+
+def test_browser_form_fill_refuses_password_field():
+    backend = FakeBackend(password=True)
+    registry, backend, session = make_registry('Fill the "Password" field with "not-secret".', backend)
+    with pytest.raises(DesktopControlError, match="password"):
+        call(registry, "desktop.fill_browser_field", {
+            "field_name": "Password", "text": "not-secret"
+        }, session)
+    assert backend.actions == [("click_element", "Password")]
+
+
+def test_browser_form_fill_rejects_non_edit_control():
+    registry, backend, session = make_registry('Fill the "Save" field with "done".')
+    with pytest.raises(DesktopControlError, match="editable field"):
+        call(registry, "desktop.fill_browser_field", {
+            "field_name": "Save", "text": "done"
+        }, session)
+    assert backend.actions == []
+
+
+def test_browser_automation_is_blocked_for_sensitive_tasks():
+    registry, backend, session = make_registry("Fill the bank payment form.")
+    for name, payload in [
+        ("desktop.read_browser_page", {}),
+        ("desktop.open_browser_link", {"link_text": "Help Center"}),
+        ("desktop.fill_browser_field", {"field_name": "Email address", "text": "x@example.com"}),
+    ]:
+        with pytest.raises(DesktopControlError, match="sensitive or irreversible"):
+            call(registry, name, payload, session)
     assert backend.actions == []
