@@ -482,6 +482,10 @@ class App:
             activebackground=PANEL, activeforeground=TEXT, font=("Segoe UI", 9),
         ).pack(anchor="w", pady=(14, 0))
         self._button(voice_panel, "Stop speaking", self._stop_speaking).pack(anchor="w", pady=(6, 0))
+        self._button(
+            voice_panel, "Save voice reply preference",
+            lambda: self._save_speech_preference(speech_enabled),
+        ).pack(anchor="w", pady=(6, 0))
         self._label(
             voice_panel,
             "Speech uses installed Windows voices (no cloud TTS). Hindi voice availability depends on Windows language packs.",
@@ -613,6 +617,15 @@ class App:
         self.status.configure(text="● MICROPHONE OFF", fg=MUTED)
         if hasattr(self, "wake_status_label") and self.wake_status_label.winfo_exists():
             self.wake_status_label.configure(text="Microphone wake word is OFF", fg=MUTED)
+
+    def _save_speech_preference(self, enabled):
+        try:
+            self.settings.save_speech_settings(enabled.get())
+            if not enabled.get():
+                self._stop_speaking()
+            messagebox.showinfo("MANISHA Voice", "Offline speech preference saved.")
+        except (OSError, ValueError) as exc:
+            messagebox.showerror("MANISHA Voice", str(exc))
 
     def _speak_if_enabled(self, message):
         if self.settings.load().get("speech_enabled", "false").casefold() != "true":
