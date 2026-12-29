@@ -177,3 +177,53 @@ def test_mission_runner_blocks_when_registered_tool_permission_denies(tmp_path):
     result = tools.call("mission.run", {"mission_id": mission_id})
     assert result["result"]["status"] == "BLOCKED"
     assert store.list_step_runs(mission_id)[0]["status"] == "FAILED"
+
+
+def test_mission_tool_propagates_emergency_stop_between_steps(tmp_path):
+    from manisha.core.tool_registry import ToolRegistry
+
+    tools = ToolRegistry()
+    state = {"emergency_stopped": False}
+    calls = []
+
+    def first_step(payload):
+        calls.append("first")
+        state["emergency_stopped"] = True
+        return {"done": True}
+
+    tools.register(
+        "research.first", "First safe step",
+        {"type": "object", "properties": {}, "required": [], "additionalProperties": False},
+        {"kind": "read", "scope": "local"},
+        first_step,
+    )
+    tools.register(
+        "research.second", "Second safe step",
+        {"type": "object", "properties": {}, "required": [], "additionalProperties": False},
+        {"kind": "read", "scope": "local"},
+        lambda payload: calls.append("second") or {"done": True},
+    )
+    store = MissionStore(tmp_path / "missions.sqlite")
+    register_mission_tools(
+        tools, store,
+        permission_context=lambda: {
+            "autonomy_level": 1,
+            "emergency_stopped": state["emergency_stopped"],
+        },
+    )
+    mission_id = store.create("Stop between steps", plan={"steps": [
+        {"id": "first", "title": "First", "specialist": "research",
+         "capability": "research.first", "input": {}},
+        {"id": "second", "title": "Second", "specialist": "research",
+         "capability": "research.second", "input": {}},
+    ]})
+
+    result = tools.call("mission.run", {"mission_id": mission_id})
+
+    assert result["status"] == "success"
+    assert result["result"]["status"] == "PAUSED"
+    assert calls == ["first"]
+    assert store.get(mission_id)["status"] == "PAUSED"
+    assert [step["status"] for step in store.list_step_runs(mission_id)] == [
+        "COMPLETED", "PENDING"
+    ]
