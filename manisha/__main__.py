@@ -506,6 +506,9 @@ class App:
             ),
         )
         refresh_button.pack(side="left", padx=(8, 0))
+        self.root.after(150, lambda: self._refresh_speech_voices(
+            voice_picker, speech_voice, voice_ids, voice_status, refresh_button
+        ))
         rate_row = tk.Frame(voice_panel, bg=PANEL)
         rate_row.pack(fill="x", pady=(10, 0))
         self._label(rate_row, "Speaking speed", 9, MUTED, True).pack(side="left", padx=(0, 12))
