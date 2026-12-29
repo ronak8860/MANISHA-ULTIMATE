@@ -90,9 +90,9 @@ def parse_launch_command(message):
 
     text = str(message).strip()
     match = re.fullmatch(
-        r"(?:please\\s+)?(?:open|start|launch)\\s+(?:the\\s+)?"
-        r"(excel|ms\\s+word|word|powerpoint|notepad|calculator|calc|"
-        r"file\\s+explorer|explorer|chrome|edge)[.!?]*",
+        r"(?:please\s+)?(?:open|start|launch)\s+(?:the\s+)?"
+        r"(excel|ms\s+word|word|powerpoint|notepad|calculator|calc|"
+        r"file\s+explorer|explorer|chrome|edge)[.!?]*",
         text,
         flags=re.IGNORECASE,
     )
