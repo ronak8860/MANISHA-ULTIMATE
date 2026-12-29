@@ -1,0 +1,68 @@
+"""Secure, minimal provider configuration for MANISHA."""
+import json
+from pathlib import Path
+from urllib.parse import urlparse
+
+DEFAULTS = {
+    "provider": "openai-compatible",
+    "base_url": "https://api.openai.com/v1",
+    "model": "",
+}
+
+class SettingsStore:
+    def __init__(self, directory, secret_backend="auto"):
+        self.directory = Path(directory)
+        self.path = self.directory / "settings.json"
+        if secret_backend == "auto":
+            try:
+                import keyring
+                self.secret_backend = keyring
+            except Exception:
+                self.secret_backend = None
+        else:
+            self.secret_backend = secret_backend
+
+    def load(self):
+        data = dict(DEFAULTS)
+        try:
+            saved = json.loads(self.path.read_text(encoding="utf-8"))
+            if isinstance(saved, dict):
+                data.update({k: str(saved.get(k, data[k])) for k in DEFAULTS})
+        except (OSError, ValueError, TypeError):
+            pass
+        return data
+
+    @staticmethod
+    def _validate_url(value):
+        parsed = urlparse(value.strip())
+        local = parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+        if parsed.scheme != "https" and not (local and parsed.scheme == "http"):
+            raise ValueError("Provider URL must use HTTPS (HTTP is allowed only for localhost).")
+        if not parsed.netloc:
+            raise ValueError("Enter a valid provider URL.")
+        return value.strip().rstrip("/")
+
+    def save(self, settings, api_key=""):
+        data = {key: str(settings.get(key, DEFAULTS[key])).strip() for key in DEFAULTS}
+        if not data["model"]:
+            raise ValueError("Model name is required.")
+        data["base_url"] = self._validate_url(data["base_url"])
+        if not data["provider"]:
+            raise ValueError("Provider name is required.")
+        self.directory.mkdir(parents=True, exist_ok=True)
+        temporary = self.path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        temporary.replace(self.path)
+        if api_key.strip():
+            if self.secret_backend is None:
+                raise RuntimeError("Secure credential storage is unavailable. Install/configure Windows Credential Manager support.")
+            self.secret_backend.set_password("MANISHA", "provider_api_key", api_key.strip())
+        return data
+
+    def get_api_key(self):
+        if self.secret_backend is None:
+            return ""
+        try:
+            return self.secret_backend.get_password("MANISHA", "provider_api_key") or ""
+        except Exception:
+            return ""
