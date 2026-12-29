@@ -36,3 +36,18 @@ def test_settings_allow_http_only_for_loopback(tmp_path):
     store = SettingsStore(tmp_path, secret_backend=None)
     saved = store.save({"provider":"local","base_url":"http://127.0.0.1:11434/v1","model":"local-model"})
     assert saved["base_url"] == "http://127.0.0.1:11434/v1"
+
+
+def test_speech_rate_is_saved_and_loaded_without_provider_setup(tmp_path):
+    store = SettingsStore(tmp_path, secret_backend=None)
+    saved = store.save_speech_settings(True, rate=195)
+    assert saved["speech_enabled"] == "true"
+    assert saved["speech_rate"] == "195"
+    assert store.load()["speech_rate"] == "195"
+
+
+def test_speech_rate_rejects_out_of_range_values(tmp_path):
+    import pytest
+    store = SettingsStore(tmp_path, secret_backend=None)
+    with pytest.raises(ValueError):
+        store.save_speech_settings(True, rate=400)
