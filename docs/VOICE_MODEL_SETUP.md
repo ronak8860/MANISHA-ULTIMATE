@@ -1,0 +1,34 @@
+# Offline voice model setup
+
+MANISHA offers two small Vosk models through Settings:
+
+| Language | Model | Approx. download |
+|---|---|---:|
+| Hindi | `vosk-model-small-hi-0.22` | 42 MB |
+| English (US) | `vosk-model-small-en-us-0.15` | 40 MB |
+
+Both models are listed by the official Vosk project as Apache 2.0. The Vosk model guide describes small models as suitable for desktop/mobile use and approximately 300 MB runtime memory; actual use varies by model and workload.
+
+## Setup
+
+1. Open MANISHA → Settings.
+2. Choose Hindi or English.
+3. Select **Download offline model** and wait for the completion message.
+4. Explicitly enable the microphone and select **Apply & Start listening**.
+5. Use **Stop listening** to turn the microphone off.
+
+The model is stored in the user's MANISHA application-data folder. It is downloaded only when the user clicks the button. Wake detection is local; audio chunks are transient and are not recorded to disk or sent to a cloud provider by the wake-word module.
+
+## Safety and limitations
+
+- Downloads use fixed HTTPS URLs from the official Vosk model host; arbitrary URLs are not accepted.
+- The installer enforces download and expanded-size limits, rejects path traversal and symbolic links, and validates required model files before moving a model into its final location.
+- The official model page does not publish a checksum for these files, so the installer does not claim cryptographic checksum verification.
+- Hindi wake phrase matching includes common Devanagari spellings of “MANISHA”; recognition still depends on Vosk transcription quality.
+- This is speech-recognition-based wake detection, not a dedicated neural wake-word detector. Background recognition can use CPU and memory.
+- Microphone access defaults OFF. Previously enabled listening starts on app launch until the user stops or disables it.
+- Cloud AI responses still require a separately configured AI provider.
+
+## Official model reference
+
+https://alphacephei.com/vosk/models
