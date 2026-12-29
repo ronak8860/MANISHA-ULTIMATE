@@ -207,7 +207,7 @@ def register_desktop_tools(registry, controller, *, user_request):
         link_text = payload["link_text"].strip()
         if not link_text or link_text.casefold() not in request.casefold():
             raise DesktopControlError("A browser link must be explicitly named in the user's request.")
-        if not re.search(r"\\b(open|follow|click)\\b", request, re.IGNORECASE):
+        if not re.search(r"\b(open|follow|click)\b", request, re.IGNORECASE):
             raise DesktopControlError("The user must explicitly request opening the link.")
         matches = [
             item for item in controller.inspect_controls(query=link_text, limit=40)
@@ -227,7 +227,7 @@ def register_desktop_tools(registry, controller, *, user_request):
         value = payload["text"]
         if not field_name or field_name.casefold() not in request.casefold() or value not in request:
             raise DesktopControlError("The field name and exact text must both be supplied by the user.")
-        if not re.search(r"\\b(fill|enter|type)\\b", request, re.IGNORECASE):
+        if not re.search(r"\b(fill|enter|type)\b", request, re.IGNORECASE):
             raise DesktopControlError("The user must explicitly request filling the field.")
         matches = [
             item for item in controller.inspect_controls(query=field_name, limit=40)

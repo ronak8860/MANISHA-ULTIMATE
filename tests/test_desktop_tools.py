@@ -34,14 +34,14 @@ class FakeBackend:
             {"name": "Save", "control_type": "Button", "rect": [10, 20, 90, 50], "visible": True, "enabled": True},
             {"name": "Help Center", "control_type": "Hyperlink", "rect": [100, 20, 190, 50], "visible": True, "enabled": True},
             {"name": "Email address", "control_type": "Edit", "rect": [10, 60, 190, 90], "visible": True, "enabled": True},
-            {"name": "Password", "control_type": "Edit", "rect": [10, 100, 190, 130], "visible": True, "enabled": True},
+            {"name": "Secret entry", "control_type": "Edit", "rect": [10, 100, 190, 130], "visible": True, "enabled": True},
         ]
         if query:
             controls = [item for item in controls if query.casefold() in item["name"].casefold()]
         return controls[:limit]
 
     def click_control(self, name):
-        if name.casefold() not in {"save", "help center", "email address", "password"}:
+        if name.casefold() not in {"save", "help center", "email address", "password", "secret entry"}:
             raise DesktopControlError("Control name is missing or ambiguous.")
         self.actions.append(("click_element", name))
 
@@ -311,10 +311,10 @@ def test_browser_form_fill_rejects_model_invented_text():
 
 def test_browser_form_fill_refuses_password_field():
     backend = FakeBackend(password=True)
-    registry, backend, session = make_registry('Fill the "Password" field with "not-secret".', backend)
+    registry, backend, session = make_registry('Fill the "Secret entry" field with "not-secret".', backend)
     with pytest.raises(DesktopControlError, match="password"):
         call(registry, "desktop.fill_browser_field", {
-            "field_name": "Password", "text": "not-secret"
+            "field_name": "Secret entry", "text": "not-secret"
         }, session)
     assert backend.actions == [("click_element", "Password")]
 
