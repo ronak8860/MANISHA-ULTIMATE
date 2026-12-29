@@ -316,7 +316,7 @@ def test_browser_form_fill_refuses_password_field():
         call(registry, "desktop.fill_browser_field", {
             "field_name": "Secret entry", "text": "not-secret"
         }, session)
-    assert backend.actions == [("click_element", "Password")]
+    assert backend.actions == [("click_element", "Secret entry")]
 
 
 def test_browser_form_fill_rejects_non_edit_control():
