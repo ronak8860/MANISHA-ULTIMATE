@@ -48,3 +48,8 @@ After the wake phrase is detected, MANISHA keeps the voice session active for up
 ## Offline speech speed
 
 The Settings page includes a local speaking-speed slider (120–220 words-per-minute engine rate, default 175). The selected value is stored with local preferences and applied to the installed Windows speech engine. This adjusts pace only; available voices and Hindi pronunciation remain dependent on Windows-installed voices.
+
+
+## Choosing an offline Windows voice
+
+Open Settings and use **Windows speaking voice** to select one of the voices installed in Windows, or choose **System default**. MANISHA reads the available voice names and language hints from the local Windows speech engine. The selected voice ID and speaking rate are saved locally and applied to future replies. No cloud text-to-speech service is used. Hindi voices appear only when a compatible Hindi voice is installed in Windows; MANISHA does not download voice packs automatically.
