@@ -110,3 +110,37 @@ def test_speech_controller_rejects_rate_outside_supported_range():
     import pytest
     with pytest.raises(ValueError):
         SpeechController(engine_factory=lambda: FakeEngine(), rate=500)
+
+
+def test_speech_controller_lists_installed_voices_on_worker_thread():
+    class Voice:
+        id = "voice-en"
+        name = "English Voice"
+        languages = [b"\\x05en-US"]
+
+    engine = FakeEngine()
+    engine.getProperty = lambda key: [Voice()] if key == "voices" else None
+    controller = SpeechController(engine_factory=lambda: engine, poll_interval=0.001)
+    voices = controller.list_voices(timeout=1)
+    controller.close()
+    assert voices == [{"id": "voice-en", "name": "English Voice", "languages": ["en-US"]}]
+
+
+def test_speech_controller_applies_selected_installed_voice():
+    engine = FakeEngine()
+    engine.getProperty = lambda key: [type("Voice", (), {"id": "voice-hi", "name": "Hindi", "languages": []})()]
+    controller = SpeechController(engine_factory=lambda: engine, voice_id="voice-hi", poll_interval=0.001)
+    controller.speak("Namaste")
+    assert controller.wait_until_idle(timeout=1)
+    controller.close()
+    assert engine.properties["voice"] == "voice-hi"
+
+
+def test_speech_controller_rejects_voice_id_not_installed():
+    import pytest
+    engine = FakeEngine()
+    engine.getProperty = lambda key: []
+    controller = SpeechController(engine_factory=lambda: engine, voice_id="missing", poll_interval=0.001)
+    assert controller.wait_until_idle(timeout=1)
+    assert "not installed" in controller.error
+    controller.close()
