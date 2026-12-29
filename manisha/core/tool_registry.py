@@ -140,7 +140,8 @@ class ToolRegistry:
             for spec in self._tools.values()
         ]
 
-    def call(self, name, payload, autonomy_level=1, approved=False,\n             full_control_enabled=False, task_active=False, emergency_stopped=False):
+    def call(self, name, payload, autonomy_level=1, approved=False,
+             full_control_enabled=False, task_active=False, emergency_stopped=False):
         spec = self._tools.get(name)
         if spec is None:
             raise ToolNotFoundError(name)
