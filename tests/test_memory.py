@@ -64,3 +64,53 @@ def test_delete_and_json_export(tmp_path):
     assert store.delete(item["id"]) is True
     assert store.list() == []
     assert store.delete(item["id"]) is False
+
+
+
+def test_update_corrects_memory_without_losing_provenance(tmp_path):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    item = store.add("preference", "Old preference", source="user", confidence=0.8)
+
+    updated = store.update(
+        item["id"], content="Corrected preference", confidence=0.99
+    )
+
+    assert updated["content"] == "Corrected preference"
+    assert updated["confidence"] == pytest.approx(0.99)
+    assert updated["source"] == "user"
+    assert updated["category"] == "preference"
+
+
+def test_update_rejects_secrets_and_unknown_memory_ids(tmp_path):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    item = store.add("semantic", "Safe fact")
+
+    with pytest.raises(MemoryValidationError):
+        store.update(item["id"], content="password=do-not-store")
+    assert store.update(9999, content="No record") is None
+
+
+def test_expired_memories_are_hidden_and_can_be_purged(tmp_path):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    store.add(
+        "working", "Temporary task context",
+        expires_at="2020-01-01T00:00:00+00:00",
+    )
+    store.add("semantic", "Long-lived fact")
+
+    assert [item["content"] for item in store.list()] == ["Long-lived fact"]
+    assert store.purge_expired(now="2021-01-01T00:00:00+00:00") == 1
+    assert len(store.list(include_expired=True)) == 1
+
+
+def test_memory_list_limit_is_bounded_and_export_can_be_scoped(tmp_path):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    store.add("project", "MANISHA note", scope="manisha")
+    store.add("project", "Other note", scope="other")
+
+    assert len(store.list(limit=1)) == 1
+    exported = json.loads(store.export_json(scope="manisha"))
+    assert [item["content"] for item in exported] == ["MANISHA note"]
+
+    with pytest.raises(MemoryValidationError):
+        store.list(limit=501)
