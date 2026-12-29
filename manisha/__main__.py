@@ -507,6 +507,7 @@ class App:
                 data["wake_model_path"] = model_entry.get().strip()
                 data["wake_model_language"] = model_language.get().strip().casefold()
                 data["speech_enabled"] = "true" if speech_enabled.get() else "false"
+                data["speech_rate"] = str(speech_rate.get())
                 self.settings.save(data, secret.get())
                 if not speech_enabled.get():
                     self._stop_speaking()
