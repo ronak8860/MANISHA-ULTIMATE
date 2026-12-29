@@ -6,7 +6,7 @@ name = "manisha-ultimate"
 version = "0.2.0"
 description = "MANISHA desktop AI assistant"
 requires-python = ">=3.10"
-dependencies = ["openpyxl>=3.1", "keyring>=24"]
+dependencies = ["openpyxl>=3.1", "keyring>=24", "Pillow>=10"]
 [project.optional-dependencies]
 build = ["pyinstaller>=6.0"]
 test = ["pytest>=8"]
