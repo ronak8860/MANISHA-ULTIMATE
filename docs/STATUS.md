@@ -12,6 +12,7 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 | Desktop UI Automation | IMPLEMENTED / WINDOWS TEST PENDING | Active-window inspection and guarded named-control actions; inaccessible custom controls are unsupported. |
 | Browser interaction | PARTIALLY IMPLEMENTED | Accessible page inspection, exact-link opening and exact-text field fill; no form submission, DOM scripting, CAPTCHA or authentication bypass. |
 | Browser dropdown, checkbox and radio controls | IMPLEMENTED / CI PENDING | New UIA control-pattern operations with exact user-supplied labels/options and state verification. |
+| Local file operations | PARTIALLY IMPLEMENTED | One-level directory listing, bounded UTF-8 text reads and non-overwriting single-file copy; no delete, move or recursive operations. |
 | Screen understanding | PARTIALLY IMPLEMENTED | User consent, screenshot preview and explicit send to configured vision provider; no continuous screen streaming. |
 | Wake word and offline speech | PARTIALLY IMPLEMENTED | Optional local Vosk wake listener and Windows speech output; language model and microphone setup required. |
 | Memory | PARTIALLY IMPLEMENTED | Local SQLite categories, source/confidence/scope/expiry, search, delete and JSON export; full user-facing controls and migrations remain. |

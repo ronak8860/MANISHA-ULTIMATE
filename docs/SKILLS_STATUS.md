@@ -45,7 +45,7 @@ This matrix records honest baseline status. It is not a promise that a listed sk
 | 39 | Audio Understanding | NEEDS CONFIGURATION | Audio transcription/analysis adapter |
 | 40 | Desktop Automation | PARTIALLY IMPLEMENTED | Safe app launch, UI Automation and scoped permissioned control; real Windows smoke test pending |
 | 41 | Browser Automation | PARTIALLY IMPLEMENTED | Accessible active-browser page and controls; no Playwright adapter, authentication or CAPTCHA bypass |
-| 42 | File Management | NEEDS CONFIGURATION | Preview/undo and safe file operations |
+| 42 | File Management | PARTIALLY IMPLEMENTED | One-level listing, bounded UTF-8 reads and safe non-overwriting copy; delete/move/undo workflows remain incomplete |
 | 43 | PDF and Documents | NEEDS CONFIGURATION | PDF/Word processing |
 | 44 | Excel Automation | PARTIALLY IMPLEMENTED | Read ranges, exact-cell formulas, exact-range fill, charts saved to a new copy; native PivotTables remain incomplete |
 | 45 | Database Management | PARTIALLY IMPLEMENTED | SQLite; migrations/backup controls |
