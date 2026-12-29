@@ -160,7 +160,7 @@ def test_click_rejects_numbers_not_written_as_a_coordinate_pair():
 
 def test_type_text_requires_exact_case_sensitive_user_text():
     registry, backend, session = make_registry('Type "Hello MANISHA" into Notepad.')
-    with pytest.raises(DesktopControlError, match="exactly match"):
+    with pytest.raises(DesktopControlError, match="exact text must both be supplied"):
         call(registry, "desktop.type_text", {"text": "hello manisha"}, session)
     assert backend.actions == []
 
