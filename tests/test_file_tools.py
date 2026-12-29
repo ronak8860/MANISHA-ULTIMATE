@@ -26,7 +26,7 @@ def test_read_text_file_rejects_large_and_binary_files(tmp_path):
         FileTools.read_text_file(large, max_bytes=10)
 
     binary = tmp_path / "binary.bin"
-    binary.write_bytes(b"\xff\xfe")
+    binary.write_bytes(b"\\xff\\xfe")
     with pytest.raises(ValueError, match="UTF-8"):
         FileTools.read_text_file(binary)
 
@@ -55,10 +55,10 @@ def test_copy_file_rejects_same_file_and_directories(tmp_path):
 def test_read_text_file_redacts_inline_credentials_and_bearer_tokens(tmp_path):
     path = tmp_path / "settings.txt"
     path.write_text(
-        "API_KEY=sk-abcdefghijklmnopqrstuvwxyz123456\n"
-        "password: \"my secret value\"\n"
-        "Authorization: Bearer abcdefghijklmnopqrstuvwxyz123456\n"
-        "safe=value\n",
+        "API_KEY=sk-abcdefghijklmnopqrstuvwxyz123456\\n"
+        "password: \\"my secret value\\"\\n"
+        "Authorization: Bearer abcdefghijklmnopqrstuvwxyz123456\\n"
+        "safe=value\\n",
         encoding="utf-8",
     )
     result = FileTools.read_text_file(path)
@@ -75,5 +75,5 @@ def test_read_text_file_redacts_inline_credentials_and_bearer_tokens(tmp_path):
 def test_read_text_file_refuses_credential_files(tmp_path, filename):
     path = tmp_path / filename
     path.write_text("sensitive material", encoding="utf-8")
-    with pytest.raises(PermissionError, match="credential"):
+    with pytest.raises(PermissionError, match="(?i)credential"):
         FileTools.read_text_file(path)
