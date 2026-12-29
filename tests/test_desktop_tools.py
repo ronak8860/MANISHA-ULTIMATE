@@ -160,7 +160,7 @@ def test_click_rejects_numbers_not_written_as_a_coordinate_pair():
 
 def test_type_text_requires_exact_case_sensitive_user_text():
     registry, backend, session = make_registry('Type "Hello MANISHA" into Notepad.')
-    with pytest.raises(DesktopControlError, match="exact text must both be supplied"):
+    with pytest.raises(DesktopControlError, match="exactly match text provided by the user"):
         call(registry, "desktop.type_text", {"text": "hello manisha"}, session)
     assert backend.actions == []
 
@@ -302,7 +302,7 @@ def test_browser_form_fill_uses_exact_user_text_and_named_edit_control():
 
 def test_browser_form_fill_rejects_model_invented_text():
     registry, backend, session = make_registry('Fill the "Email address" field with "ronak@example.com".')
-    with pytest.raises(DesktopControlError, match="exactly match"):
+    with pytest.raises(DesktopControlError, match="exact text must both be supplied"):
         call(registry, "desktop.fill_browser_field", {
             "field_name": "Email address", "text": "other@example.com"
         }, session)
