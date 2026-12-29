@@ -83,7 +83,7 @@ def test_rejects_unknown_language(tmp_path):
 def test_existing_valid_model_skips_network(tmp_path, monkeypatch):
     model_id = MODEL_CATALOG["english"]["model_id"]
     model_dir = tmp_path / model_id
-    for relative in ("am/final.mdl", "conf/mfcc.conf", "graph/phones.txt", "graph/words.txt"):
+    for relative in ("am/final.mdl", "conf/mfcc.conf", "conf/model.conf", "graph/phones.txt", "graph/words.txt"):
         target = model_dir / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("fixture", encoding="utf-8")
