@@ -44,3 +44,10 @@ def test_speech_output_preference_is_saved_without_cloud_provider(tmp_path):
     )
     assert saved["speech_enabled"] == "true"
     assert saved["model"] == ""
+
+def test_speech_preference_has_dedicated_save_without_cloud_provider(tmp_path):
+    store = SettingsStore(tmp_path, secret_backend=FakeKeyring())
+    saved = store.save_speech_settings(True)
+    assert saved["speech_enabled"] == "true"
+    assert saved["model"] == ""
+    assert store.load()["speech_enabled"] == "true"
