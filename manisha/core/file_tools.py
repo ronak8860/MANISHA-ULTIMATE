@@ -56,14 +56,19 @@ class FileTools:
         if destination_path.is_symlink():
             raise ValueError("Destination cannot be a symbolic link.")
         # Exclusive creation prevents accidental overwrite and handles races.
+        created_destination = False
         try:
-            with source_path.open("rb") as source_stream, destination_path.open("xb") as target_stream:
-                shutil.copyfileobj(source_stream, target_stream)
+            with source_path.open("rb") as source_stream:
+                with destination_path.open("xb") as target_stream:
+                    created_destination = True
+                    shutil.copyfileobj(source_stream, target_stream)
             shutil.copystat(source_path, destination_path, follow_symlinks=False)
         except Exception:
-            try:
-                destination_path.unlink(missing_ok=True)
-            except OSError:
-                pass
+            # Never remove a pre-existing destination when exclusive creation fails.
+            if created_destination:
+                try:
+                    destination_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
             raise
         return str(destination_path)
