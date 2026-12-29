@@ -23,7 +23,7 @@ def register_desktop_tools(registry, controller, *, user_request):
 
     Click coordinates and typed text must come verbatim from the user's request.
     This prevents the model from inventing coordinates or composing arbitrary
-    text. Sensitive financial/credential tasks cannot use click or text entry.
+    text. Sensitive financial, external-send, and irreversible tasks cannot use desktop actions.
     """
     if not isinstance(user_request, str) or not user_request.strip():
         raise ValueError("The original user request is required.")
@@ -33,7 +33,7 @@ def register_desktop_tools(registry, controller, *, user_request):
     def click(payload):
         if sensitive_task:
             raise DesktopControlError(
-                "Desktop clicking is disabled for payment or credential-related tasks."
+                "Desktop clicking is disabled for sensitive or irreversible tasks."
             )
         x, y = payload["x"], payload["y"]
         if not (_contains_user_coordinate(request, x)
@@ -47,7 +47,7 @@ def register_desktop_tools(registry, controller, *, user_request):
     def press_key(payload):
         if sensitive_task:
             raise DesktopControlError(
-                "Desktop keyboard control is disabled for payment or credential-related tasks."
+                "Desktop keyboard control is disabled for sensitive or irreversible tasks."
             )
         key = payload["key"]
         controller.press_key(key)
@@ -56,7 +56,7 @@ def register_desktop_tools(registry, controller, *, user_request):
     def scroll(payload):
         if sensitive_task:
             raise DesktopControlError(
-                "Desktop scrolling is disabled for payment or credential-related tasks."
+                "Desktop scrolling is disabled for sensitive or irreversible tasks."
             )
         amount = payload["amount"]
         controller.scroll(amount)
@@ -66,7 +66,7 @@ def register_desktop_tools(registry, controller, *, user_request):
         value = payload["text"]
         if sensitive_task:
             raise DesktopControlError(
-                "Desktop text entry is disabled for payment or credential-related tasks."
+                "Desktop text entry is disabled for sensitive or irreversible tasks."
             )
         if value.casefold() not in request.casefold():
             raise DesktopControlError(
@@ -80,7 +80,7 @@ def register_desktop_tools(registry, controller, *, user_request):
         name="desktop.click",
         description=(
             "Click a screen coordinate explicitly written by the user in the current "
-            "request. Never guess coordinates or use this for payment/credential tasks."
+            "request. Never guess coordinates or use this for sensitive or irreversible tasks."
         ),
         input_schema={
             "type": "object",
