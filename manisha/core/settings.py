@@ -9,6 +9,7 @@ DEFAULTS = {
     "model": "",
     "wake_word_enabled": "false",
     "wake_model_path": "",
+    "wake_model_language": "hindi",
 }
 
 class SettingsStore:
@@ -69,3 +70,17 @@ class SettingsStore:
             return self.secret_backend.get_password("MANISHA", "provider_api_key") or ""
         except Exception:
             return ""
+
+    def save_voice_settings(self, enabled, model_path, language):
+        """Persist local voice preferences without requiring a cloud AI provider."""
+        if language not in {"hindi", "english"}:
+            raise ValueError(f"Unsupported voice model language: {language}")
+        data = self.load()
+        data["wake_word_enabled"] = "true" if enabled else "false"
+        data["wake_model_path"] = str(model_path).strip()
+        data["wake_model_language"] = language
+        self.directory.mkdir(parents=True, exist_ok=True)
+        temporary = self.path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        temporary.replace(self.path)
+        return data

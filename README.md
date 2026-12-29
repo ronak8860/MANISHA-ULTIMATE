@@ -6,14 +6,15 @@ A lightweight Windows desktop assistant foundation for Windows 11 and modest har
 - Tkinter desktop interface and local SQLite task manager.
 - Excel utilities and read-only AI tools.
 - Secure local memory storage service.
-- Offline wake-word detection service (Vosk + microphone backend); this is an engine foundation and is not yet wired into the desktop UI or command capture.
+- Offline wake-word detection integrated into desktop Settings, with microphone opt-in and visible status.
+- One-click download and validation of small official Hindi/English Vosk models; models are stored under the user's MANISHA app-data folder.
 
 ## Wake word (development preview)
 MANISHA is intended to wake on the standalone word **“MANISHA”** (case-insensitive), without requiring a push-to-talk button. The wake-word engine processes microphone audio locally and does not save audio recordings or send them to an AI provider.
 
-Wake-word operation requires the optional `voice` dependencies and a compatible Vosk model installed locally. The desktop UI integration, model setup/download flow, microphone permission controls, and full spoken-command capture are not yet implemented. Do not treat the wake-word service alone as a complete hands-free assistant.
+Wake-word operation requires the optional `voice` dependencies and a compatible Vosk model installed locally. The Settings page can download the small Hindi or English model directly from the official Vosk model host. Model downloads are checked for size, archive path traversal, symbolic links, expansion limits, and required model files before installation. Hindi wake-word transcript variants are recognized. This is still a speech-recognition-based wake phrase rather than a dedicated neural wake-word detector; recognition quality depends on the selected language model and microphone.
 
-Install development voice dependencies with `pip install -e ".[voice,test]"`. Supply a local Vosk model directory to `VoskWakeWordListener`. The listener callback runs on a background thread; GUI code must marshal updates to its UI thread.
+The Windows installer includes the optional Vosk and sounddevice dependencies. Select a language in Settings and download its model once. The listener callback runs on a background thread; GUI code must marshal updates to its UI thread.
 
 ## Privacy and controls
 - Microphone listening must be opt-in, visibly indicated, and easy to pause/stop.

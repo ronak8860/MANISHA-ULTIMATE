@@ -13,6 +13,7 @@ from manisha.core.tool_registry import ToolRegistry
 from manisha.tools.excel import ExcelTools
 from manisha.core.memory import MemoryStore, MemoryValidationError
 from manisha.core.wake_word import VoskWakeWordListener
+from manisha.core.voice_models import download_and_install_model
 
 BG = "#10141d"
 PANEL = "#171e2b"
@@ -444,19 +445,39 @@ class App:
         model_entry.insert(0, current.get("wake_model_path", ""))
         model_entry.pack(side="left", fill="x", expand=True, ipady=9, padx=(0, 8))
         self._button(model_row, "Choose offline model folder", lambda: self._choose_wake_model(model_entry)).pack(side="right")
+        language_row = tk.Frame(voice_panel, bg=PANEL)
+        language_row.pack(fill="x", pady=(10, 0))
+        self._label(language_row, "Offline speech model", 9, MUTED, True).pack(side="left", padx=(0, 12))
+        model_language = tk.StringVar(value=current.get("wake_model_language", "hindi").capitalize())
+        language_picker = ttk.Combobox(
+            language_row, textvariable=model_language, values=("Hindi", "English"),
+            state="readonly", width=14,
+        )
+        language_picker.pack(side="left")
+        download_row = tk.Frame(voice_panel, bg=PANEL)
+        download_row.pack(fill="x", pady=(10, 0))
+        download_button = self._button(
+            download_row, "Download offline model",
+            lambda: self._download_voice_model(model_language, model_entry, download_status, download_button, wake_enabled),
+            True,
+        )
+        download_button.pack(side="left")
+        download_status = self._label(download_row, "Hindi ~42 MB · English ~40 MB · one-time download", 9, MUTED)
+        download_status.pack(side="left", padx=12)
         self.wake_status_label = self._label(voice_panel, "Microphone wake word is OFF", 9, MUTED)
         self.wake_status_label.pack(anchor="w", pady=(10, 0))
         wake_actions = tk.Frame(voice_panel, bg=PANEL)
         wake_actions.pack(fill="x", pady=(10, 0))
-        self._button(wake_actions, "Apply & Start listening", lambda: self._save_wake_settings(wake_enabled, model_entry)).pack(side="left")
+        self._button(wake_actions, "Apply & Start listening", lambda: self._save_wake_settings(wake_enabled, model_entry, model_language)).pack(side="left")
         self._button(wake_actions, "Stop listening", self._stop_wake_listener).pack(side="left", padx=8)
-        self._label(voice_panel, "Choose a locally installed Vosk model folder first. No microphone audio is saved or sent to the cloud by wake detection.", 9, MUTED).pack(anchor="w", pady=(8, 0))
+        self._label(voice_panel, "Download a small offline model here or choose an existing folder. Audio stays local and is never saved by wake detection.", 9, MUTED).pack(anchor="w", pady=(8, 0))
 
         def save():
             try:
                 data = {key: widget.get() for key, widget in fields.items()}
                 data["wake_word_enabled"] = "true" if wake_enabled.get() else "false"
                 data["wake_model_path"] = model_entry.get().strip()
+                data["wake_model_language"] = model_language.get().strip().casefold()
                 self.settings.save(data, secret.get())
                 secret.delete(0, "end")
                 messagebox.showinfo("MANISHA", "Provider settings saved securely.")
@@ -466,18 +487,69 @@ class App:
         self._button(form, "Save settings", save, True).pack(anchor="w", pady=(8, 0))
         self._label(self.content, "Compatible with providers exposing the OpenAI chat-completions API.", 9, MUTED).pack(anchor="w", pady=12)
 
+    def _download_voice_model(self, language_var, model_entry, status_label, button, wake_enabled):
+        language = language_var.get().strip().casefold()
+        if language not in {"hindi", "english"}:
+            messagebox.showwarning("Voice model", "Choose Hindi or English first.")
+            return
+        button.configure(state="disabled")
+        status_label.configure(text="Connecting to official Vosk model server…", fg=ACCENT)
+
+        def report_progress(received, total):
+            if total:
+                percent = min(100, int(received * 100 / total))
+                self.root.after(0, lambda value=percent: (
+                    status_label.configure(text=f"Downloading offline model… {value}%")
+                    if status_label.winfo_exists() else None
+                ))
+
+        def finish(path, error):
+            if not self.root.winfo_exists():
+                return
+            if button.winfo_exists():
+                button.configure(state="normal")
+            if error:
+                if status_label.winfo_exists():
+                    status_label.configure(text="Download failed · " + error[:120], fg="#ff9b8f")
+                messagebox.showerror("Voice model download", error)
+                return
+            try:
+                self.settings.save_voice_settings(
+                    enabled=wake_enabled.get(), model_path=path, language=language
+                )
+                if model_entry.winfo_exists():
+                    model_entry.delete(0, "end")
+                    model_entry.insert(0, path)
+                if status_label.winfo_exists():
+                    status_label.configure(text="Offline model installed and ready.", fg=GREEN)
+                self.status.configure(text="● OFFLINE VOICE MODEL READY", fg=GREEN)
+            except (ValueError, RuntimeError, OSError) as exc:
+                messagebox.showerror("Voice model settings", str(exc))
+
+        def worker():
+            try:
+                installed = download_and_install_model(
+                    language, APP_DIR / "voice_models", progress=report_progress
+                )
+                self.root.after(0, lambda value=str(installed): finish(value, None))
+            except Exception as exc:
+                self.root.after(0, lambda error=str(exc): finish("", error))
+
+        threading.Thread(target=worker, name="MANISHA-VoiceModelDownload", daemon=True).start()
+
     def _choose_wake_model(self, entry):
         selected = filedialog.askdirectory(title="Select the extracted Vosk offline model folder")
         if selected:
             entry.delete(0, "end")
             entry.insert(0, selected)
 
-    def _save_wake_settings(self, enabled, model_entry):
-        current = self.settings.load()
-        current["wake_word_enabled"] = "true" if enabled.get() else "false"
-        current["wake_model_path"] = model_entry.get().strip()
+    def _save_wake_settings(self, enabled, model_entry, language_var):
         try:
-            self.settings.save(current)
+            self.settings.save_voice_settings(
+                enabled=enabled.get(),
+                model_path=model_entry.get().strip(),
+                language=language_var.get().strip().casefold(),
+            )
         except (ValueError, RuntimeError) as exc:
             messagebox.showerror("Wake word settings", str(exc))
             return
