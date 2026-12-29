@@ -13,8 +13,8 @@ _SENSITIVE_TASK_TERMS = re.compile(
 
 def _contains_user_coordinate_pair(request, x, y):
     patterns = (
-        r"\\bcoordinates?\\b[^0-9-]*(-?\\d+)\\s*[,;/ ]+\\s*(-?\\d+)",
-        r"\\bx\\s*[:=]?\\s*(-?\\d+)\\s*[,; ]+\\s*y\\s*[:=]?\\s*(-?\\d+)",
+        r"\bcoordinates?\b[^0-9-]*(-?\d+)\s*[,;/ ]+\s*(-?\d+)",
+        r"\bx\s*[:=]?\s*(-?\d+)\s*[,; ]+\s*y\s*[:=]?\s*(-?\d+)",
     )
     for pattern in patterns:
         match = re.search(pattern, request, re.IGNORECASE)
