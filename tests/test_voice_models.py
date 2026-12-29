@@ -16,6 +16,7 @@ def _model_archive(model_id):
         for name in (
             "am/final.mdl",
             "conf/mfcc.conf",
+            "conf/model.conf",
             "graph/phones.txt",
             "graph/words.txt",
         ):
