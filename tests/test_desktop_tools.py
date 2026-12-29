@@ -142,3 +142,17 @@ def test_type_text_requires_exact_case_sensitive_user_text():
     with pytest.raises(DesktopControlError, match="exactly match"):
         call(registry, "desktop.type_text", {"text": "hello manisha"}, session)
     assert backend.actions == []
+
+
+def test_press_key_rejects_shortcut_not_requested_by_user():
+    registry, backend, session = make_registry("Please explain this screen.")
+    with pytest.raises(DesktopControlError, match="explicitly named"):
+        call(registry, "desktop.press_key", {"key": "enter"}, session)
+    assert backend.actions == []
+
+
+def test_scroll_rejects_direction_not_requested_by_user():
+    registry, backend, session = make_registry("Scroll down.")
+    with pytest.raises(DesktopControlError, match="direction must be explicitly"):
+        call(registry, "desktop.scroll", {"amount": 3}, session)
+    assert backend.actions == []
