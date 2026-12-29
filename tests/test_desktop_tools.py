@@ -238,3 +238,16 @@ def test_browser_navigation_is_blocked_for_sensitive_tasks():
     with pytest.raises(DesktopControlError, match="sensitive or irreversible"):
         call(registry, "desktop.open_url", {"url": "https://example.com"}, session)
     assert backend.actions == []
+
+@pytest.mark.parametrize("url", [
+    "javascript:alert(1)",
+    "file:///C:/Windows/win.ini",
+    "http://localhost/",
+    "http://127.0.0.1/",
+    "https://user:pass@example.com/",
+])
+def test_controller_rejects_unsafe_explicit_navigation_targets(url):
+    registry, backend, session = make_registry(f"Open {url}.")
+    with pytest.raises(DesktopControlError, match="public HTTP"):
+        call(registry, "desktop.open_url", {"url": url}, session)
+    assert backend.actions == []
