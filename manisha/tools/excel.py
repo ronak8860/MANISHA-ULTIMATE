@@ -5,6 +5,7 @@ from openpyxl import load_workbook
 from openpyxl.chart import BarChart, Reference
 from openpyxl.formula.translate import Translator
 from openpyxl.utils.cell import column_index_from_string, coordinate_from_string, range_boundaries
+from openpyxl.utils.exceptions import CellCoordinatesException
 
 
 class ExcelTools:
@@ -30,7 +31,7 @@ class ExcelTools:
         try:
             column, row = coordinate_from_string(cell.strip().upper())
             column_number = column_index_from_string(column)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, CellCoordinatesException):
             raise ValueError("Target must be a single valid cell address.") from None
         if row < 1 or row > 1048576 or column_number < 1 or column_number > 16384:
             raise ValueError("Target must be a single valid cell address.")
