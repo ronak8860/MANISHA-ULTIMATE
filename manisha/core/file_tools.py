@@ -53,7 +53,7 @@ class FileTools:
         # Redact common secret assignments and bearer/API token formats before
         # returning any file content to the model or chat history.
         content = re.sub(
-            r"(?im)(\b(?:api[_ -]?key|password|passwd|secret|token|client[_ -]?secret)\b\s*[:=]\s*)([^\s,;]+)",
+            r"(?im)(\b(?:api[_ -]?key|password|passwd|secret|token|client[_ -]?secret)\b\s*[:=]\s*).*$",
             r"\1[REDACTED]",
             content,
         )
