@@ -1,0 +1,165 @@
+import pytest
+
+from manisha.core.desktop_control import DesktopControlError
+from manisha.core.tool_registry import ToolRegistry
+from manisha.core.task_session import TaskSession
+from manisha.core.desktop_tools import register_desktop_tools
+
+
+class FakeBackend:
+    def __init__(self, password=False):
+        self.password = password
+        self.actions = []
+
+    def screen_size(self):
+        return 1200, 800
+
+    def click(self, x, y):
+        self.actions.append(("click", x, y))
+
+    def press_key(self, key):
+        self.actions.append(("key", key))
+
+    def scroll(self, amount):
+        self.actions.append(("scroll", amount))
+
+    def is_password_field(self):
+        return self.password
+
+    def type_text(self, value):
+        self.actions.append(("type", value))
+
+
+def make_registry(request, backend=None):
+    from manisha.core.desktop_control import DesktopController
+
+    session = TaskSession()
+    backend = backend or FakeBackend()
+    controller = DesktopController(
+        backend, task_session=session, full_control_enabled=True
+    )
+    registry = ToolRegistry()
+    register_desktop_tools(registry, controller, user_request=request)
+    return registry, backend, session
+
+
+def call(registry, name, payload, session):
+    return registry.call(
+        name, payload, full_control_enabled=True, task_active=session.is_active()
+    )
+
+
+def test_registers_four_desktop_tools_with_closed_schemas():
+    registry, _, session = make_registry("Scroll down and press Enter.")
+    names = {item["name"] for item in registry.describe()}
+    assert names == {
+        "desktop.click", "desktop.press_key", "desktop.scroll", "desktop.type_text"
+    }
+
+
+def test_click_requires_coordinates_explicitly_present_in_user_request():
+    registry, backend, session = make_registry("Click at coordinates 120, 240.")
+    result = call(registry, "desktop.click", {"x": 120, "y": 240}, session)
+    assert result["status"] == "success"
+    assert backend.actions == [("click", 120, 240)]
+
+
+def test_click_rejects_coordinates_guessed_by_model():
+    registry, backend, session = make_registry("Click the blue button.")
+    with pytest.raises(DesktopControlError, match="explicitly supplied"):
+        call(registry, "desktop.click", {"x": 120, "y": 240}, session)
+    assert backend.actions == []
+
+
+def test_press_key_uses_controller_allowlist():
+    registry, backend, session = make_registry("Press Ctrl+C.")
+    result = call(registry, "desktop.press_key", {"key": "ctrl+c"}, session)
+    assert result["status"] == "success"
+    assert backend.actions == [("key", "ctrl+c")]
+
+
+def test_scroll_executes_only_with_active_task_session():
+    registry, backend, session = make_registry("Scroll down.")
+    result = call(registry, "desktop.scroll", {"amount": -3}, session)
+    assert result["status"] == "success"
+    assert backend.actions == [("scroll", -3)]
+
+
+def test_type_text_must_match_text_supplied_by_user():
+    registry, backend, session = make_registry('Type "Hello MANISHA" into Notepad.')
+    result = call(registry, "desktop.type_text", {"text": "Hello MANISHA"}, session)
+    assert result["status"] == "success"
+    assert backend.actions == [("type", "Hello MANISHA")]
+
+
+def test_type_text_rejects_model_invented_content():
+    registry, backend, session = make_registry("Type the text I provided.")
+    with pytest.raises(DesktopControlError, match="provided by the user"):
+        call(registry, "desktop.type_text", {"text": "invented content"}, session)
+    assert backend.actions == []
+
+
+def test_type_text_still_refuses_password_fields():
+    backend = FakeBackend(password=True)
+    registry, backend, session = make_registry('Type "not a secret" into the field.', backend)
+    with pytest.raises(DesktopControlError, match="password"):
+        call(registry, "desktop.type_text", {"text": "not a secret"}, session)
+    assert backend.actions == []
+
+
+@pytest.mark.parametrize("tool,payload", [
+    ("desktop.press_key", {"key": "enter"}),
+    ("desktop.scroll", {"amount": -2}),
+])
+def test_sensitive_payment_tasks_block_all_desktop_actions(tool, payload):
+    registry, backend, session = make_registry("Please complete the payment.")
+    with pytest.raises(DesktopControlError, match="sensitive or irreversible"):
+        call(registry, tool, payload, session)
+    assert backend.actions == []
+
+
+@pytest.mark.parametrize("user_prompt", [
+    "Delete the selected file.",
+    "Send this message.",
+    "Install the requested software.",
+])
+def test_irreversible_or_external_tasks_block_desktop_actions(user_prompt):
+    registry, backend, session = make_registry(user_prompt)
+    with pytest.raises(DesktopControlError, match="sensitive or irreversible"):
+        call(registry, "desktop.press_key", {"key": "enter"}, session)
+    assert backend.actions == []
+
+
+def test_click_rejects_numbers_not_written_as_a_coordinate_pair():
+    registry, backend, session = make_registry("My order is 120 and date is 240. Click the button.")
+    with pytest.raises(DesktopControlError, match="explicitly supplied"):
+        call(registry, "desktop.click", {"x": 120, "y": 240}, session)
+    assert backend.actions == []
+
+
+def test_type_text_requires_exact_case_sensitive_user_text():
+    registry, backend, session = make_registry('Type "Hello MANISHA" into Notepad.')
+    with pytest.raises(DesktopControlError, match="exactly match"):
+        call(registry, "desktop.type_text", {"text": "hello manisha"}, session)
+    assert backend.actions == []
+
+
+def test_press_key_rejects_shortcut_not_requested_by_user():
+    registry, backend, session = make_registry("Please explain this screen.")
+    with pytest.raises(DesktopControlError, match="explicitly named"):
+        call(registry, "desktop.press_key", {"key": "enter"}, session)
+    assert backend.actions == []
+
+
+def test_scroll_rejects_direction_not_requested_by_user():
+    registry, backend, session = make_registry("Scroll down.")
+    with pytest.raises(DesktopControlError, match="direction must be explicitly"):
+        call(registry, "desktop.scroll", {"amount": 3}, session)
+    assert backend.actions == []
+
+
+def test_press_key_requires_an_explicit_action_verb():
+    registry, backend, session = make_registry("Ctrl+C is a useful shortcut.")
+    with pytest.raises(DesktopControlError, match="explicitly named"):
+        call(registry, "desktop.press_key", {"key": "ctrl+c"}, session)
+    assert backend.actions == []
