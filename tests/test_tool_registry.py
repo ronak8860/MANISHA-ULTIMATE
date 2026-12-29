@@ -36,7 +36,7 @@ def test_rejects_missing_required_input_before_handler():
 
 
 def test_rejects_unknown_input_fields():
-    with pytest.raises(ToolValidationError, match="unexpected"):
+    with pytest.raises(ToolValidationError, match="(?i)unexpected"):
         registry_with_read_tool().call("inventory.lookup", {"sku": "ABC", "password": "x"})
 
 
