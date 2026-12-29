@@ -2,7 +2,10 @@ import sqlite3
 
 import pytest
 
-from manisha.core.backup import create_database_backup
+from manisha.core.backup import (
+    create_database_backup,
+    verify_database_integrity,
+)
 
 
 def test_backup_is_a_consistent_copy_and_leaves_source_unchanged(tmp_path):
@@ -52,3 +55,30 @@ def test_backup_requires_existing_destination_folder(tmp_path):
 
     with pytest.raises(ValueError):
         create_database_backup(source, tmp_path / "not-created" / "backup.sqlite3")
+
+
+def test_database_verification_checks_integrity_without_modifying_file(tmp_path):
+    database = tmp_path / "backup.sqlite3"
+    with sqlite3.connect(database) as db:
+        db.execute("CREATE TABLE notes (text TEXT)")
+        db.execute("INSERT INTO notes VALUES ('preserve me')")
+    original_bytes = database.read_bytes()
+
+    result = verify_database_integrity(database)
+
+    assert result == {
+        "path": str(database.resolve()),
+        "size_bytes": len(original_bytes),
+        "integrity": "ok",
+    }
+    assert database.read_bytes() == original_bytes
+
+
+def test_database_verification_rejects_missing_and_non_sqlite_files(tmp_path):
+    with pytest.raises(ValueError, match="does not exist"):
+        verify_database_integrity(tmp_path / "missing.sqlite3")
+
+    invalid = tmp_path / "not-a-database.sqlite3"
+    invalid.write_bytes(b"not a sqlite database")
+    with pytest.raises(ValueError, match="valid SQLite"):
+        verify_database_integrity(invalid)
