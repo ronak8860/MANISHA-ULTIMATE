@@ -6,7 +6,7 @@ from pathlib import Path
 from io import BytesIO
 
 from manisha.core.config import APP_DIR, DB_PATH
-from manisha.core.backup import create_database_backup
+from manisha.core.backup import create_database_backup, verify_database_integrity
 from manisha.core.tasks import TaskStore
 from manisha.core.missions import MissionStore, InvalidMissionTransition
 from manisha.core.orchestration import register_mission_tools
@@ -1232,9 +1232,32 @@ class App:
             "Create a verified SQLite backup of tasks, missions and memory. The live database is not changed and existing backup files are never overwritten.",
             9, MUTED,
         ).pack(anchor="w", pady=(5, 10))
+        backup_actions = tk.Frame(backup_panel, bg=PANEL)
+        backup_actions.pack(anchor="w")
         self._button(
-            backup_panel, "Create database backup", self._create_database_backup, True
-        ).pack(anchor="w")
+            backup_actions, "Create database backup", self._create_database_backup, True
+        ).pack(side="left")
+        self._button(
+            backup_actions, "Verify existing backup", self._verify_database_backup
+        ).pack(side="left", padx=(8, 0))
+
+    def _verify_database_backup(self):
+        selected = filedialog.askopenfilename(
+            title="Select a MANISHA SQLite backup to verify",
+            filetypes=[("SQLite database", "*.sqlite3 *.db"), ("All files", "*.*")],
+        )
+        if not selected:
+            return
+        try:
+            result = verify_database_integrity(selected)
+        except (OSError, ValueError, RuntimeError) as exc:
+            messagebox.showerror("Backup verification failed", str(exc), parent=self.root)
+            return
+        messagebox.showinfo(
+            "Backup verified",
+            f"SQLite integrity check passed.\\n\\nFile: {result['path']}\\nSize: {result['size_bytes']} bytes",
+            parent=self.root,
+        )
 
     def _create_database_backup(self):
         destination = filedialog.asksaveasfilename(
@@ -1615,9 +1638,14 @@ class App:
 
     def _diagnostics_page(self):
         self._heading("Diagnostics", "Local application status and setup guidance.")
+        try:
+            database_health = "PASS · SQLite integrity OK" if verify_database_integrity(DB_PATH)["integrity"] == "ok" else "CHECK FAILED"
+        except (OSError, ValueError, RuntimeError) as exc:
+            database_health = "CHECK FAILED · " + str(exc)[:100]
         checks = [
             ("Python UI", "Tkinter desktop shell active"),
             ("Task database", str(DB_PATH)),
+            ("Database integrity", database_health),
             ("Provider model", self.settings.load()["model"] or "Not configured"),
             ("Credential store", "Available" if self.settings.secret_backend else "Unavailable"),
         ]

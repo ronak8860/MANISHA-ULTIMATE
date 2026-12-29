@@ -40,3 +40,25 @@ def create_database_backup(source_path, destination_path):
             temporary.unlink(missing_ok=True)
         except OSError:
             pass
+
+
+def verify_database_integrity(database_path):
+    """Check a SQLite database read-only and report its path, size and integrity."""
+    database = Path(database_path).expanduser().resolve()
+    if not database.is_file():
+        raise ValueError("The selected database does not exist.")
+
+    try:
+        # mode=ro ensures verification cannot create a file or alter its contents.
+        with sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True, timeout=5) as connection:
+            result = connection.execute("PRAGMA integrity_check").fetchone()
+    except sqlite3.DatabaseError as exc:
+        raise ValueError("The selected file is not a valid SQLite database.") from exc
+
+    if not result or result[0] != "ok":
+        raise RuntimeError("SQLite integrity check failed.")
+    return {
+        "path": str(database),
+        "size_bytes": database.stat().st_size,
+        "integrity": "ok",
+    }
