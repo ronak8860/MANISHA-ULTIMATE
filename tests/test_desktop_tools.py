@@ -118,13 +118,13 @@ def test_sensitive_payment_tasks_block_all_desktop_actions(tool, payload):
     assert backend.actions == []
 
 
-@pytest.mark.parametrize("request", [
+@pytest.mark.parametrize("user_prompt", [
     "Delete the selected file.",
     "Send this message.",
     "Install the requested software.",
 ])
-def test_irreversible_or_external_tasks_block_desktop_actions(request):
-    registry, backend, session = make_registry(request)
+def test_irreversible_or_external_tasks_block_desktop_actions(user_prompt):
+    registry, backend, session = make_registry(user_prompt)
     with pytest.raises(DesktopControlError, match="sensitive or irreversible"):
         call(registry, "desktop.press_key", {"key": "enter"}, session)
     assert backend.actions == []
