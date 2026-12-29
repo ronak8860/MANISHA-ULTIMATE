@@ -163,7 +163,7 @@ class SkillProposalStore:
                 "SELECT 1 FROM skill_proposals WHERE id=?", (proposal_id,)
             ).fetchone() is None:
                 raise KeyError(proposal_id)
-            raise SkillProposalError("This proposal has already been reviewed.")
+            raise SkillProposalError("Proposal already reviewed.")
         self.db.commit()
         return self.get(proposal_id)
 
