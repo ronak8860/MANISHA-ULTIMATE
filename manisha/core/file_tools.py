@@ -1,5 +1,6 @@
 """Bounded local file helpers with no delete or overwrite operation."""
 from pathlib import Path
+import re
 import shutil
 
 
@@ -33,12 +34,33 @@ class FileTools:
         source = Path(path)
         if source.is_symlink() or not source.is_file():
             raise ValueError("Path must be an existing regular file, not a symbolic link.")
+        name = source.name.casefold()
+        sensitive_names = {
+            ".env", ".env.local", ".env.production", "credentials",
+            "credentials.json", "secrets", "secrets.json", "id_rsa", "id_ed25519",
+        }
+        if (name in sensitive_names or name.startswith(".env.")
+                or "credential" in name or "secret" in name
+                or source.suffix.casefold() in {".pem", ".p12", ".pfx", ".key", ".keystore"}):
+            raise PermissionError("Credential and private-key files cannot be read by MANISHA.")
         if source.stat().st_size > max_bytes:
             raise ValueError(f"File exceeds the {max_bytes}-byte size limit.")
         try:
-            return source.read_text(encoding="utf-8")
+            content = source.read_text(encoding="utf-8")
         except UnicodeDecodeError as exc:
             raise ValueError("File is not valid UTF-8 text.") from exc
+
+        # Redact common secret assignments and bearer/API token formats before
+        # returning any file content to the model or chat history.
+        content = re.sub(
+            r"(?im)(\\b(?:api[_ -]?key|password|passwd|secret|token|client[_ -]?secret)\\b\\s*[:=]\\s*)([^\\s,;]+)",
+            r"\\1[REDACTED]",
+            content,
+        )
+        content = re.sub(r"(?i)\\bBearer\\s+[A-Za-z0-9._~+/-]+=*", "Bearer [REDACTED]", content)
+        content = re.sub(r"\\b(?:sk-[A-Za-z0-9_-]{16,}|gsk_[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,})\\b", "[REDACTED]", content)
+        content = re.sub(r"(?i)\\bOTP\\s+(?:is\\s+)?[:=]?\\s*\\d{4,8}\\b", "OTP [REDACTED]", content)
+        return content
 
     @staticmethod
     def copy_file(source, destination):
