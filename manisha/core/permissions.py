@@ -33,7 +33,7 @@ def evaluate_permission(action, autonomy_level=1, approved=False):
     if autonomy_level == 0:
         return _decision("deny", "Autonomy level 0 is advice-only.")
 
-    if kind == "read":
+    if kind in {"read", "launch_app"}:
         required_level = 1
     elif kind == "write" and scope == "local" and action.get("reversible") is True:
         required_level = 2
