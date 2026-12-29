@@ -158,3 +158,29 @@ def test_completing_mission_sets_progress_to_100(tmp_path):
     store.transition(mission_id, "RUNNING")
     completed = store.transition(mission_id, "COMPLETED")
     assert completed["progress"] == 100
+
+
+def test_running_mission_can_pause_and_resume_with_audit_events(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Prepare dispatch report")
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
+    paused = store.transition(mission_id, "PAUSED", reason="User paused the mission")
+    assert paused["status"] == "PAUSED"
+    assert paused["progress"] == 0
+    resumed = store.transition(mission_id, "RUNNING", reason="User resumed the mission")
+    assert resumed["status"] == "RUNNING"
+    events = store.list_events(mission_id)
+    assert [event["to_status"] for event in events if event["event_type"] == "status_changed"] == [
+        "PLANNED", "RUNNING", "PAUSED", "RUNNING"
+    ]
+
+
+def test_paused_mission_cannot_update_progress_until_resumed(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Prepare dispatch report")
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
+    store.transition(mission_id, "PAUSED")
+    with pytest.raises(InvalidMissionTransition):
+        store.update_progress(mission_id, 30)
