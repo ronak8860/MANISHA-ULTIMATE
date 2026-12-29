@@ -66,7 +66,7 @@ def test_click_requires_coordinates_explicitly_present_in_user_request():
 
 def test_click_rejects_coordinates_guessed_by_model():
     registry, backend, session = make_registry("Click the blue button.")
-    with pytest.raises(DesktopControlError, match="user request"):
+    with pytest.raises(DesktopControlError, match="explicitly supplied"):
         call(registry, "desktop.click", {"x": 120, "y": 240}, session)
     assert backend.actions == []
 
