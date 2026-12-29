@@ -8,6 +8,7 @@ A lightweight Windows desktop assistant foundation for Windows 11 and modest har
 - Secure local memory storage service.
 - Offline wake-word detection integrated into desktop Settings, with microphone opt-in and visible status.
 - One-click download and validation of small official Hindi/English Vosk models; models are stored under the user's MANISHA app-data folder.
+- Optional offline Windows speech replies using installed system voices, with stop/interrupt support; speech output is OFF by default.
 
 ## Wake word (development preview)
 MANISHA is intended to wake on the standalone word **“MANISHA”** (case-insensitive), without requiring a push-to-talk button. The wake-word engine processes microphone audio locally and does not save audio recordings or send them to an AI provider.
