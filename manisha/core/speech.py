@@ -55,6 +55,7 @@ class SpeechController:
         self._ready = threading.Event()
         self._closed = False
         self.error = ""
+        self.voice_warning = ""
         self._thread = threading.Thread(
             target=self._run, name="MANISHA-OfflineSpeech", daemon=True
         )
@@ -75,6 +76,8 @@ class SpeechController:
 
     def list_voices(self, timeout=3):
         """Return installed Windows voices; engine access stays on its owner thread."""
+        if self._closed:
+            raise RuntimeError("Speech controller is closed.")
         if not self._ready.wait(timeout=max(0, timeout)):
             raise TimeoutError("Windows voice engine did not initialize in time.")
         if self.error:
@@ -113,9 +116,12 @@ class SpeechController:
             engine.setProperty("rate", self._rate)
             if self._voice_id:
                 available = [_voice_details(item) for item in engine.getProperty("voices")]
-                if self._voice_id not in {item["id"] for item in available}:
-                    raise ValueError("Selected Windows voice is not installed.")
-                engine.setProperty("voice", self._voice_id)
+                if self._voice_id in {item["id"] for item in available}:
+                    engine.setProperty("voice", self._voice_id)
+                else:
+                    self.voice_warning = (
+                        "Selected Windows voice is no longer installed; using System default."
+                    )
             engine.startLoop(False)
             self._ready.set()
             running = True
