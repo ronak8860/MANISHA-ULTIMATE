@@ -156,3 +156,10 @@ def test_scroll_rejects_direction_not_requested_by_user():
     with pytest.raises(DesktopControlError, match="direction must be explicitly"):
         call(registry, "desktop.scroll", {"amount": 3}, session)
     assert backend.actions == []
+
+
+def test_press_key_requires_an_explicit_action_verb():
+    registry, backend, session = make_registry("Ctrl+C is a useful shortcut.")
+    with pytest.raises(DesktopControlError, match="explicitly named"):
+        call(registry, "desktop.press_key", {"key": "ctrl+c"}, session)
+    assert backend.actions == []
