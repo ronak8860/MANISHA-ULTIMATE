@@ -7,6 +7,7 @@ from io import BytesIO
 
 from manisha.core.config import APP_DIR, DB_PATH
 from manisha.core.tasks import TaskStore
+from manisha.core.missions import MissionStore, InvalidMissionTransition
 from manisha.core.settings import SettingsStore
 from manisha.core.ai import chat_completion, ProviderError
 from manisha.core.app_launcher import launch_app, parse_launch_command, AppLaunchError
@@ -38,6 +39,7 @@ class App:
     def __init__(self, root):
         APP_DIR.mkdir(parents=True, exist_ok=True)
         self.store = TaskStore(DB_PATH)
+        self.missions = MissionStore(DB_PATH)
         self.memory = MemoryStore(DB_PATH)
         self.settings = SettingsStore(APP_DIR)
         self.root = root
@@ -451,16 +453,203 @@ class App:
             self.status.configure(text="● AI CONNECTED", fg=GREEN)
 
     def _mission_page(self):
-        self._heading("Mission Control", "Create and track your personal work queue.")
-        form = tk.Frame(self.content, bg=PANEL, padx=16, pady=16); form.pack(fill="x")
-        self.task_entry = tk.Entry(form, bg=PANEL_ALT, fg=TEXT, insertbackground=TEXT, relief="flat")
+        self._heading("Mission Control", "Manage your task queue and track mission plans, progress and activity history.")
+        tabs = ttk.Notebook(self.content)
+        tabs.pack(fill="both", expand=True)
+        tasks_tab = tk.Frame(tabs, bg=BG)
+        missions_tab = tk.Frame(tabs, bg=BG)
+        tabs.add(tasks_tab, text="Task Queue")
+        tabs.add(missions_tab, text="Mission Tracker")
+
+        task_form = tk.Frame(tasks_tab, bg=PANEL, padx=16, pady=16)
+        task_form.pack(fill="x", pady=(0, 10))
+        self.task_entry = tk.Entry(task_form, bg=PANEL_ALT, fg=TEXT, insertbackground=TEXT, relief="flat")
         self.task_entry.pack(side="left", fill="x", expand=True, ipady=11, padx=(0, 10))
         self.task_entry.bind("<Return>", lambda event: self.add_task())
-        self._button(form, "Add task", self.add_task, True).pack(side="right")
-        self.task_list = tk.Listbox(self.content, bg=PANEL, fg=TEXT, selectbackground="#2b3c62",
+        self._button(task_form, "Add task", self.add_task, True).pack(side="right")
+        self.task_list = tk.Listbox(tasks_tab, bg=PANEL, fg=TEXT, selectbackground="#2b3c62",
                                     relief="flat", font=("Segoe UI", 10), activestyle="none")
-        self.task_list.pack(fill="both", expand=True, pady=14)
+        self.task_list.pack(fill="both", expand=True, pady=8)
         self.refresh_tasks()
+
+        create = tk.Frame(missions_tab, bg=PANEL, padx=14, pady=12)
+        create.pack(fill="x", pady=(0, 10))
+        self.mission_entry = tk.Entry(create, bg=PANEL_ALT, fg=TEXT, insertbackground=TEXT,
+                                      relief="flat", font=("Segoe UI", 10))
+        self.mission_entry.pack(side="left", fill="x", expand=True, ipady=9, padx=(0, 8))
+        self.mission_entry.bind("<Return>", lambda event: self.create_mission())
+        self._button(create, "Create mission", self.create_mission, True).pack(side="right")
+
+        split = tk.PanedWindow(missions_tab, orient="horizontal", bg=BG, sashwidth=6,
+                               bd=0, relief="flat")
+        split.pack(fill="both", expand=True)
+        left = tk.Frame(split, bg=PANEL, padx=10, pady=10)
+        right = tk.Frame(split, bg=PANEL, padx=12, pady=10)
+        split.add(left, minsize=310)
+        split.add(right, minsize=330)
+
+        self._label(left, "MISSIONS", 9, MUTED, True).pack(anchor="w", pady=(0, 8))
+        columns = ("id", "title", "status", "progress")
+        self.mission_table = ttk.Treeview(left, columns=columns, show="headings",
+                                          selectmode="browse", height=12)
+        for key, label, width in (
+            ("id", "ID", 42), ("title", "MISSION", 150),
+            ("status", "STATUS", 105), ("progress", "%", 48)
+        ):
+            self.mission_table.heading(key, text=label)
+            self.mission_table.column(key, width=width, anchor="w")
+        self.mission_table.pack(fill="both", expand=True)
+        self.mission_table.bind("<<TreeviewSelect>>", lambda event: self._show_mission_details())
+
+        self._label(right, "MISSION DETAILS", 9, MUTED, True).pack(anchor="w")
+        self.mission_detail = self._label(right, "Select a mission to see its progress and activity.", 10, TEXT)
+        self.mission_detail.pack(anchor="w", fill="x", pady=(8, 4))
+        self.mission_progress_label = self._label(right, "Progress: —", 9, MUTED)
+        self.mission_progress_label.pack(anchor="w", pady=(4, 0))
+        self.mission_progress = ttk.Progressbar(right, maximum=100, mode="determinate")
+        self.mission_progress.pack(fill="x", pady=(5, 12))
+
+        progress_form = tk.Frame(right, bg=PANEL)
+        progress_form.pack(fill="x", pady=(0, 10))
+        self.mission_progress_value = tk.IntVar(value=0)
+        self.mission_progress_scale = ttk.Scale(
+            progress_form, from_=0, to=100, orient="horizontal",
+            variable=self.mission_progress_value,
+        )
+        self.mission_progress_scale.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        self.mission_progress_note = tk.Entry(
+            progress_form, bg=PANEL_ALT, fg=TEXT, insertbackground=TEXT,
+            relief="flat", width=22,
+        )
+        self.mission_progress_note.insert(0, "Current step / update")
+        self.mission_progress_note.pack(side="left", ipady=6, padx=(0, 6))
+        self._button(progress_form, "Save", self.save_mission_progress).pack(side="right")
+
+        self._label(right, "ACTIVITY HISTORY", 9, MUTED, True).pack(anchor="w", pady=(3, 6))
+        self.mission_events = ttk.Treeview(
+            right, columns=("time", "event", "detail"), show="headings", height=7
+        )
+        for key, label, width in (
+            ("time", "TIME", 105), ("event", "EVENT", 95), ("detail", "DETAIL", 210)
+        ):
+            self.mission_events.heading(key, text=label)
+            self.mission_events.column(key, width=width, anchor="w")
+        self.mission_events.pack(fill="both", expand=True)
+
+        actions = tk.Frame(missions_tab, bg=BG)
+        actions.pack(fill="x", pady=(10, 0))
+        for label, status in (
+            ("Plan", "PLANNED"), ("Start", "RUNNING"),
+            ("Request approval", "AWAITING_APPROVAL"), ("Block", "BLOCKED"),
+            ("Complete", "COMPLETED"), ("Cancel", "CANCELLED")
+        ):
+            self._button(
+                actions, label, lambda target=status: self.transition_selected_mission(target)
+            ).pack(side="left", padx=(0, 5))
+        self._button(actions, "Refresh", self.refresh_missions).pack(side="right")
+        self.refresh_missions()
+
+    def _selected_mission_id(self):
+        if not hasattr(self, "mission_table") or not self.mission_table.winfo_exists():
+            return None
+        selected = self.mission_table.selection()
+        return int(selected[0]) if selected else None
+
+    def create_mission(self):
+        title = self.mission_entry.get().strip()
+        try:
+            mission_id = self.missions.create(title)
+            self.mission_entry.delete(0, "end")
+            self.refresh_missions(select_id=mission_id)
+            self.status.configure(text="● MISSION CREATED", fg=GREEN)
+        except ValueError as exc:
+            messagebox.showwarning("Mission not created", str(exc))
+
+    def refresh_missions(self, select_id=None):
+        if not hasattr(self, "mission_table") or not self.mission_table.winfo_exists():
+            return
+        current = select_id or self._selected_mission_id()
+        self.mission_table.delete(*self.mission_table.get_children())
+        for mission in self.missions.list():
+            self.mission_table.insert(
+                "", "end", iid=str(mission["id"]),
+                values=(mission["id"], mission["title"], mission["status"],
+                        mission["progress"]),
+            )
+        if current is not None and self.mission_table.exists(str(current)):
+            self.mission_table.selection_set(str(current))
+            self.mission_table.focus(str(current))
+            self._show_mission_details()
+        else:
+            self._clear_mission_details()
+
+    def _clear_mission_details(self):
+        if not hasattr(self, "mission_detail"):
+            return
+        self.mission_detail.configure(text="Select a mission to see its progress and activity.")
+        self.mission_progress_label.configure(text="Progress: —")
+        self.mission_progress.configure(value=0)
+        self.mission_events.delete(*self.mission_events.get_children())
+
+    def _show_mission_details(self):
+        mission_id = self._selected_mission_id()
+        if mission_id is None:
+            self._clear_mission_details()
+            return
+        mission = self.missions.get(mission_id)
+        self.mission_detail.configure(
+            text=f"#{mission['id']} · {mission['title']}\nStatus: {mission['status']}"
+        )
+        self.mission_progress_value.set(mission["progress"])
+        self.mission_progress_label.configure(text=f"Progress: {mission['progress']}%")
+        self.mission_progress.configure(value=mission["progress"])
+        self.mission_events.delete(*self.mission_events.get_children())
+        for event in self.missions.list_events(mission_id):
+            stamp = event["created_at"].replace("T", " ")[:16]
+            detail = event["detail"] or ""
+            self.mission_events.insert(
+                "", "end",
+                values=(stamp, event["event_type"].replace("_", " ").title(), detail),
+            )
+
+    def transition_selected_mission(self, target_status):
+        mission_id = self._selected_mission_id()
+        if mission_id is None:
+            messagebox.showinfo("Mission Control", "Select a mission first.")
+            return
+        try:
+            current = self.missions.get(mission_id)["status"]
+            reason = {
+                "PLANNED": "Plan confirmed in Mission Control",
+                "RUNNING": "Started from Mission Control",
+                "AWAITING_APPROVAL": "Approval requested in Mission Control",
+                "BLOCKED": "Blocked from Mission Control",
+                "COMPLETED": "Completed in Mission Control",
+                "CANCELLED": "Cancelled in Mission Control",
+            }.get(target_status)
+            self.missions.transition(
+                mission_id, target_status, expected_status=current, reason=reason
+            )
+            self.refresh_missions(select_id=mission_id)
+            self.status.configure(text=f"● MISSION {target_status}", fg=GREEN)
+        except (InvalidMissionTransition, KeyError, ValueError) as exc:
+            messagebox.showwarning("Mission state unchanged", str(exc))
+
+    def save_mission_progress(self):
+        mission_id = self._selected_mission_id()
+        if mission_id is None:
+            messagebox.showinfo("Mission Control", "Select a mission first.")
+            return
+        note = self.mission_progress_note.get().strip()
+        if note == "Current step / update":
+            note = ""
+        try:
+            progress = int(round(float(self.mission_progress_value.get())))
+            self.missions.update_progress(mission_id, progress, detail=note or None)
+            self.refresh_missions(select_id=mission_id)
+            self.status.configure(text="● MISSION PROGRESS SAVED", fg=GREEN)
+        except (InvalidMissionTransition, KeyError, ValueError) as exc:
+            messagebox.showwarning("Progress not saved", str(exc))
 
     def add_task(self):
         try:
