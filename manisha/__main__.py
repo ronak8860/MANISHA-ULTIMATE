@@ -356,8 +356,8 @@ class App:
                     full_control_enabled=True,
                 )
                 register_desktop_tools(registry, desktop, user_request=message)
-            except DesktopControlError as exc:
-                desktop_error = str(exc)
+            except Exception as exc:
+                desktop_error = str(exc) or exc.__class__.__name__
 
         tools = registry.openai_tools() if registry.describe() else None
         request_history = list(self.history)
