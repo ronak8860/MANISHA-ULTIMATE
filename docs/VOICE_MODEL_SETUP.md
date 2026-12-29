@@ -32,3 +32,9 @@ The model is stored in the user's MANISHA application-data folder. It is downloa
 ## Official model reference
 
 https://alphacephei.com/vosk/models
+
+## Offline voice replies
+
+The Settings page includes **Speak MANISHA replies using offline Windows voice**. It is OFF by default. When enabled, MANISHA uses the voices already installed in Windows through the optional pyttsx3/SAPI backend. Speech is generated locally; no text is sent to a cloud TTS service. Use **Stop speaking** or issue a new voice command to interrupt the current utterance.
+
+Hindi speech quality depends on whether a Hindi voice is installed in Windows. If Windows has no suitable Hindi voice, install a Hindi speech voice through Windows language/speech settings; MANISHA does not silently download a voice pack. English output uses an installed English system voice. TTS does not require a cloud provider, but AI-generated replies still do.

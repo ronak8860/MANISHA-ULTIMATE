@@ -1,0 +1,97 @@
+import time
+
+from manisha.core.speech import SpeechController
+
+
+class FakeEngine:
+    def __init__(self):
+        self.properties = {}
+        self.spoken = []
+        self.stopped = 0
+        self.ended = False
+        self.loop_started = False
+
+    def setProperty(self, key, value):
+        self.properties[key] = value
+
+    def startLoop(self, use_driver_loop):
+        assert use_driver_loop is False
+        self.loop_started = True
+
+    def iterate(self):
+        pass
+
+    def isBusy(self):
+        return False
+
+    def say(self, text):
+        self.spoken.append(text)
+
+    def stop(self):
+        self.stopped += 1
+
+    def endLoop(self):
+        self.ended = True
+
+
+def test_speech_controller_speaks_text_using_offline_engine():
+    engine = FakeEngine()
+    controller = SpeechController(engine_factory=lambda: engine, poll_interval=0.001)
+    controller.speak("Namaste, main MANISHA hoon.")
+    assert controller.wait_until_idle(timeout=1)
+    controller.close()
+    assert engine.loop_started
+    assert engine.spoken == ["Namaste, main MANISHA hoon."]
+    assert engine.ended
+
+
+def test_new_utterance_interrupts_previous_utterance():
+    engine = FakeEngine()
+    controller = SpeechController(engine_factory=lambda: engine, poll_interval=0.001)
+    controller.speak("Pehla lamba jawab")
+    assert controller.wait_until_idle(timeout=1)
+    controller.speak("Naya jawab")
+    assert controller.wait_until_idle(timeout=1)
+    controller.close()
+    assert engine.spoken[-1] == "Naya jawab"
+
+
+def test_stop_speaking_clears_pending_audio():
+    engine = FakeEngine()
+    controller = SpeechController(engine_factory=lambda: engine, poll_interval=0.001)
+    controller.speak("Stop this")
+    controller.stop()
+    assert controller.wait_until_idle(timeout=1)
+    controller.close()
+    assert engine.stopped >= 1
+
+
+def test_empty_or_oversized_text_is_not_queued():
+    engine = FakeEngine()
+    controller = SpeechController(engine_factory=lambda: engine, poll_interval=0.001)
+    assert controller.speak("  ") is False
+    assert controller.speak("x" * 2001) is False
+    controller.close()
+    assert engine.spoken == []
+
+
+def test_unavailable_tts_backend_reports_clear_error():
+    def unavailable():
+        raise ImportError("pyttsx3 missing")
+    controller = SpeechController(engine_factory=unavailable, poll_interval=0.001)
+    assert controller.wait_until_idle(timeout=1)
+    assert "pyttsx3" in controller.error
+    controller.close()
+
+def test_speech_text_skips_markdown_and_code_blocks():
+    from manisha.core.speech import prepare_speech_text
+    value = prepare_speech_text(
+        "## Namaste **Ronak**\n[Open report](https://example.com)\n"
+        "```python\nprint('secret')\n```"
+    )
+    assert value == "Namaste Ronak Open report"
+
+
+def test_speech_text_removes_raw_urls_and_collapses_whitespace():
+    from manisha.core.speech import prepare_speech_text
+    assert prepare_speech_text("See https://example.com\n\nDone.") == "See Done."
