@@ -1,0 +1,138 @@
+"""Typed, permission-gated registry for MANISHA's built-in tools."""
+from dataclasses import dataclass
+from copy import deepcopy
+import re
+
+from manisha.core.permissions import evaluate_permission
+
+
+class ToolNotFoundError(KeyError):
+    """Raised when a requested tool is not registered."""
+
+
+class ToolValidationError(ValueError):
+    """Raised when a tool payload does not match its input contract."""
+
+
+@dataclass(frozen=True)
+class ToolSpec:
+    name: str
+    description: str
+    input_schema: dict
+    action: dict
+    handler: object
+
+
+_SUPPORTED_TYPES = {"string", "integer", "number", "boolean", "object", "array"}
+
+
+class ToolRegistry:
+    """In-process registry. Tools must be registered by trusted application code."""
+
+    def __init__(self):
+        self._tools = {}
+
+    def register(self, name, description, input_schema, action, handler):
+        if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_.-]{1,63}", name):
+            raise ValueError("Tool name must be a lowercase identifier.")
+        if name in self._tools:
+            raise ValueError(f"Tool {name!r} is already registered.")
+        if not isinstance(description, str) or not description.strip():
+            raise ValueError("Tool description is required.")
+        if not callable(handler):
+            raise ValueError("Tool handler must be callable.")
+        schema = self._validate_schema_definition(input_schema)
+        if not isinstance(action, dict):
+            raise ValueError("Tool action policy must be an object.")
+        self._tools[name] = ToolSpec(
+            name=name,
+            description=description.strip(),
+            input_schema=deepcopy(schema),
+            action=deepcopy(action),
+            handler=handler,
+        )
+
+    @staticmethod
+    def _validate_schema_definition(schema):
+        if not isinstance(schema, dict) or schema.get("type") != "object":
+            raise ValueError("Tool input schema must describe an object.")
+        properties = schema.get("properties", {})
+        required = schema.get("required", [])
+        if not isinstance(properties, dict) or not isinstance(required, list):
+            raise ValueError("Tool schema properties and required fields are invalid.")
+        if schema.get("additionalProperties", False) is not False:
+            raise ValueError("Tool schemas must set additionalProperties to false.")
+        if set(schema) - {"type", "properties", "required", "additionalProperties"}:
+            raise ValueError("Tool schema contains unsupported keywords.")
+        if any(not isinstance(key, str) or not isinstance(value, dict)
+               or value.get("type") not in _SUPPORTED_TYPES
+               or set(value) - {"type", "enum", "description"}
+               for key, value in properties.items()):
+            raise ValueError("Each tool property needs a supported type.")
+        if any(not isinstance(key, str) or key not in properties for key in required):
+            raise ValueError("Required fields must exist in properties.")
+        for key, value in properties.items():
+            if "enum" in value and not isinstance(value["enum"], list):
+                raise ValueError(f"Enum for property {key!r} must be a list.")
+            if "description" in value and not isinstance(value["description"], str):
+                raise ValueError(f"Description for property {key!r} must be text.")
+        return {
+            "type": "object",
+            "properties": deepcopy(properties),
+            "required": list(required),
+            "additionalProperties": False,
+        }
+
+    @staticmethod
+    def _matches_type(value, expected):
+        if expected == "string":
+            return isinstance(value, str)
+        if expected == "integer":
+            return isinstance(value, int) and not isinstance(value, bool)
+        if expected == "number":
+            return isinstance(value, (int, float)) and not isinstance(value, bool)
+        if expected == "boolean":
+            return isinstance(value, bool)
+        if expected == "object":
+            return isinstance(value, dict)
+        if expected == "array":
+            return isinstance(value, list)
+        return False
+
+    @classmethod
+    def _validate_payload(cls, schema, payload):
+        if not isinstance(payload, dict):
+            raise ToolValidationError("Tool input must be an object.")
+        properties = schema["properties"]
+        missing = set(schema["required"]) - set(payload)
+        if missing:
+            raise ToolValidationError("Missing required field(s): " + ", ".join(sorted(missing)))
+        unexpected = set(payload) - set(properties)
+        if unexpected:
+            raise ToolValidationError("Unexpected input field(s): " + ", ".join(sorted(unexpected)))
+        for key, value in payload.items():
+            spec = properties[key]
+            if not cls._matches_type(value, spec["type"]):
+                raise ToolValidationError(f"Field {key!r} must be of type {spec['type']}.")
+            if "enum" in spec and value not in spec["enum"]:
+                raise ToolValidationError(f"Field {key!r} is not an allowed value.")
+
+    def describe(self):
+        """Return safe metadata only; handlers and secrets are never exposed."""
+        return [
+            {"name": spec.name, "description": spec.description,
+             "input_schema": deepcopy(spec.input_schema), "action": deepcopy(spec.action)}
+            for spec in self._tools.values()
+        ]
+
+    def call(self, name, payload, autonomy_level=1, approved=False):
+        spec = self._tools.get(name)
+        if spec is None:
+            raise ToolNotFoundError(name)
+        self._validate_payload(spec.input_schema, payload)
+        decision = evaluate_permission(spec.action, autonomy_level, approved)
+        if decision["decision"] != "allow":
+            status = "denied" if decision["decision"] == "deny" else decision["decision"]
+            return {"status": status, "reason": decision["reason"]}
+        result = spec.handler(dict(payload))
+        return {"status": "success", "result": result}

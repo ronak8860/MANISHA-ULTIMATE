@@ -8,6 +8,7 @@ from manisha.core.config import APP_DIR, DB_PATH
 from manisha.core.tasks import TaskStore
 from manisha.core.settings import SettingsStore
 from manisha.core.ai import chat_completion, ProviderError
+from manisha.core.app_launcher import launch_app, parse_launch_command, AppLaunchError
 
 BG = "#10141d"
 PANEL = "#171e2b"
@@ -152,6 +153,21 @@ class App:
         self.chat_entry.delete(0, "end")
         self._chat_write("YOU", message)
         self.history.append({"role": "user", "content": message})
+
+        # Handle explicit, allowlisted desktop-app requests locally.
+        app_key = parse_launch_command(message)
+        if app_key:
+            try:
+                app_name = launch_app(app_key)
+                reply = f"Opening {app_name} on this computer."
+                self.status.configure(text="● LOCAL APP OPENED", fg=GREEN)
+            except AppLaunchError as exc:
+                reply = str(exc)
+                self.status.configure(text="● APP LAUNCH FAILED", fg="#ff9b8f")
+            self.history.append({"role": "assistant", "content": reply})
+            self._chat_write("MANISHA", reply)
+            return
+
         config = self.settings.load()
         key = self.settings.get_api_key()
         if not config["model"] or not key:
