@@ -1,0 +1,129 @@
+import pytest
+
+from manisha.core.desktop_control import DesktopControlError, DesktopController
+
+
+class FakeBackend:
+    def __init__(self, size=(1200, 800), password_field=False):
+        self.size = size
+        self.password_field = password_field
+        self.actions = []
+
+    def screen_size(self):
+        return self.size
+
+    def click(self, x, y):
+        self.actions.append(("click", x, y))
+
+    def press_key(self, key):
+        self.actions.append(("key", key))
+
+    def scroll(self, amount):
+        self.actions.append(("scroll", amount))
+
+    def type_text(self, value):
+        self.actions.append(("type", value))
+
+    def is_password_field(self):
+        return self.password_field
+
+
+class ActiveSession:
+    def is_active(self):
+        return True
+
+
+class StoppedSession:
+    def is_active(self):
+        return False
+
+
+def controller(backend=None, **kwargs):
+    return DesktopController(
+        backend or FakeBackend(), task_session=ActiveSession(),
+        full_control_enabled=True, **kwargs
+    )
+
+
+def test_clicks_only_inside_current_screen_bounds():
+    backend = FakeBackend()
+    desktop = controller(backend)
+    desktop.click(1199, 799)
+    assert backend.actions == [("click", 1199, 799)]
+
+
+@pytest.mark.parametrize("x,y", [(-1, 0), (0, -1), (1200, 0), (0, 800)])
+def test_rejects_clicks_outside_screen_bounds(x, y):
+    backend = FakeBackend()
+    with pytest.raises(DesktopControlError):
+        controller(backend).click(x, y)
+    assert backend.actions == []
+
+
+def test_rejects_actions_when_full_control_is_disabled():
+    backend = FakeBackend()
+    desktop = DesktopController(backend, task_session=ActiveSession(),
+                                full_control_enabled=False)
+    with pytest.raises(DesktopControlError, match="Full Control Mode"):
+        desktop.click(10, 10)
+    assert backend.actions == []
+
+
+def test_rejects_actions_after_task_session_is_stopped():
+    backend = FakeBackend()
+    desktop = DesktopController(backend, task_session=StoppedSession(),
+                                full_control_enabled=True)
+    with pytest.raises(DesktopControlError, match="active task"):
+        desktop.click(10, 10)
+    assert backend.actions == []
+
+
+def test_emergency_stop_blocks_desktop_actions():
+    backend = FakeBackend()
+    desktop = controller(backend, emergency_stopped=True)
+    with pytest.raises(DesktopControlError, match="Emergency Stop"):
+        desktop.click(10, 10)
+    assert backend.actions == []
+
+
+def test_allows_only_safe_keyboard_shortcuts():
+    backend = FakeBackend()
+    desktop = controller(backend)
+    desktop.press_key("ctrl+c")
+    assert backend.actions == [("key", "ctrl+c")]
+    with pytest.raises(DesktopControlError):
+        desktop.press_key("alt+f4")
+
+
+def test_rejects_typing_into_password_fields():
+    backend = FakeBackend(password_field=True)
+    with pytest.raises(DesktopControlError, match="password"):
+        controller(backend).type_text("not-a-real-password")
+    assert backend.actions == []
+
+
+def test_fails_closed_when_password_field_cannot_be_checked():
+    class UnknownPasswordState(FakeBackend):
+        def is_password_field(self):
+            return None
+
+    backend = UnknownPasswordState()
+    with pytest.raises(DesktopControlError, match="verify"):
+        controller(backend).type_text("ordinary text")
+    assert backend.actions == []
+
+
+def test_types_text_only_after_confirming_focused_control_is_not_password():
+    backend = FakeBackend(password_field=False)
+    controller(backend).type_text("Hello MANISHA")
+    assert backend.actions == [("type", "Hello MANISHA")]
+
+
+def test_rejects_oversized_text_and_scroll_values():
+    backend = FakeBackend()
+    desktop = controller(backend)
+    with pytest.raises(DesktopControlError):
+        desktop.type_text("x" * 4001)
+    with pytest.raises(DesktopControlError):
+        desktop.scroll(10001)
+    assert backend.actions == []
