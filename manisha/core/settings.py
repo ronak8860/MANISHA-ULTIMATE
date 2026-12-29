@@ -12,6 +12,7 @@ DEFAULTS = {
     "wake_model_language": "hindi",
     "speech_enabled": "false",
     "speech_rate": "175",
+    "speech_voice_id": "",
 }
 
 class SettingsStore:
@@ -89,13 +90,14 @@ class SettingsStore:
         temporary.replace(self.path)
         return data
 
-    def save_speech_settings(self, enabled, rate=175):
-        """Persist local TTS toggle and speaking pace without provider setup."""
+    def save_speech_settings(self, enabled, rate=175, voice_id=""):
+        """Persist local TTS toggle, speaking pace and installed voice selection."""
         if isinstance(rate, bool) or not isinstance(rate, int) or not 120 <= rate <= 220:
             raise ValueError("Speech rate must be an integer between 120 and 220.")
         data = self.load()
         data["speech_enabled"] = "true" if enabled else "false"
         data["speech_rate"] = str(rate)
+        data["speech_voice_id"] = str(voice_id or "").strip()
         self.directory.mkdir(parents=True, exist_ok=True)
         temporary = self.path.with_suffix(".tmp")
         temporary.write_text(json.dumps(data, indent=2), encoding="utf-8")
