@@ -5,7 +5,7 @@ from manisha.core.desktop_control import DesktopControlError
 
 
 _SENSITIVE_TASK_TERMS = re.compile(
-    r"\b(payment|checkout|bank|banking|upi|otp|one[- ]time code|password|"
+    r"\b(pay|payment|payments|checkout|bank|banking|upi|transfer|purchase|buy|transaction|refund|otp|one[- ]time code|password|"
     r"passcode|credential|cvv|card number|security code)\b",
     re.IGNORECASE,
 )
@@ -45,11 +45,19 @@ def register_desktop_tools(registry, controller, *, user_request):
         return {"action": "click", "x": x, "y": y}
 
     def press_key(payload):
+        if sensitive_task:
+            raise DesktopControlError(
+                "Desktop keyboard control is disabled for payment or credential-related tasks."
+            )
         key = payload["key"]
         controller.press_key(key)
         return {"action": "press_key", "key": key}
 
     def scroll(payload):
+        if sensitive_task:
+            raise DesktopControlError(
+                "Desktop scrolling is disabled for payment or credential-related tasks."
+            )
         amount = payload["amount"]
         controller.scroll(amount)
         return {"action": "scroll", "amount": amount}
