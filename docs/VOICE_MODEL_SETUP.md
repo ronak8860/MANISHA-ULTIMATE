@@ -38,3 +38,8 @@ https://alphacephei.com/vosk/models
 The Settings page includes **Speak MANISHA replies using offline Windows voice**. It is OFF by default. When enabled, MANISHA uses the voices already installed in Windows through the optional pyttsx3/SAPI backend. Speech is generated locally; no text is sent to a cloud TTS service. Use **Stop speaking** or issue a new voice command to interrupt the current utterance.
 
 Hindi speech quality depends on whether a Hindi voice is installed in Windows. If Windows has no suitable Hindi voice, install a Hindi speech voice through Windows language/speech settings; MANISHA does not silently download a voice pack. English output uses an installed English system voice. TTS does not require a cloud provider, but AI-generated replies still do.
+
+
+## Hands-free conversation window
+
+After the wake phrase is detected, MANISHA keeps the voice session active for up to 30 seconds. Each recognized follow-up utterance refreshes that window, so the user can continue speaking without repeating “MANISHA” before every command. If no follow-up is recognized before the window expires, the session returns to wake-word-only mode. The microphone remains enabled only when the user has explicitly enabled wake-word listening in Settings; audio remains local and transient.
