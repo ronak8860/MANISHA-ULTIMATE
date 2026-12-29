@@ -78,3 +78,22 @@ def test_fill_formula_rejects_invalid_target_range(tmp_path):
     wb.save(source)
     with pytest.raises(ValueError, match="valid cell range"):
         ExcelTools.fill_formula(source, tmp_path / "out.xlsx", "Orders", "C2", "C0:C4")
+
+
+def test_safe_output_path_never_overwrites_source_or_existing_output(tmp_path):
+    source = workbook_file(tmp_path)
+    first = ExcelTools.safe_output_path(source)
+    assert first == tmp_path / "source_MANISHA.xlsx"
+    assert not first.exists()
+
+    first.write_text("existing output")
+    second = ExcelTools.safe_output_path(source)
+    assert second == tmp_path / "source_MANISHA_2.xlsx"
+    assert first.read_text() == "existing output"
+    assert source.exists()
+
+
+def test_safe_output_path_preserves_macro_enabled_extension(tmp_path):
+    source = tmp_path / "finance.xlsm"
+    source.write_bytes(b"source")
+    assert ExcelTools.safe_output_path(source) == tmp_path / "finance_MANISHA.xlsm"
