@@ -40,6 +40,9 @@ class FakeBackend:
             raise DesktopControlError("Control name is missing or ambiguous.")
         self.actions.append(("click_element", name))
 
+    def open_url(self, url):
+        self.actions.append(("open_url", url))
+
 
 def make_registry(request, backend=None):
     from manisha.core.desktop_control import DesktopController
@@ -206,4 +209,32 @@ def test_sensitive_task_blocks_screen_inspection_and_element_click():
     ]:
         with pytest.raises(DesktopControlError, match="sensitive or irreversible"):
             call(registry, name, payload, session)
+    assert backend.actions == []
+
+def test_browser_navigation_opens_exact_user_supplied_https_url():
+    registry, backend, session = make_registry("Open https://example.com/help in browser.")
+    result = call(registry, "desktop.open_url", {"url": "https://example.com/help"}, session)
+    assert result["status"] == "success"
+    assert backend.actions == [("open_url", "https://example.com/help")]
+
+
+@pytest.mark.parametrize("url", [
+    "https://evil.example",
+    "javascript:alert(1)",
+    "file:///C:/Windows/win.ini",
+    "http://localhost/admin",
+    "http://127.0.0.1/",
+    "https://user:pass@example.com/",
+])
+def test_browser_navigation_rejects_unrequested_or_unsafe_urls(url):
+    registry, backend, session = make_registry("Open https://example.com/help.")
+    with pytest.raises(DesktopControlError):
+        call(registry, "desktop.open_url", {"url": url}, session)
+    assert backend.actions == []
+
+
+def test_browser_navigation_is_blocked_for_sensitive_tasks():
+    registry, backend, session = make_registry("Open the bank payment portal and complete payment.")
+    with pytest.raises(DesktopControlError, match="sensitive or irreversible"):
+        call(registry, "desktop.open_url", {"url": "https://example.com"}, session)
     assert backend.actions == []
