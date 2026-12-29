@@ -127,7 +127,10 @@ class FakeUIAControl:
         return self.enabled
 
     def select(self, value=None):
-        self.selected = value
+        if self.element_info.control_type == "RadioButton":
+            self.state = 1
+        else:
+            self.selected = value
 
     def selected_text(self):
         return [self.selected] if self.selected is not None else []
@@ -171,8 +174,8 @@ def test_windows_backend_selects_and_verifies_radio_option():
     control = FakeUIAControl("Remember me", "RadioButton", state=0)
     backend = make_windows_backend(control)
     backend.operate_control("Remember me", "select_radio")
-    assert control.state == 0
-    assert control.is_selected() is False
+    assert control.state == 1
+    assert control.is_selected() is True
 
 
 def test_windows_backend_refuses_control_type_mismatch():
