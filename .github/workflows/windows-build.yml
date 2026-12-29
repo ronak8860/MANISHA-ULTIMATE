@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
     paths: ['manisha/**','installer/**','pyproject.toml']
+  pull_request:
+    paths: ['manisha/**','tests/**','installer/**','pyproject.toml']
 jobs:
   build:
     runs-on: windows-latest
