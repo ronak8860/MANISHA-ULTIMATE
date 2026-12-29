@@ -13,6 +13,7 @@ DEFAULTS = {
     "speech_enabled": "false",
     "speech_rate": "175",
     "speech_voice_id": "",
+    "full_control_enabled": "false",
 }
 
 class SettingsStore:
@@ -51,6 +52,7 @@ class SettingsStore:
     def save(self, settings, api_key=""):
         data = {key: str(settings.get(key, DEFAULTS[key])).strip() for key in DEFAULTS}
         data["wake_word_enabled"] = "true" if data["wake_word_enabled"].casefold() in {"1", "true", "yes", "on"} else "false"
+        data["full_control_enabled"] = "true" if data["full_control_enabled"].casefold() in {"1", "true", "yes", "on"} else "false"
         if not data["model"]:
             raise ValueError("Model name is required.")
         data["base_url"] = self._validate_url(data["base_url"])
