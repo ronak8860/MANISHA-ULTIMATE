@@ -15,6 +15,7 @@ from manisha.core.memory import MemoryStore, MemoryValidationError
 from manisha.core.wake_word import VoskWakeWordListener
 from manisha.core.voice_models import download_and_install_model
 from manisha.core.speech import SpeechController
+from manisha.core.provider_health import check_provider_health
 
 BG = "#10141d"
 PANEL = "#171e2b"
@@ -549,8 +550,40 @@ class App:
                 self.status.configure(text="● SETTINGS SAVED", fg=GREEN)
             except (ValueError, RuntimeError) as exc:
                 messagebox.showerror("Settings", str(exc))
-        self._button(form, "Save settings", save, True).pack(anchor="w", pady=(8, 0))
-        self._label(self.content, "Compatible with providers exposing the OpenAI chat-completions API.", 9, MUTED).pack(anchor="w", pady=12)
+        save_row = tk.Frame(form, bg=PANEL)
+        save_row.pack(fill="x", pady=(8, 0))
+        self._button(save_row, "Save settings", save, True).pack(side="left")
+        health_status = self._label(save_row, "Connection not checked", 9, MUTED)
+        health_status.pack(side="left", padx=12)
+
+        def test_connection():
+            test_button.configure(state="disabled")
+            health_status.configure(text="Checking provider…", fg=ACCENT)
+            config = {key: widget.get() for key, widget in fields.items()}
+            api_key = secret.get().strip() or self.settings.get_api_key()
+
+            def worker():
+                result = check_provider_health(config, api_key)
+                def finish():
+                    if not self.root.winfo_exists() or not health_status.winfo_exists():
+                        return
+                    test_button.configure(state="normal")
+                    color = GREEN if result["ok"] else "#ff9b8f"
+                    health_status.configure(
+                        text=result["message"], fg=color
+                    )
+                try:
+                    self.root.after(0, finish)
+                except tk.TclError:
+                    pass
+
+            threading.Thread(
+                target=worker, name="MANISHA-ProviderHealth", daemon=True
+            ).start()
+
+        test_button = self._button(save_row, "Test connection", test_connection)
+        test_button.pack(side="left", padx=(8, 0))
+        self._label(self.content, "Compatible with providers exposing the OpenAI chat-completions API. A connection test checks authentication and the /models endpoint only.", 9, MUTED).pack(anchor="w", pady=12)
 
     def _download_voice_model(self, language_var, model_entry, status_label, button, wake_enabled):
         language = language_var.get().strip().casefold()
