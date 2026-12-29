@@ -82,3 +82,20 @@ def launch_app(app_name, autonomy_level=1, resolver=resolve_executable,
     except OSError as exc:
         raise AppLaunchError(f"Windows could not open {display_name}: {exc}") from exc
     return display_name
+
+
+def parse_launch_command(message):
+    """Return an allowlisted app key only for an explicit launch command."""
+    import re
+
+    text = str(message).strip()
+    match = re.fullmatch(
+        r"(?:please\\s+)?(?:open|start|launch)\\s+(?:the\\s+)?"
+        r"(excel|ms\\s+word|word|powerpoint|notepad|calculator|calc|"
+        r"file\\s+explorer|explorer|chrome|edge)[.!?]*",
+        text,
+        flags=re.IGNORECASE,
+    )
+    if not match:
+        return None
+    return " ".join(match.group(1).casefold().split())
