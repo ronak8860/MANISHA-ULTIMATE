@@ -8,6 +8,7 @@ from io import BytesIO
 from manisha.core.config import APP_DIR, DB_PATH
 from manisha.core.tasks import TaskStore
 from manisha.core.missions import MissionStore, InvalidMissionTransition
+from manisha.core.orchestration import register_mission_tools
 from manisha.core.digital_twin import simulate_inventory_replenishment
 from manisha.core.file_tools import FileTools
 from manisha.core.settings import SettingsStore
@@ -491,6 +492,17 @@ class App:
             except Exception as exc:
                 desktop_error = str(exc) or exc.__class__.__name__
 
+        register_mission_tools(
+            registry, self.missions,
+            permission_context=lambda: {
+                "autonomy_level": 1,
+                "full_control_enabled": full_control_enabled,
+                "task_active": bool(task_session and task_session.is_active()),
+                "emergency_stopped": self.emergency_stopped or not bool(
+                    task_session and task_session.is_active()
+                ),
+            },
+        )
         tools = registry.openai_tools() if registry.describe() else None
         request_history = list(self.history)
         request_history.insert(0, {
@@ -505,6 +517,13 @@ class App:
         request_history.insert(0, {
             "role": "system",
             "content": (
+                "For a multi-step request, create a mission with mission.create, then run it with mission.run. " 
+                "Each plan step must contain id, title, specialist, capability and optional object input. " 
+                "Use only tool names actually registered in the available tool list: specialist is the " 
+                "prefix before the dot and capability is the exact full tool name. Never invent a " 
+                "specialist or capability, and do not put code, shell commands, URLs or executable " 
+                "instructions in a mission plan. A blocked mission means a step was denied or failed; " 
+                "report that honestly and do not claim completion.\n\n"
                 "The inventory.simulate_replenishment tool is a hypothetical, read-only "
                 "scenario calculator. Use only stock/demand/lead-time values supplied by "
                 "the user or selected workbook data. State assumptions clearly. Never "

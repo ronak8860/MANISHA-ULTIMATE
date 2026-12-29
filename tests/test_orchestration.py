@@ -3,7 +3,7 @@ import pytest
 from manisha.core.missions import MissionStore
 from manisha.core.orchestration import (
     MissionPlanError, MissionRunner, SpecialistError, SpecialistRegistry,
-    validate_mission_plan,
+    register_mission_tools, validate_mission_plan,
 )
 
 
@@ -124,3 +124,56 @@ def test_specialist_registry_rejects_duplicate_and_invalid_registration():
         registry.register("research", {"research.summarize"}, handler)
     with pytest.raises(ValueError):
         registry.register("bad name", {"research.summarize"}, handler)
+
+
+def test_mission_tools_run_only_existing_registered_tools(tmp_path):
+    from manisha.core.tool_registry import ToolRegistry
+
+    calls = []
+    tools = ToolRegistry()
+    tools.register(
+        "research.lookup", "Look up a topic",
+        {"type": "object", "properties": {"topic": {"type": "string"}},
+         "required": ["topic"], "additionalProperties": False},
+        {"kind": "read", "scope": "local"},
+        lambda payload: calls.append(payload["topic"]) or {"facts": ["one"]},
+    )
+    store = MissionStore(tmp_path / "missions.sqlite")
+    register_mission_tools(tools, store)
+    created = tools.call("mission.create", {
+        "title": "Research dispatch",
+        "plan": {"steps": [{
+            "id": "lookup", "title": "Look up topic",
+            "specialist": "research", "capability": "research.lookup",
+            "input": {"topic": "dispatch"},
+        }]},
+    })
+    mission_id = created["result"]["mission_id"]
+    result = tools.call("mission.run", {"mission_id": mission_id})
+    assert result["status"] == "success"
+    assert result["result"]["status"] == "COMPLETED"
+    assert calls == ["dispatch"]
+
+
+def test_mission_runner_blocks_when_registered_tool_permission_denies(tmp_path):
+    from manisha.core.tool_registry import ToolRegistry
+
+    tools = ToolRegistry()
+    tools.register(
+        "files.copy", "Copy a file",
+        {"type": "object", "properties": {"source": {"type": "string"}},
+         "required": ["source"], "additionalProperties": False},
+        {"kind": "write", "scope": "local", "reversible": True},
+        lambda payload: {"copied": payload["source"]},
+    )
+    store = MissionStore(tmp_path / "missions.sqlite")
+    register_mission_tools(
+        tools, store, permission_context=lambda: {"autonomy_level": 1}
+    )
+    mission_id = store.create("Copy file", plan={"steps": [{
+        "id": "copy", "title": "Copy", "specialist": "files",
+        "capability": "files.copy", "input": {"source": "report.txt"},
+    }]})
+    result = tools.call("mission.run", {"mission_id": mission_id})
+    assert result["result"]["status"] == "BLOCKED"
+    assert store.list_step_runs(mission_id)[0]["status"] == "FAILED"

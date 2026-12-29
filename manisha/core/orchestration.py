@@ -163,3 +163,60 @@ class MissionRunner:
             if current == "RUNNING":
                 self.store.transition(mission_id, "FAILED", reason="Mission runner stopped unexpectedly.")
             raise
+
+
+def register_mission_tools(tool_registry, mission_store, permission_context=None):
+    """Expose mission planning/execution through the existing guarded tool registry."""
+    permission_context = permission_context or (lambda: {})
+    capabilities_by_specialist = {}
+    for spec in tool_registry.describe():
+        prefix = spec["name"].split(".", 1)[0]
+        if prefix == "mission" or "." not in spec["name"]:
+            continue
+        capabilities_by_specialist.setdefault(prefix, set()).add(spec["name"])
+
+    specialists = SpecialistRegistry()
+    for specialist, capabilities in capabilities_by_specialist.items():
+        def dispatch(capability, payload, registry=tool_registry):
+            context = dict(permission_context() or {})
+            context.setdefault("autonomy_level", 1)
+            result = registry.call(capability, payload, **context)
+            if result.get("status") != "success":
+                raise RuntimeError(result.get("reason") or "Tool was not permitted.")
+            return result.get("result")
+        specialists.register(specialist, capabilities, dispatch)
+
+    runner = MissionRunner(mission_store, specialists)
+    tool_registry.register(
+        name="mission.create",
+        description="Create a persistent multi-step plan using registered specialists and capabilities.",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "title": {"type": "string", "description": "Short mission title."},
+                "plan": {"type": "object", "description": "Object containing a steps array."},
+            },
+            "required": ["title", "plan"],
+            "additionalProperties": False,
+        },
+        action={"kind": "read", "scope": "local"},
+        handler=lambda payload: {
+            "mission_id": mission_store.create(payload["title"], plan=payload["plan"]),
+            "status": "QUEUED",
+        },
+    )
+    tool_registry.register(
+        name="mission.run",
+        description="Run or resume a saved mission sequentially with persisted progress and step outcomes.",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "mission_id": {"type": "integer", "description": "ID returned by mission.create."},
+            },
+            "required": ["mission_id"],
+            "additionalProperties": False,
+        },
+        action={"kind": "read", "scope": "local"},
+        handler=lambda payload: runner.run(payload["mission_id"]),
+    )
+    return runner
