@@ -70,7 +70,7 @@ def register_desktop_tools(registry, controller, *, user_request):
             )
         amount = payload["amount"]
         direction = "up" if amount > 0 else "down" if amount < 0 else ""
-        if not direction or not re.search(rf"\\b{direction}\\b", request, re.IGNORECASE):
+        if not direction or not re.search(rf"\b{direction}\b", request, re.IGNORECASE):
             raise DesktopControlError(
                 "Scroll direction must be explicitly requested by the user."
             )
