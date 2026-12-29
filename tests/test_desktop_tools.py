@@ -68,7 +68,7 @@ def test_registers_four_desktop_tools_with_closed_schemas():
     names = {item["name"] for item in registry.describe()}
     assert names == {
         "desktop.click", "desktop.press_key", "desktop.scroll", "desktop.type_text",
-        "desktop.inspect_screen", "desktop.click_element"
+        "desktop.inspect_screen", "desktop.click_element", "desktop.open_url"
     }
 
 
