@@ -470,13 +470,14 @@ class App:
         wake_actions.pack(fill="x", pady=(10, 0))
         self._button(wake_actions, "Apply & Start listening", lambda: self._save_wake_settings(wake_enabled, model_entry, model_language)).pack(side="left")
         self._button(wake_actions, "Stop listening", self._stop_wake_listener).pack(side="left", padx=8)
-        self._label(voice_panel, "Choose a locally installed Vosk model folder first. No microphone audio is saved or sent to the cloud by wake detection.", 9, MUTED).pack(anchor="w", pady=(8, 0))
+        self._label(voice_panel, "Download a small offline model here or choose an existing folder. Audio stays local and is never saved by wake detection.", 9, MUTED).pack(anchor="w", pady=(8, 0))
 
         def save():
             try:
                 data = {key: widget.get() for key, widget in fields.items()}
                 data["wake_word_enabled"] = "true" if wake_enabled.get() else "false"
                 data["wake_model_path"] = model_entry.get().strip()
+                data["wake_model_language"] = model_language.get().strip().casefold()
                 self.settings.save(data, secret.get())
                 secret.delete(0, "end")
                 messagebox.showinfo("MANISHA", "Provider settings saved securely.")
