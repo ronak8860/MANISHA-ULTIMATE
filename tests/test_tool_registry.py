@@ -104,15 +104,16 @@ def test_full_control_mode_allows_reversible_local_tool_without_repeat_approval(
     assert called == [True]
 
 
-def test_full_control_mode_does_not_run_tool_when_disabled_or_without_active_task():
+def test_full_control_mode_requires_an_active_task_and_disabled_mode_uses_legacy_permissions():
     registry = registry_with_read_tool()
-    disabled = registry.call(
-        "inventory.lookup", {"sku": "ABC"}, full_control_enabled=False, task_active=True
+    disabled_at_zero_autonomy = registry.call(
+        "inventory.lookup", {"sku": "ABC"}, autonomy_level=0,
+        full_control_enabled=False, task_active=True,
     )
     inactive = registry.call(
         "inventory.lookup", {"sku": "ABC"}, full_control_enabled=True, task_active=False
     )
-    assert disabled["status"] == "denied"
+    assert disabled_at_zero_autonomy["status"] == "denied"
     assert inactive["status"] == "denied"
 
 
