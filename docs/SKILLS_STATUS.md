@@ -43,11 +43,11 @@ This matrix records honest baseline status. It is not a promise that a listed sk
 | 37 | Image Understanding | NEEDS CONFIGURATION | Vision provider adapter |
 | 38 | Video Understanding | NEEDS CONFIGURATION | Supported video analysis adapter |
 | 39 | Audio Understanding | NEEDS CONFIGURATION | Audio transcription/analysis adapter |
-| 40 | Desktop Automation | PARTIALLY IMPLEMENTED | Safe app launch and permissioned UI control |
-| 41 | Browser Automation | NEEDS CONFIGURATION | Playwright adapter and allowlists |
+| 40 | Desktop Automation | PARTIALLY IMPLEMENTED | Safe app launch, UI Automation and scoped permissioned control; real Windows smoke test pending |
+| 41 | Browser Automation | PARTIALLY IMPLEMENTED | Accessible active-browser page and controls; no Playwright adapter, authentication or CAPTCHA bypass |
 | 42 | File Management | NEEDS CONFIGURATION | Preview/undo and safe file operations |
 | 43 | PDF and Documents | NEEDS CONFIGURATION | PDF/Word processing |
-| 44 | Excel Automation | PARTIALLY IMPLEMENTED | Explicit targets, formulas, charts, PivotTables |
+| 44 | Excel Automation | PARTIALLY IMPLEMENTED | Read ranges, exact-cell formulas, exact-range fill, charts saved to a new copy; native PivotTables remain incomplete |
 | 45 | Database Management | PARTIALLY IMPLEMENTED | SQLite; migrations/backup controls |
 | 46 | Business Intelligence | NEEDS CONFIGURATION | KPI/report workflows |
 | 47 | Inventory Management | NEEDS CONFIGURATION | SKU/stock/batch workflows |

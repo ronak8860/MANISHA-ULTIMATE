@@ -165,14 +165,14 @@ class App:
             self._label(self.content, f"  #{task_id}   {title}   ·   {state}", 10, TEXT).pack(anchor="w", pady=5)
 
     def _excel_page(self):
-        self._heading("Excel Workspace", "Choose a workbook. MANISHA can inspect sheets and read selected ranges without editing the file.")
+        self._heading("Excel Workspace", "Inspect, calculate and chart in a safe output copy. The selected source workbook is never overwritten.")
         panel = tk.Frame(self.content, bg=PANEL, padx=20, pady=20)
         panel.pack(fill="x")
         self._label(panel, "ACTIVE WORKBOOK", 9, MUTED, True).pack(anchor="w")
         self.workbook_label = self._label(panel, self.active_workbook or "No workbook selected", 10, TEXT)
         self.workbook_label.pack(anchor="w", pady=(8, 14))
         self._button(panel, "Choose Excel workbook", self.choose_workbook, True).pack(anchor="w")
-        self._label(self.content, "Read-only tools are enabled in AI Chat only after you select a workbook here. Formula writes and chart creation will be added behind preview and confirmation.", 9, MUTED).pack(anchor="w", pady=16)
+        self._label(self.content, "In AI Chat: read sheets/ranges, write formulas to the exact cell you name, fill formulas into an exact range, and create charts. Edits require Full Control Mode and are saved to a new _MANISHA copy; the original stays unchanged. Native Excel PivotTables are not yet implemented.", 9, MUTED).pack(anchor="w", pady=16)
 
     def choose_workbook(self):
         selected = filedialog.askopenfilename(
@@ -212,6 +212,76 @@ class App:
             handler=lambda payload: ExcelTools.read_range(
                 workbook_path, payload["sheet"], payload["cell_range"]
             ),
+        )
+        registry.register(
+            name="excel.put_formula",
+            description="Write a formula to exactly one user-specified cell in the active workbook. Creates a new output copy and never overwrites the source.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "sheet": {"type": "string", "description": "Exact worksheet name."},
+                    "cell": {"type": "string", "description": "Exact single destination cell explicitly named by the user, e.g. D7."},
+                    "formula": {"type": "string", "description": "Excel formula beginning with =."},
+                },
+                "required": ["sheet", "cell", "formula"],
+                "additionalProperties": False,
+            },
+            action={"kind": "write", "scope": "local", "reversible": True},
+            handler=lambda payload: {
+                "output_file": str(ExcelTools.safe_output_path(workbook_path)),
+                "target": f"{payload['sheet']}!{payload['cell']}",
+                "saved_to": ExcelTools.put_formula(
+                    workbook_path, ExcelTools.safe_output_path(workbook_path),
+                    payload["sheet"], payload["cell"], payload["formula"],
+                ),
+            },
+        )
+        registry.register(
+            name="excel.fill_formula",
+            description="Fill a formula from a source formula cell into exactly the user-specified destination range in the active workbook. Creates a new output copy.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "sheet": {"type": "string", "description": "Exact worksheet name."},
+                    "source_cell": {"type": "string", "description": "Cell that already contains the formula."},
+                    "target_range": {"type": "string", "description": "Exact destination range explicitly named by the user."},
+                },
+                "required": ["sheet", "source_cell", "target_range"],
+                "additionalProperties": False,
+            },
+            action={"kind": "write", "scope": "local", "reversible": True},
+            handler=lambda payload: {
+                "saved_to": ExcelTools.fill_formula(
+                    workbook_path, ExcelTools.safe_output_path(workbook_path),
+                    payload["sheet"], payload["source_cell"], payload["target_range"],
+                ),
+                "target_range": payload["target_range"],
+            },
+        )
+        registry.register(
+            name="excel.add_chart",
+            description="Create a bar chart using exact user-specified data, category and anchor ranges in a new workbook copy.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "sheet": {"type": "string", "description": "Exact worksheet name."},
+                    "data_range": {"type": "string", "description": "Exact data range including header."},
+                    "categories_range": {"type": "string", "description": "Exact category label range."},
+                    "title": {"type": "string", "description": "Chart title."},
+                    "anchor": {"type": "string", "description": "Exact chart top-left cell."},
+                },
+                "required": ["sheet", "data_range", "categories_range", "title", "anchor"],
+                "additionalProperties": False,
+            },
+            action={"kind": "write", "scope": "local", "reversible": True},
+            handler=lambda payload: {
+                "saved_to": ExcelTools.add_chart(
+                    workbook_path, ExcelTools.safe_output_path(workbook_path),
+                    payload["sheet"], payload["data_range"],
+                    payload["categories_range"], payload["title"], payload["anchor"],
+                ),
+                "anchor": payload["anchor"],
+            },
         )
         return registry
 
@@ -363,6 +433,21 @@ class App:
 
         tools = registry.openai_tools() if registry.describe() else None
         request_history = list(self.history)
+        if self.active_workbook:
+            request_history.insert(0, {
+                "role": "system",
+                "content": (
+                    "The selected Excel workbook is available through registered Excel tools. "
+                    "For formula writes, never guess a destination: the user must explicitly "
+                    "name the exact worksheet and destination cell or range. If missing, ask "
+                    "one concise question before calling a write tool. Use excel.put_formula "
+                    "for one exact cell, excel.fill_formula only for the exact target range "
+                    "the user specified, and excel.add_chart only with exact data, category "
+                    "and anchor ranges. Read workbook structure/ranges first when needed. "
+                    "All edits are saved to a new sibling file ending in _MANISHA; never "
+                    "overwrite the selected source workbook. Report the actual output path."
+                ),
+            })
         if not self.active_workbook:
             request_history.insert(0, {
                 "role": "system",
@@ -1180,9 +1265,11 @@ class App:
         self._heading("Skill Library", "Capability status is shown honestly; unavailable skills are not simulated.")
         items = [
             ("Task management", "IMPLEMENTED", GREEN),
-            ("Excel formula / fill / chart utilities", "IMPLEMENTED · BASIC", GREEN),
+            ("Excel read / exact-cell formula / fill / chart", "IMPLEMENTED · OUTPUT COPY", GREEN),
             ("Cloud AI chat", "NEEDS CONFIGURATION", "#e8b86b"),
-            ("Voice, browser control, multi-agent workflows", "NOT IMPLEMENTED", MUTED),
+            ("Wake word and offline speech", "PARTIALLY IMPLEMENTED", "#e8b86b"),
+            ("Browser accessible-control automation", "PARTIALLY IMPLEMENTED · WINDOWS TEST PENDING", "#e8b86b"),
+            ("Specialist multi-agent orchestration", "NOT IMPLEMENTED", MUTED),
             ("Uniware / GeM integrations", "NOT IMPLEMENTED", MUTED),
             ("Native Excel PivotTables", "NOT IMPLEMENTED", MUTED),
         ]

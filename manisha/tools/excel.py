@@ -54,6 +54,21 @@ class ExcelTools:
         return min_col, min_row, max_col, max_row
 
     @staticmethod
+    def safe_output_path(source):
+        """Choose a new sibling workbook path without overwriting any file."""
+        source = Path(source)
+        if source.suffix.lower() not in {".xlsx", ".xlsm"}:
+            raise ValueError("Only .xlsx and .xlsm workbooks are supported for editing.")
+        candidate = source.with_name(f"{source.stem}_MANISHA{source.suffix}")
+        index = 2
+        while candidate.exists():
+            candidate = source.with_name(
+                f"{source.stem}_MANISHA_{index}{source.suffix}"
+            )
+            index += 1
+        return candidate
+
+    @staticmethod
     def _save(workbook, output):
         output = Path(output)
         output.parent.mkdir(parents=True, exist_ok=True)

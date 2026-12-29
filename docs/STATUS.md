@@ -5,7 +5,7 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 | Area | Status | Notes |
 |---|---|---|
 | Windows desktop GUI | IMPLEMENTED | Tkinter control center; Windows runtime smoke test still required. |
-| Local task store and Mission Control | PARTIALLY IMPLEMENTED | SQLite mission state, validated transitions, persisted progress, append-only activity events, legacy DB migration and Tkinter Mission Tracker UI with manual progress/status controls and event history; automatic planner updates, pause/resume and agent orchestration remain incomplete. |
+| Local task store and Mission Control | PARTIALLY IMPLEMENTED | SQLite mission state, validated transitions, persisted progress, append-only activity events, legacy DB migration and Tkinter Mission Tracker UI with manual progress/status controls, pause/resume and event history; automatic planner updates and agent orchestration remain incomplete. |
 | AI chat and provider routing | NEEDS CONFIGURATION | OpenAI-compatible provider support; user must configure a provider and key locally. Free-tier availability is provider-dependent. |
 | Tool calling | IMPLEMENTED | Typed tool registry, bounded tool rounds and policy-gated execution. |
 | Full Control Mode | PARTIALLY IMPLEMENTED | Task-scoped routine desktop actions; payment and credential automation denied; consequential actions remain gated. |
