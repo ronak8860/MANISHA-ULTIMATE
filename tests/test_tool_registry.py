@@ -85,3 +85,49 @@ def test_describe_returns_detached_metadata():
     metadata[0]["action"]["kind"] = "write"
     result = registry.call("inventory.lookup", {"sku": "SKU-1"}, autonomy_level=1)
     assert result["status"] == "success"
+
+
+def test_full_control_mode_allows_reversible_local_tool_without_repeat_approval():
+    registry = ToolRegistry()
+    called = []
+    registry.register(
+        name="files.rename",
+        description="Rename a local file",
+        input_schema={"type": "object", "properties": {}, "required": [], "additionalProperties": False},
+        action={"kind": "write", "scope": "local", "reversible": True},
+        handler=lambda payload: called.append(True) or "renamed",
+    )
+    result = registry.call(
+        "files.rename", {}, full_control_enabled=True, task_active=True
+    )
+    assert result == {"status": "success", "result": "renamed"}
+    assert called == [True]
+
+
+def test_full_control_mode_does_not_run_tool_when_disabled_or_without_active_task():
+    registry = registry_with_read_tool()
+    disabled = registry.call(
+        "inventory.lookup", {"sku": "ABC"}, full_control_enabled=False, task_active=True
+    )
+    inactive = registry.call(
+        "inventory.lookup", {"sku": "ABC"}, full_control_enabled=True, task_active=False
+    )
+    assert disabled["status"] == "denied"
+    assert inactive["status"] == "denied"
+
+
+def test_full_control_mode_never_runs_payment_or_password_tools():
+    registry = ToolRegistry()
+    called = []
+    registry.register(
+        name="payments.submit",
+        description="Submit a payment",
+        input_schema={"type": "object", "properties": {}, "required": [], "additionalProperties": False},
+        action={"kind": "payment", "scope": "external"},
+        handler=lambda payload: called.append(True),
+    )
+    result = registry.call(
+        "payments.submit", {}, full_control_enabled=True, task_active=True, approved=True
+    )
+    assert result["status"] == "denied"
+    assert called == []
