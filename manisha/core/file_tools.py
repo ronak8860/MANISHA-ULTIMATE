@@ -53,13 +53,13 @@ class FileTools:
         # Redact common secret assignments and bearer/API token formats before
         # returning any file content to the model or chat history.
         content = re.sub(
-            r"(?im)(\\b(?:api[_ -]?key|password|passwd|secret|token|client[_ -]?secret)\\b\\s*[:=]\\s*)([^\\s,;]+)",
-            r"\\1[REDACTED]",
+            r"(?im)(\${token}(?:api[_ -]?key|password|passwd|secret|token|client[_ -]?secret)\${token}\${token}*[:=]\${token}*)([^\${token},;]+)",
+            r"\${token}[REDACTED]",
             content,
         )
-        content = re.sub(r"(?i)\\bBearer\\s+[A-Za-z0-9._~+/-]+=*", "Bearer [REDACTED]", content)
-        content = re.sub(r"\\b(?:sk-[A-Za-z0-9_-]{16,}|gsk_[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,})\\b", "[REDACTED]", content)
-        content = re.sub(r"(?i)\\bOTP\\s+(?:is\\s+)?[:=]?\\s*\\d{4,8}\\b", "OTP [REDACTED]", content)
+        content = re.sub(r"(?i)\${token}Bearer\${token}+[A-Za-z0-9._~+/-]+=*", "Bearer [REDACTED]", content)
+        content = re.sub(r"\${token}(?:sk-[A-Za-z0-9_-]{16,}|gsk_[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,})\${token}", "[REDACTED]", content)
+        content = re.sub(r"(?i)\${token}OTP\${token}+(?:is\${token}+)?[:=]?\${token}*\${token}{4,8}\${token}", "OTP [REDACTED]", content)
         return content
 
     @staticmethod
