@@ -57,3 +57,65 @@ def test_rejects_non_string_target_status(tmp_path):
     mission_id = store.create("Check inventory")
     with pytest.raises(InvalidMissionTransition):
         store.transition(mission_id, [])
+
+
+def test_mission_records_append_only_activity_history(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Prepare dispatch report")
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING", reason="Execution started")
+    events = store.list_events(mission_id)
+    assert [event["event_type"] for event in events] == ["created", "status_changed", "status_changed"]
+    assert events[-1]["detail"] == "Execution started"
+    assert events[-1]["from_status"] == "PLANNED"
+    assert events[-1]["to_status"] == "RUNNING"
+
+
+def test_running_mission_progress_is_persisted_and_visible(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Prepare dispatch report")
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
+    mission = store.update_progress(mission_id, 45, detail="Collecting source files")
+    assert mission["progress"] == 45
+    assert mission["detail"] == "Collecting source files"
+    assert store.get(mission_id)["progress"] == 45
+    assert store.list_events(mission_id)[-1]["event_type"] == "progress"
+
+
+@pytest.mark.parametrize("progress", [-1, 101, True, 1.5, "50"])
+def test_progress_rejects_values_outside_integer_percentage(tmp_path, progress):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Prepare dispatch report")
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
+    with pytest.raises(ValueError):
+        store.update_progress(mission_id, progress)
+
+
+def test_progress_cannot_be_changed_outside_running_state(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Prepare dispatch report")
+    with pytest.raises(InvalidMissionTransition):
+        store.update_progress(mission_id, 20)
+
+
+def test_progress_and_event_history_survive_store_reopen(tmp_path):
+    path = tmp_path / "missions.sqlite"
+    store = MissionStore(path)
+    mission_id = store.create("Prepare dispatch report")
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
+    store.update_progress(mission_id, 100, detail="All steps finished")
+    store.close()
+
+    reopened = MissionStore(path)
+    assert reopened.get(mission_id)["progress"] == 100
+    assert reopened.list_events(mission_id)[-1]["detail"] == "All steps finished"
+
+
+def test_event_history_limit_is_validated(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Prepare dispatch report")
+    with pytest.raises(ValueError):
+        store.list_events(mission_id, limit=0)
