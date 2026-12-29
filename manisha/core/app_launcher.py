@@ -76,7 +76,7 @@ def launch_app(app_name, autonomy_level=1, resolver=resolve_executable,
         raise AppLaunchError(decision["reason"])
     executable = resolver(key)
     if not executable:
-        raise AppLaunchError(f"{display_name} could not be found on this computer.")
+        raise AppLaunchError(f"{display_name} could not find an installed executable on this computer.")
     try:
         launcher([str(executable)], close_fds=True)
     except OSError as exc:
