@@ -27,8 +27,11 @@ def prepare_speech_text(text):
 class SpeechController:
     """Own a local TTS engine on one worker thread; never blocks the desktop UI."""
 
-    def __init__(self, engine_factory=None, poll_interval=0.02):
+    def __init__(self, engine_factory=None, poll_interval=0.02, rate=175):
+        if isinstance(rate, bool) or not isinstance(rate, int) or not 120 <= rate <= 220:
+            raise ValueError("Speech rate must be an integer between 120 and 220.")
         self._engine_factory = engine_factory or self._default_engine
+        self._rate = rate
         self._poll_interval = max(0.001, float(poll_interval))
         self._commands = queue.Queue()
         self._idle = threading.Event()
@@ -75,6 +78,7 @@ class SpeechController:
         engine = None
         try:
             engine = self._engine_factory()
+            engine.setProperty("rate", self._rate)
             engine.startLoop(False)
             running = True
             while running:

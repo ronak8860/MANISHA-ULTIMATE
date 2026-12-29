@@ -95,3 +95,18 @@ def test_speech_text_skips_markdown_and_code_blocks():
 def test_speech_text_removes_raw_urls_and_collapses_whitespace():
     from manisha.core.speech import prepare_speech_text
     assert prepare_speech_text("See https://example.com\n\nDone.") == "See Done."
+
+
+def test_speech_controller_applies_configured_rate_to_local_voice():
+    engine = FakeEngine()
+    controller = SpeechController(engine_factory=lambda: engine, rate=190, poll_interval=0.001)
+    controller.speak("Hello")
+    assert controller.wait_until_idle(timeout=1)
+    controller.close()
+    assert engine.properties["rate"] == 190
+
+
+def test_speech_controller_rejects_rate_outside_supported_range():
+    import pytest
+    with pytest.raises(ValueError):
+        SpeechController(engine_factory=lambda: FakeEngine(), rate=500)

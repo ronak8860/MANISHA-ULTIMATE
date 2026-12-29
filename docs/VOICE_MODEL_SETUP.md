@@ -43,3 +43,8 @@ Hindi speech quality depends on whether a Hindi voice is installed in Windows. I
 ## Hands-free conversation window
 
 After the wake phrase is detected, MANISHA keeps the voice session active for up to 30 seconds. Each recognized follow-up utterance refreshes that window, so the user can continue speaking without repeating “MANISHA” before every command. If no follow-up is recognized before the window expires, the session returns to wake-word-only mode. The microphone remains enabled only when the user has explicitly enabled wake-word listening in Settings; audio remains local and transient.
+
+
+## Offline speech speed
+
+The Settings page includes a local speaking-speed slider (120–220 words-per-minute engine rate, default 175). The selected value is stored with local preferences and applied to the installed Windows speech engine. This adjusts pace only; available voices and Hindi pronunciation remain dependent on Windows-installed voices.

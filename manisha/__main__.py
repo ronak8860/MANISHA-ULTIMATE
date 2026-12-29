@@ -476,6 +476,14 @@ class App:
         self._button(wake_actions, "Stop listening", self._stop_wake_listener).pack(side="left", padx=8)
         self._label(voice_panel, "Download a small offline model here or choose an existing folder. Audio stays local and is never saved by wake detection.", 9, MUTED).pack(anchor="w", pady=(8, 0))
         speech_enabled = tk.BooleanVar(value=current.get("speech_enabled", "false").casefold() == "true")
+        speech_rate = tk.IntVar(value=int(current.get("speech_rate", "175")))
+        rate_row = tk.Frame(voice_panel, bg=PANEL)
+        rate_row.pack(fill="x", pady=(10, 0))
+        self._label(rate_row, "Speaking speed", 9, MUTED, True).pack(side="left", padx=(0, 12))
+        tk.Scale(rate_row, from_=120, to=220, orient="horizontal", variable=speech_rate,
+                 bg=PANEL, fg=TEXT, troughcolor=PANEL_ALT, highlightthickness=0,
+                 activebackground=ACCENT, length=260, showvalue=True).pack(side="left")
+        self._label(rate_row, "Slow  ←  →  Fast", 9, MUTED).pack(side="left", padx=10)
         tk.Checkbutton(
             voice_panel, text="Speak MANISHA replies using offline Windows voice",
             variable=speech_enabled, bg=PANEL, fg=TEXT, selectcolor=PANEL_ALT,
@@ -484,7 +492,7 @@ class App:
         self._button(voice_panel, "Stop speaking", self._stop_speaking).pack(anchor="w", pady=(6, 0))
         self._button(
             voice_panel, "Save voice reply preference",
-            lambda: self._save_speech_preference(speech_enabled),
+            lambda: self._save_speech_preference(speech_enabled, speech_rate),
         ).pack(anchor="w", pady=(6, 0))
         self._label(
             voice_panel,
@@ -499,6 +507,7 @@ class App:
                 data["wake_model_path"] = model_entry.get().strip()
                 data["wake_model_language"] = model_language.get().strip().casefold()
                 data["speech_enabled"] = "true" if speech_enabled.get() else "false"
+                data["speech_rate"] = str(speech_rate.get())
                 self.settings.save(data, secret.get())
                 if not speech_enabled.get():
                     self._stop_speaking()
@@ -618,9 +627,9 @@ class App:
         if hasattr(self, "wake_status_label") and self.wake_status_label.winfo_exists():
             self.wake_status_label.configure(text="Microphone wake word is OFF", fg=MUTED)
 
-    def _save_speech_preference(self, enabled):
+    def _save_speech_preference(self, enabled, rate):
         try:
-            self.settings.save_speech_settings(enabled.get())
+            self.settings.save_speech_settings(enabled.get(), rate=rate.get())
             if not enabled.get():
                 self._stop_speaking()
             messagebox.showinfo("MANISHA Voice", "Offline speech preference saved.")
@@ -631,7 +640,7 @@ class App:
         if self.settings.load().get("speech_enabled", "false").casefold() != "true":
             return
         if self.speech is None:
-            self.speech = SpeechController()
+            self.speech = SpeechController(rate=int(self.settings.load().get("speech_rate", "175")))
         if not self.speech.speak(message) and self.speech.error:
             self.status.configure(text="● OFFLINE SPEECH UNAVAILABLE", fg="#ff9b8f")
 
