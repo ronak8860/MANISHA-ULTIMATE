@@ -11,11 +11,16 @@ _SENSITIVE_TASK_TERMS = re.compile(
 )
 
 
-def _contains_user_coordinate(request, value):
-    return re.search(
-        rf"(?<![A-Za-z0-9]){re.escape(str(value))}(?![A-Za-z0-9])",
-        request,
-    ) is not None
+def _contains_user_coordinate_pair(request, x, y):
+    patterns = (
+        r"\\bcoordinates?\\b[^0-9-]*(-?\\d+)\\s*[,;/ ]+\\s*(-?\\d+)",
+        r"\\bx\\s*[:=]?\\s*(-?\\d+)\\s*[,; ]+\\s*y\\s*[:=]?\\s*(-?\\d+)",
+    )
+    for pattern in patterns:
+        match = re.search(pattern, request, re.IGNORECASE)
+        if match and (int(match.group(1)), int(match.group(2))) == (x, y):
+            return True
+    return False
 
 
 def register_desktop_tools(registry, controller, *, user_request):
@@ -36,8 +41,7 @@ def register_desktop_tools(registry, controller, *, user_request):
                 "Desktop clicking is disabled for sensitive or irreversible tasks."
             )
         x, y = payload["x"], payload["y"]
-        if not (_contains_user_coordinate(request, x)
-                and _contains_user_coordinate(request, y)):
+        if not _contains_user_coordinate_pair(request, x, y):
             raise DesktopControlError(
                 "Click coordinates must be explicitly supplied in the user's request."
             )
@@ -68,7 +72,7 @@ def register_desktop_tools(registry, controller, *, user_request):
             raise DesktopControlError(
                 "Desktop text entry is disabled for sensitive or irreversible tasks."
             )
-        if value.casefold() not in request.casefold():
+        if value not in request:
             raise DesktopControlError(
                 "Text entry must exactly match text provided by the user."
             )
