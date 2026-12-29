@@ -76,3 +76,12 @@ def test_duplicate_tool_names_are_rejected():
 def test_unknown_tool_is_reported():
     with pytest.raises(ToolNotFoundError):
         ToolRegistry().call("missing.tool", {})
+
+
+def test_describe_returns_detached_metadata():
+    registry = registry_with_read_tool()
+    metadata = registry.describe()
+    metadata[0]["input_schema"]["properties"]["sku"]["type"] = "integer"
+    metadata[0]["action"]["kind"] = "write"
+    result = registry.call("inventory.lookup", {"sku": "SKU-1"}, autonomy_level=1)
+    assert result["status"] == "success"
