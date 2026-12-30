@@ -28,7 +28,7 @@ def test_plan_normalizes_explicit_dependencies():
 
 
 @pytest.mark.parametrize("dependencies", [
-    ["missing"], ["later"], ["first", "first"], ["analyze"], "collect", [1],
+    ["missing"], ["later"], ["analyze"], "collect", [1],
 ])
 def test_plan_rejects_unknown_forward_duplicate_self_or_malformed_dependencies(dependencies):
     with pytest.raises(MissionPlanError):
@@ -92,3 +92,29 @@ def test_stored_step_definition_detects_dependency_plan_tampering(tmp_path):
     tampered[1]["depends_on"] = []
     with pytest.raises(ValueError, match="differ"):
         store.initialize_step_runs(mission_id, tampered)
+
+
+
+def test_plan_rejects_duplicate_dependencies():
+    with pytest.raises(MissionPlanError, match="duplicates"):
+        validate_mission_plan({
+            "steps": [step("collect"), step("analyze", depends_on=["collect", "collect"])],
+        })
+
+
+def test_existing_mission_step_database_is_migrated_for_dependencies(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "legacy-missions.sqlite"
+    store = MissionStore(path)
+    mission_id = store.create("Legacy dependency schema")
+    store.initialize_step_runs(mission_id, validate_mission_plan({
+        "steps": [step("collect")],
+    }))
+    store.close()
+
+    with sqlite3.connect(path) as connection:
+        connection.execute("ALTER TABLE mission_step_runs DROP COLUMN depends_on_json")
+
+    migrated = MissionStore(path)
+    assert migrated.list_step_runs(mission_id)[0]["depends_on"] == []
