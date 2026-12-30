@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths: ['manisha/**','tests/**','installer/**','pyproject.toml','.github/workflows/windows-build.yml']
   push:
-    branches: [main]
+    branches: [main, 'feature/master-release-browser-controls']
     paths: ['manisha/**','tests/**','installer/**','pyproject.toml','.github/workflows/windows-build.yml']
 jobs:
   build:
