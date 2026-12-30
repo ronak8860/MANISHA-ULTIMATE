@@ -26,7 +26,11 @@ class TaskSession:
             if self._active.is_set():
                 self._stop_callbacks.append(callback)
                 return
-        callback()
+        try:
+            callback()
+        except Exception:
+            # Late cleanup must not undo or obscure an already completed stop.
+            pass
 
     def stop(self):
         """Close authorization first, then run best-effort cleanup callbacks."""
