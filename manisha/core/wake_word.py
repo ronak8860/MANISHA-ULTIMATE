@@ -4,6 +4,7 @@ The microphone stream is processed locally. Audio chunks are transient and are
 never written to disk or sent to a provider by this module.
 """
 import json
+import math
 import queue
 import re
 import threading
@@ -50,19 +51,34 @@ class WakeWordSession:
     """Small deterministic state machine preventing repeated wake events."""
 
     def __init__(self, wake_word="manisha", active_seconds=8):
-        if not _normalize_phrase(wake_word):
-            raise ValueError("Wake word cannot be empty.")
-        if isinstance(active_seconds, bool) or not isinstance(active_seconds, (int, float)) or active_seconds <= 0:
-            raise ValueError("Active duration must be positive.")
+        if (not isinstance(wake_word, str) or not wake_word.strip()
+                or len(wake_word) > _MAX_WAKE_WORD_LENGTH
+                or not _normalize_phrase(wake_word)):
+            raise ValueError("Wake word must be non-empty text within the supported length.")
+        if (isinstance(active_seconds, bool)
+                or not isinstance(active_seconds, (int, float))
+                or not math.isfinite(active_seconds)
+                or not 0 < active_seconds <= _MAX_ACTIVE_SECONDS):
+            raise ValueError("Active duration must be finite and between 0 and 3600 seconds.")
         self.wake_word = wake_word
         self.active_seconds = float(active_seconds)
         self._awake_until = 0.0
 
+    @staticmethod
+    def _clock_value(now):
+        current = time.monotonic() if now is None else now
+        if (isinstance(current, bool) or not isinstance(current, (int, float))
+                or not math.isfinite(current)):
+            raise ValueError("Clock value must be a finite number.")
+        return float(current)
+
     def is_awake(self, now=None):
-        return (time.monotonic() if now is None else now) < self._awake_until
+        return self._clock_value(now) < self._awake_until
 
     def process_transcript(self, transcript, now=None):
-        current = time.monotonic() if now is None else now
+        if not isinstance(transcript, str) or len(transcript) > _MAX_TRANSCRIPT_LENGTH:
+            raise ValueError("Transcript must be text within the supported length.")
+        current = self._clock_value(now)
         if self.is_awake(current) or not contains_wake_word(transcript, self.wake_word):
             return False
         self._awake_until = current + self.active_seconds
@@ -70,7 +86,7 @@ class WakeWordSession:
 
     def accept_command(self, now=None):
         """Accept a follow-up utterance and keep the hands-free session alive."""
-        current = time.monotonic() if now is None else now
+        current = self._clock_value(now)
         if not self.is_awake(current):
             return False
         self._awake_until = current + self.active_seconds
@@ -87,6 +103,19 @@ class VoskWakeWordListener:
 
     def __init__(self, model_path, on_wake, on_command=None, wake_word="manisha",
                  sample_rate=16000, active_seconds=30, device=None):
+        if not callable(on_wake):
+            raise ValueError("Wake callback must be callable.")
+        if on_command is not None and not callable(on_command):
+            raise ValueError("Command callback must be callable.")
+        if (isinstance(sample_rate, bool) or not isinstance(sample_rate, int)
+                or not _MIN_SAMPLE_RATE <= sample_rate <= _MAX_SAMPLE_RATE):
+            raise ValueError("Sample rate must be an integer between 8000 and 48000 Hz.")
+        if isinstance(device, bool) or (
+                device is not None and not (
+                    (isinstance(device, int) and device >= 0)
+                    or (isinstance(device, str) and 0 < len(device) <= 256 and device.strip())
+                )):
+            raise ValueError("Audio device must be a non-negative index or a short device name.")
         self.model_path = Path(model_path)
         self.on_wake = on_wake
         self.on_command = on_command or (lambda transcript: None)
@@ -96,6 +125,7 @@ class VoskWakeWordListener:
         self.session = WakeWordSession(wake_word, active_seconds)
         self._audio = queue.Queue(maxsize=20)
         self._stop = threading.Event()
+        self._lifecycle_lock = threading.RLock()
         self._thread = None
         self._stream = None
         self.last_error = None
@@ -105,53 +135,73 @@ class VoskWakeWordListener:
         return self._thread is not None and self._thread.is_alive()
 
     def start(self):
-        if self.running:
-            return
-        if not self.model_path.is_dir():
-            raise FileNotFoundError(
-                f"Vosk model folder not found: {self.model_path}. "
-                "Install an offline speech model before enabling wake word."
-            )
-        try:
-            import sounddevice as sd
-            from vosk import Model, KaldiRecognizer
-        except ImportError as exc:
-            raise RuntimeError(
-                "Wake word support requires the optional voice dependencies: "
-                "install MANISHA with the voice extra."
-            ) from exc
-
-        model = Model(str(self.model_path))
-        recognizer = KaldiRecognizer(model, self.sample_rate)
-        self._stop.clear()
-        self.last_error = None
-
-        def audio_callback(indata, frames, callback_time, status):
-            if self._stop.is_set():
+        with self._lifecycle_lock:
+            if self.running:
                 return
-            chunk = bytes(indata)
+            if not self.model_path.is_dir():
+                raise FileNotFoundError(
+                    f"Vosk model folder not found: {self.model_path}. "
+                    "Install an offline speech model before enabling wake word."
+                )
             try:
-                self._audio.put_nowait(chunk)
-            except queue.Full:
+                import sounddevice as sd
+                from vosk import Model, KaldiRecognizer
+            except ImportError as exc:
+                raise RuntimeError(
+                    "Wake word support requires the optional voice dependencies: "
+                    "install MANISHA with the voice extra."
+                ) from exc
+
+            model = Model(str(self.model_path))
+            recognizer = KaldiRecognizer(model, self.sample_rate)
+            self._stop.clear()
+            self.last_error = None
+            while True:
                 try:
                     self._audio.get_nowait()
                 except queue.Empty:
-                    pass
+                    break
+
+            def audio_callback(indata, frames, callback_time, status):
+                if self._stop.is_set():
+                    return
                 try:
+                    chunk = bytes(indata)
                     self._audio.put_nowait(chunk)
                 except queue.Full:
-                    pass
+                    try:
+                        self._audio.get_nowait()
+                    except queue.Empty:
+                        pass
+                    try:
+                        self._audio.put_nowait(chunk)
+                    except queue.Full:
+                        pass
+                except Exception as exc:
+                    self.last_error = f"Audio callback failed: {exc.__class__.__name__}"
 
-        self._stream = sd.RawInputStream(
-            samplerate=self.sample_rate, blocksize=8000, device=self.device,
-            dtype="int16", channels=1, callback=audio_callback,
-        )
-        self._thread = threading.Thread(
-            target=self._consume, args=(recognizer,), name="MANISHA-WakeWord",
-            daemon=True,
-        )
-        self._stream.start()
-        self._thread.start()
+            stream = sd.RawInputStream(
+                samplerate=self.sample_rate, blocksize=8000, device=self.device,
+                dtype="int16", channels=1, callback=audio_callback,
+            )
+            thread = threading.Thread(
+                target=self._consume, args=(recognizer,), name="MANISHA-WakeWord",
+                daemon=True,
+            )
+            self._stream = stream
+            self._thread = thread
+            try:
+                stream.start()
+                thread.start()
+            except Exception:
+                self._stop.set()
+                self._stream = None
+                self._thread = None
+                try:
+                    stream.close()
+                except Exception:
+                    pass
+                raise
 
     def _consume(self, recognizer):
         while not self._stop.is_set():
@@ -162,11 +212,18 @@ class VoskWakeWordListener:
             try:
                 if not recognizer.AcceptWaveform(chunk):
                     continue
-                result = json.loads(recognizer.Result())
-                transcript = result.get("text", "").strip()
-                if not transcript:
+                raw_result = recognizer.Result()
+                if not isinstance(raw_result, str) or len(raw_result) > _MAX_TRANSCRIPT_LENGTH * 2:
+                    self.last_error = "Wake listener result exceeded the supported size."
                     continue
-                self._process_transcript(transcript)
+                result = json.loads(raw_result)
+                transcript = result.get("text", "")
+                if not isinstance(transcript, str) or len(transcript) > _MAX_TRANSCRIPT_LENGTH:
+                    self.last_error = "Wake listener transcript exceeded the supported size."
+                    continue
+                transcript = transcript.strip()
+                if transcript:
+                    self._process_transcript(transcript)
             except (ValueError, json.JSONDecodeError):
                 continue
             except Exception as exc:
@@ -180,6 +237,9 @@ class VoskWakeWordListener:
             self.last_error = f"Wake listener callback failed: {exc.__class__.__name__}"
 
     def _process_transcript(self, transcript):
+        if not isinstance(transcript, str) or len(transcript) > _MAX_TRANSCRIPT_LENGTH:
+            self.last_error = "Wake listener transcript exceeded the supported size."
+            return
         if self.session.process_transcript(transcript):
             self._notify(self.on_wake)
             command = remove_wake_word(transcript, self.wake_word)
@@ -190,18 +250,29 @@ class VoskWakeWordListener:
             self._notify(self.on_command, command or transcript)
 
     def stop(self):
-        self._stop.set()
-        stream, self._stream = self._stream, None
-        if stream is not None:
-            try:
-                stream.stop()
-            finally:
-                stream.close()
-        thread, self._thread = self._thread, None
-        if thread is not None and thread is not threading.current_thread():
-            thread.join(timeout=2)
-        while True:
-            try:
-                self._audio.get_nowait()
-            except queue.Empty:
-                break
+        with self._lifecycle_lock:
+            self._stop.set()
+            stream, self._stream = self._stream, None
+            thread = self._thread
+            if stream is not None:
+                try:
+                    stream.stop()
+                except Exception as exc:
+                    self.last_error = f"Audio stream stop failed: {exc.__class__.__name__}"
+                try:
+                    stream.close()
+                except Exception as exc:
+                    self.last_error = f"Audio stream close failed: {exc.__class__.__name__}"
+            if thread is not None and thread is not threading.current_thread():
+                thread.join(timeout=2)
+                if thread.is_alive():
+                    self.last_error = "Wake listener thread did not stop within 2 seconds."
+                else:
+                    self._thread = None
+            elif thread is threading.current_thread():
+                self._thread = thread
+            while True:
+                try:
+                    self._audio.get_nowait()
+                except queue.Empty:
+                    break
