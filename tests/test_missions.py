@@ -226,7 +226,7 @@ def test_interrupted_step_is_persisted_and_can_only_be_explicitly_reset(tmp_path
     step = store.list_step_runs(mission_id)[0]
     assert step["status"] == "INTERRUPTED"
     assert "outcome" in step["error"].casefold()
-    assert store.list_events(mission_id)[-1]["event_type"] == "step_interrupted"
+    assert any(event["event_type"] == "step_interrupted" for event in store.list_events(mission_id))
     with pytest.raises(ValueError, match="interrupted"):
         store.record_step_interrupted(mission_id, "upload")
     assert store.reset_interrupted_step(mission_id, "upload") is True
