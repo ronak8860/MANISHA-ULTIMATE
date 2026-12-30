@@ -35,6 +35,18 @@ _MAX_STEP_INPUT_BYTES = 16 * 1024
 _MAX_STEP_INPUT_DEPTH = 8
 
 
+def _request_has_exact_identifier(user_request, identifier):
+    """Match an identifier as a complete token, not a numeric/alphanumeric substring."""
+    if not isinstance(user_request, str) or not user_request.strip():
+        return False
+    token = re.escape(str(identifier))
+    return bool(re.search(
+        rf"(?<![A-Za-z0-9_-]){token}(?![A-Za-z0-9_-])",
+        user_request,
+        re.IGNORECASE,
+    ))
+
+
 def _validate_json_input(value, depth=0):
     if depth > _MAX_STEP_INPUT_DEPTH:
         raise MissionPlanError("Mission step input nesting exceeds the safety limit.")
@@ -342,10 +354,9 @@ def register_mission_tools(tool_registry, mission_store, permission_context=None
             raise MissionPlanError("The user's request does not authorize retrying this step.")
         if not re.search(r"\b(retry|rerun|re-run|repeat)\b", user_request, re.IGNORECASE):
             raise MissionPlanError("The user must explicitly request retrying an interrupted step.")
-        if not re.search(
-            rf"(?<![A-Za-z0-9_-]){re.escape(step_id)}(?![A-Za-z0-9_-])",
-            user_request, re.IGNORECASE,
-        ):
+        if not _request_has_exact_identifier(user_request, payload["mission_id"]):
+            raise MissionPlanError("The exact mission ID must be named in the user's retry request.")
+        if not _request_has_exact_identifier(user_request, step_id):
             raise MissionPlanError("The exact interrupted step ID must be named in the user's request.")
         runner.retry_interrupted_step(payload["mission_id"], step_id)
         return {"mission_id": payload["mission_id"], "step_id": step_id, "status": "PENDING"}
@@ -369,9 +380,7 @@ def register_mission_tools(tool_registry, mission_store, permission_context=None
             raise MissionPlanError("The user's request does not authorize mission recovery.")
         if not re.search(r"\b(recover|recovery|resume)\b", user_request, re.IGNORECASE):
             raise MissionPlanError("The user must explicitly request recovery of the interrupted mission.")
-        if not re.search(
-            rf"(?<![0-9]){mission_id}(?![0-9])", user_request
-        ):
+        if not _request_has_exact_identifier(user_request, mission_id):
             raise MissionPlanError("The exact mission ID must be named in the user's recovery request.")
         return runner.recover_interrupted_mission(mission_id)
 
