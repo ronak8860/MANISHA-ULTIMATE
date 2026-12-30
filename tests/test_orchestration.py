@@ -359,7 +359,7 @@ def test_retry_tool_requires_user_request_to_name_retry_and_exact_step_id(tmp_pa
                       autonomy_level=2)
 
     registry2 = ToolRegistry()
-    register_mission_tools(registry2, store, user_request="Retry upload_report.")
+    register_mission_tools(registry2, store, user_request=f"Retry upload_report in mission {mission_id}.")
     result = registry2.call("mission.retry_interrupted_step",
                             {"mission_id": mission_id, "step_id": "upload_report"},
                             autonomy_level=2)
@@ -416,7 +416,7 @@ def test_retry_tool_requires_exact_step_id_token(tmp_path):
     store.record_step_interrupted(mission_id, "upload")
     store.transition(mission_id, "PAUSED")
     registry = ToolRegistry()
-    register_mission_tools(registry, store, user_request="Retry upload_report.")
+    register_mission_tools(registry, store, user_request=f"Retry upload_report in mission {mission_id}.")
     with pytest.raises(MissionPlanError, match="exact interrupted step ID"):
         registry.call("mission.retry_interrupted_step",
                       {"mission_id": mission_id, "step_id": "upload"},
