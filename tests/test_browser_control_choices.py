@@ -289,14 +289,14 @@ def test_dropdown_rejects_option_without_explicit_selection_intent():
     assert backend.actions == []
 
 
-@pytest.mark.parametrize("request,checked", [
+@pytest.mark.parametrize("request_text,checked", [
     ("Uncheck Enable listening.", True),
     ("Check Enable listening.", False),
     ("Enable listening but do not change it.", True),
     ("Uncheck Enable listening and check Remember me.", False),
 ])
-def test_checkbox_requires_unambiguous_intent_for_the_target(request, checked):
-    registry, backend, session = make_registry(request)
+def test_checkbox_requires_unambiguous_intent_for_the_target(request_text, checked):
+    registry, backend, session = make_registry(request_text)
     with pytest.raises(DesktopControlError, match="explicit"):
         call(registry, "desktop.set_browser_checkbox",
              {"control_name": "Enable listening", "checked": checked}, session)
