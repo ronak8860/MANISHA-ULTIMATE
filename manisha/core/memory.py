@@ -4,6 +4,7 @@ Secrets and one-time codes are deliberately rejected. This module never contacts
 a model provider and stores only explicitly supplied text.
 """
 import json
+import math
 import re
 import sqlite3
 import unicodedata
@@ -42,7 +43,14 @@ _SECRET_PATTERNS = (
     re.compile(r"\bgsk_[A-Za-z0-9_-]{16,}\b"),
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
     re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b"),
-    re.compile(r"(?i)\bOTP\s*(?:is|:|=)\s*\d{4,8}\b"),
+    re.compile(r"(?i)\bOTP\s*(?:is|:|=)\s*\d{4,8}\b"),,
+    re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"),
+    re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"),
+    re.compile(r"\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\b"),
+    re.compile(
+        r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----",
+        re.DOTALL,
+    )
 )
 
 
@@ -109,7 +117,9 @@ class MemoryStore:
             )
         if not isinstance(source, str) or not source.strip() or len(source) > 120:
             raise MemoryValidationError("A source label of 1–120 characters is required.")
-        if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not 0 <= confidence <= 1:
+        if (isinstance(confidence, bool) or not isinstance(confidence, (int, float))
+                or (isinstance(confidence, float) and not math.isfinite(confidence))
+                or not 0 <= confidence <= 1):
             raise MemoryValidationError("Confidence must be a number between 0 and 1.")
         if not isinstance(scope, str) or not scope.strip() or len(scope) > 120:
             raise MemoryValidationError("A scope of 1–120 characters is required.")
@@ -200,6 +210,8 @@ class MemoryStore:
 
     def list(self, category=None, scope=None, *, include_expired=False, limit=500):
         self._validate_limit(limit)
+        if not isinstance(include_expired, bool):
+            raise MemoryValidationError("include_expired must be a boolean.")
         clauses, values = [], []
         if category is not None:
             if not isinstance(category, str) or category not in MEMORY_CATEGORIES:
@@ -225,6 +237,8 @@ class MemoryStore:
 
     def search(self, query, category=None, scope=None, *, include_expired=False, limit=100):
         self._validate_limit(limit)
+        if not isinstance(include_expired, bool):
+            raise MemoryValidationError("include_expired must be a boolean.")
         if not isinstance(query, str) or not query.strip() or len(query) > 4000:
             raise MemoryValidationError("Search text must contain 1–4000 characters.")
         # Treat LIKE metacharacters as ordinary user text, not wildcard syntax.
