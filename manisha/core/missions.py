@@ -465,6 +465,8 @@ class MissionStore:
             result_json = json.dumps(result, ensure_ascii=False, allow_nan=False) if error is None else None
         except (TypeError, ValueError) as exc:
             raise ValueError("Step result must be finite JSON-compatible data.") from exc
+        if result_json is not None and len(result_json.encode("utf-8")) > 64 * 1024:
+            raise ValueError("Step result exceeds the 64 KB storage limit.")
         if error is not None and (not isinstance(error, str) or not error.strip() or len(error) > 2000):
             raise ValueError("Step error must be non-empty text up to 2000 characters.")
         clean_error = error.strip() if error is not None else None
