@@ -245,6 +245,8 @@ class MissionStore:
             ).fetchone()
             if row is None:
                 raise KeyError(step_id)
+            if row["status"] != "RUNNING":
+                raise ValueError("Mission step can only finish while its status is RUNNING.")
             self.db.execute(
                 """UPDATE mission_step_runs SET status=?,result_json=?,error=?,updated_at=?
                    WHERE mission_id=? AND step_id=?""",

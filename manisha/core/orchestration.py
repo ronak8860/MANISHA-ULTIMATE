@@ -29,6 +29,31 @@ _SECRET_VALUE = re.compile(
 )
 _BEARER_VALUE = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*")
 _MAX_RESULT_CHARS = 16_000
+_MAX_STEP_INPUT_BYTES = 16 * 1024
+_MAX_STEP_INPUT_DEPTH = 8
+
+
+def _validate_json_input(value, depth=0):
+    if depth > _MAX_STEP_INPUT_DEPTH:
+        raise MissionPlanError("Mission step input nesting exceeds the safety limit.")
+    if value is None or isinstance(value, (str, bool, int)):
+        return
+    if isinstance(value, float):
+        import math
+        if not math.isfinite(value):
+            raise MissionPlanError("Mission step input must contain finite JSON numbers.")
+        return
+    if isinstance(value, list):
+        for item in value:
+            _validate_json_input(item, depth + 1)
+        return
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if not isinstance(key, str) or len(key) > 128:
+                raise MissionPlanError("Mission step input object keys must be short strings.")
+            _validate_json_input(item, depth + 1)
+        return
+    raise MissionPlanError("Mission step input must contain JSON-compatible values.")
 
 
 def _sanitize_result(value, depth=0):
@@ -48,7 +73,7 @@ def _sanitize_result(value, depth=0):
                 safe["_truncated"] = True
                 break
             safe_key = str(key)[:128]
-            if re.search(r"(?i)(api[_-]?key|token|password|secret)", safe_key):
+            if re.search(r"(?i)(api[_-]?key|token|password|secret|credential|authorization|cookie|session)", safe_key):
                 safe[safe_key] = "[REDACTED]"
             else:
                 safe[safe_key] = _sanitize_result(item, depth + 1)
@@ -139,6 +164,15 @@ def validate_mission_plan(plan):
             raise MissionPlanError(f"Step {step_id} needs a specialist and capability.")
         if not isinstance(payload, dict):
             raise MissionPlanError(f"Step {step_id} input must be an object.")
+        _validate_json_input(payload)
+        try:
+            encoded_payload = json.dumps(
+                payload, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+            )
+        except (TypeError, ValueError) as exc:
+            raise MissionPlanError("Mission step input must be valid JSON.") from exc
+        if len(encoded_payload.encode("utf-8")) > _MAX_STEP_INPUT_BYTES:
+            raise MissionPlanError("Mission step input exceeds the 16 KB safety limit.")
         normalized.append({"id": step_id, "title": title.strip(), "specialist": specialist,
                            "capability": capability, "input": payload})
     return normalized
@@ -224,13 +258,20 @@ def register_mission_tools(tool_registry, mission_store, permission_context=None
             return result.get("result")
         specialists.register(specialist, capabilities, dispatch)
     runner = MissionRunner(mission_store, specialists)
+    def create_mission(payload):
+        if not isinstance(payload["title"], str) or not payload["title"].strip() or len(payload["title"]) > 200:
+            raise MissionPlanError("Mission title must contain 1–200 characters.")
+        normalized = validate_mission_plan(payload["plan"])
+        mission_id = mission_store.create(payload["title"], plan={"steps": normalized})
+        return {"mission_id": mission_id}
+
     tool_registry.register(
-        name="mission.create", description="Create a persistent multi-step mission plan.",
+        name="mission.create", description="Create a validated, bounded persistent multi-step mission plan.",
         input_schema={"type": "object", "properties": {
             "title": {"type": "string"}, "plan": {"type": "object"},
         }, "required": ["title", "plan"], "additionalProperties": False},
         action={"kind": "write", "scope": "local", "reversible": True},
-        handler=lambda payload: {"mission_id": mission_store.create(payload["title"], plan=payload["plan"])},
+        handler=create_mission,
     )
     tool_registry.register(
         name="mission.run", description="Run or resume a bounded mission through registered, permission-checked tools.",

@@ -14,9 +14,9 @@ This matrix records honest baseline status. It is not a promise that a listed sk
 | 8 | Decision Support | NEEDS CONFIGURATION | Trade-off and risk analysis |
 | 9 | Strategic Planning | NEEDS CONFIGURATION | Goal and milestone planner |
 | 10 | Short-Term Memory | PARTIALLY IMPLEMENTED | Session context and task state |
-| 11 | Long-Term Memory | NEEDS CONFIGURATION | User-controlled persistent memory |
-| 12 | Episodic Memory | NEEDS CONFIGURATION | Searchable task summaries |
-| 13 | Semantic Memory | NEEDS CONFIGURATION | Provenance-aware facts |
+| 11 | Long-Term Memory | PARTIALLY IMPLEMENTED | Local SQLite memory with bounded, scope-aware relevant-context retrieval |
+| 12 | Episodic Memory | PARTIALLY IMPLEMENTED | Categorized local records with provenance and expiry; automatic task summarization remains unimplemented |
+| 13 | Semantic Memory | PARTIALLY IMPLEMENTED | User-entered facts with source/confidence and bounded retrieval |
 | 14 | Knowledge Learning | NEEDS CONFIGURATION | Approved document ingestion |
 | 15 | Feedback Learning | NEEDS CONFIGURATION | Feedback-to-proposal workflow |
 | 16 | Voice Recognition | NEEDS CONFIGURATION | STT adapter |
@@ -59,7 +59,7 @@ This matrix records honest baseline status. It is not a promise that a listed sk
 | 53 | Email Management | NEEDS CONFIGURATION | Provider connector and send approval |
 | 54 | Calendar and Reminders | NEEDS CONFIGURATION | Calendar/reminder adapter |
 | 55 | Smart Home and IoT | DISABLED | Only supported devices with explicit setup |
-| 56 | Multi-Agent Collaboration | PARTIALLY IMPLEMENTED | Trusted registered-tool specialist dispatch; independent LLM agents remain unimplemented |
+| 56 | Multi-Agent Collaboration | PARTIALLY IMPLEMENTED | Trusted registered-tool specialist dispatch with strict bounded inputs and redacted results; independent LLM agents remain unimplemented |
 | 57 | Autonomous Workflows | PARTIALLY IMPLEMENTED | Persistent mission plans, bounded sequential dispatch, pause/retry and progress; broader autonomous planning remains limited |
 | 58 | API and MCP Integrations | NEEDS CONFIGURATION | Approved connector registry |
 | 59 | Cybersecurity and Privacy | PARTIALLY IMPLEMENTED | Expand threat model and security tests |

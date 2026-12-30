@@ -16,7 +16,8 @@ MEMORY_CATEGORIES = {
 }
 _UNSET = object()
 _SECRET_PATTERNS = (
-    re.compile(r"(?i)\b(?:password|passwd|secret)\s*[:=]\s*\S+"),
+    re.compile(r"(?i)\b(?:password|passwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|credential)\s*[:=]\s*\S+"),
+    re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*"),
     re.compile(r"\bsk-[A-Za-z0-9_-]{16,}\b"),
     re.compile(r"\bgsk_[A-Za-z0-9_-]{16,}\b"),
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
@@ -250,7 +251,21 @@ class MemoryStore:
         }
         if not terms:
             return ""
-        candidates = self.list(limit=500)
+        # Search matching records before ranking; a recent-record cap can hide
+        # older but directly relevant project facts.
+        ordered_terms = sorted(terms)
+        match_clause = " OR ".join("content LIKE ?" for _ in ordered_terms)
+        with self._connection() as connection:
+            rows = connection.execute(
+                "SELECT * FROM memories WHERE scope IN ('global', 'manisha') "
+                "AND (" + match_clause + ") ORDER BY id DESC",
+                [f"%{term}%" for term in ordered_terms],
+            ).fetchall()
+        now = datetime.now(timezone.utc)
+        candidates = [
+            self._record(row) for row in rows
+            if not self._is_expired(row["expires_at"], now)
+        ]
         ranked = []
         for item in candidates:
             if item["scope"] not in {"global", "manisha"}:
@@ -266,7 +281,11 @@ class MemoryStore:
         lines = []
         used = 0
         for _, _, item in ranked[:limit]:
-            line = f"- [{item['category']}; confidence {item['confidence']:.2f}] {item['content']}"
+            line = (
+                f"- [{item['category']}; source {item['source']}; "
+                f"confidence {item['confidence']:.2f}; saved {item['created_at'][:10]}] "
+                f"{item['content']}"
+            )
             if used + len(line) + 1 > max_chars:
                 break
             lines.append(line)

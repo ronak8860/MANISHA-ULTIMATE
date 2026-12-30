@@ -24,6 +24,7 @@ Mission records are stored in SQLite with a durable plan payload, status, progre
 - SQLite `BEGIN IMMEDIATE` protects transition checks and updates from concurrent stale writes.
 - Callers may supply `expected_status` to reject stale UI/agent updates.
 - Mission and event list queries are bounded to at most 500 records.
+- Step completion is accepted only for a step currently marked RUNNING; stale or duplicate finish calls cannot overwrite a completed result.
 - This module stores and validates mission state; it does not itself execute tools or bypass the tool permission registry. Malformed target-state values are rejected with a controlled validation error.
 
 ## Desktop Mission Control UI
