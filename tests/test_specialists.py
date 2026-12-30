@@ -187,7 +187,7 @@ def test_specialist_redacts_secrets_returned_by_provider(monkeypatch):
 
 @pytest.mark.parametrize("secret", [
     "AKIAIOSFODNN7EXAMPLE",
-    "AIzaSyD-EXAMPLE_0123456789abcdefghijklmno",
+    "AIza" + "A" * 35,
     "sk_live_1234567890abcdefghijklmnop",
     "rk_test_1234567890abcdefghijklmnop",
     "-----BEGIN PRIVATE KEY-----\\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\\n-----END PRIVATE KEY-----",
