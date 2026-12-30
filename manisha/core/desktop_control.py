@@ -301,17 +301,26 @@ class WindowsDesktopBackend:
                     x=round(start_x + (end_x - start_x) * fraction),
                     y=round(start_y + (end_y - start_y) * fraction),
                 )
+                self._raise_if_task_stopped()
                 remaining = started + duration * fraction - time.monotonic()
                 if remaining > 0 and not callable(wait_for_stop):
                     time.sleep(min(0.02, remaining))
             self._raise_if_task_stopped()
-        finally:
-            # Cleanup must not mask the cancellation or device error that
-            # caused the drag to stop; always make a best-effort mouse release.
+        except BaseException:
+            # A cleanup failure must never replace the original cancellation
+            # or device error. The mouse release is still attempted.
             try:
                 self._pyautogui.mouseUp(button="left")
             except Exception:
                 pass
+            raise
+        else:
+            try:
+                self._pyautogui.mouseUp(button="left")
+            except Exception as exc:
+                raise DesktopControlError(
+                    "The drag finished, but Windows could not confirm mouse release."
+                ) from exc
 
     def list_windows(self, limit=30):
         try:
@@ -414,26 +423,36 @@ class WindowsDesktopBackend:
         """Return active-window controls with UIA labels and safe geometry only."""
         try:
             window = self._desktop(backend="uia").get_active()
+            self._raise_if_task_stopped()
             controls = [window] + window.descendants()
+            self._raise_if_task_stopped()
             result = []
             for control in controls:
                 self._raise_if_task_stopped()
                 try:
                     info = control.element_info
+                    self._raise_if_task_stopped()
                     name = (info.name or "").strip()
-                    if not name or not control.is_visible():
+                    visible = control.is_visible()
+                    self._raise_if_task_stopped()
+                    if not name or not visible:
                         continue
                     rect = control.rectangle()
+                    self._raise_if_task_stopped()
                     left, top, right, bottom = int(rect.left), int(rect.top), int(rect.right), int(rect.bottom)
                     if right <= left or bottom <= top:
                         continue
+                    enabled = bool(control.is_enabled())
+                    self._raise_if_task_stopped()
                     result.append({
                         "name": name[:160],
                         "control_type": str(info.control_type or "Unknown")[:40],
                         "rect": [left, top, right, bottom],
                         "visible": True,
-                        "enabled": bool(control.is_enabled()),
+                        "enabled": enabled,
                     })
+                except TaskCancelledError:
+                    raise
                 except Exception:
                     continue
             self._raise_if_task_stopped()
@@ -469,8 +488,16 @@ class WindowsDesktopBackend:
             for control in [window] + window.descendants():
                 self._raise_if_task_stopped()
                 try:
-                    if (control.element_info.name or "").strip().casefold() == name.casefold() and control.is_visible() and control.is_enabled():
+                    control_name = (control.element_info.name or "").strip()
+                    self._raise_if_task_stopped()
+                    visible = control.is_visible()
+                    self._raise_if_task_stopped()
+                    enabled = control.is_enabled()
+                    self._raise_if_task_stopped()
+                    if control_name.casefold() == name.casefold() and visible and enabled:
                         live.append(control)
+                except TaskCancelledError:
+                    raise
                 except Exception:
                     continue
             if len(live) != 1:
@@ -491,9 +518,16 @@ class WindowsDesktopBackend:
             self._raise_if_task_stopped()
             try:
                 info = control.element_info
-                if ((info.name or "").strip().casefold() == name.casefold()
-                        and control.is_visible() and control.is_enabled()):
+                self._raise_if_task_stopped()
+                control_name = (info.name or "").strip()
+                visible = control.is_visible()
+                self._raise_if_task_stopped()
+                enabled = control.is_enabled()
+                self._raise_if_task_stopped()
+                if control_name.casefold() == name.casefold() and visible and enabled:
                     matches.append(control)
+            except TaskCancelledError:
+                raise
             except Exception:
                 continue
         if len(matches) != 1:
