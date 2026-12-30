@@ -72,6 +72,7 @@ class DesktopController:
                 or isinstance(y, bool) or not isinstance(y, int)):
             raise DesktopControlError("Screen coordinates must be integers.")
         width, height = self.backend.screen_size()
+        self._authorize()
         if not (0 <= x < width and 0 <= y < height):
             raise DesktopControlError("Click coordinates are outside the screen.")
         self.backend.click(x, y)
@@ -82,6 +83,7 @@ class DesktopController:
                 or isinstance(y, bool) or not isinstance(y, int)):
             raise DesktopControlError("Screen coordinates must be integers.")
         width, height = self.backend.screen_size()
+        self._authorize()
         if not (0 <= x < width and 0 <= y < height):
             raise DesktopControlError("Coordinates are outside the current screen.")
 
@@ -119,8 +121,10 @@ class DesktopController:
         self._authorize()
         if not isinstance(title, str) or not title.strip() or len(title.strip()) > 160:
             raise DesktopControlError("Window title must be non-empty and at most 160 characters.")
+        windows = self.backend.list_windows(30)
+        self._authorize()
         matches = [
-            item for item in self.backend.list_windows(30)
+            item for item in windows
             if item.get("visible") and item.get("enabled")
             and item.get("title", "").casefold() == title.strip().casefold()
         ]
@@ -238,7 +242,9 @@ class WindowsDesktopBackend:
         self._desktop = Desktop
 
     def screen_size(self):
+        self._raise_if_task_stopped()
         size = self._pyautogui.size()
+        self._raise_if_task_stopped()
         return int(size.width), int(size.height)
 
     def click(self, x, y):
@@ -329,12 +335,21 @@ class WindowsDesktopBackend:
                 self._raise_if_task_stopped()
                 try:
                     title = (window.window_text() or "").strip()
-                    if not title or not window.is_visible():
+                    self._raise_if_task_stopped()
+                    if not title:
                         continue
+                    visible = window.is_visible()
+                    self._raise_if_task_stopped()
+                    if not visible:
+                        continue
+                    enabled = bool(window.is_enabled())
+                    self._raise_if_task_stopped()
                     result.append({"title": title[:160], "visible": True,
-                                   "enabled": bool(window.is_enabled())})
+                                   "enabled": enabled})
                     if len(result) >= limit:
                         break
+                except TaskCancelledError:
+                    raise
                 except Exception:
                     continue
             self._raise_if_task_stopped()
@@ -350,9 +365,16 @@ class WindowsDesktopBackend:
             for window in self._desktop(backend="uia").windows():
                 self._raise_if_task_stopped()
                 try:
-                    if ((window.window_text() or "").strip().casefold() == title.casefold()
-                            and window.is_visible() and window.is_enabled()):
+                    window_title = (window.window_text() or "").strip().casefold()
+                    self._raise_if_task_stopped()
+                    visible = window.is_visible()
+                    self._raise_if_task_stopped()
+                    enabled = window.is_enabled()
+                    self._raise_if_task_stopped()
+                    if window_title == title.casefold() and visible and enabled:
                         matches.append(window)
+                except TaskCancelledError:
+                    raise
                 except Exception:
                     continue
             self._raise_if_task_stopped()
