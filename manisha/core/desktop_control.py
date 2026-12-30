@@ -163,7 +163,7 @@ class DesktopController:
             "select_option": isinstance(value, str) and bool(value.strip()) and len(value) <= 120,
             "set_checkbox": isinstance(value, bool),
             "select_radio": value is None,
-            "set_value": isinstance(value, str) and bool(value) and len(value) <= 4000 and "\\x00" not in value,
+            "set_value": isinstance(value, str) and bool(value) and len(value) <= 4000 and "\x00" not in value,
         }
         if operation not in allowed or not allowed[operation]:
             raise DesktopControlError("This UI Automation control operation is not supported or has invalid input.")

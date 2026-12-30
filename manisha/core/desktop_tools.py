@@ -335,7 +335,7 @@ def register_desktop_tools(registry, controller, *, user_request):
         title = payload["title"].strip()
         if not title:
             raise DesktopControlError("A window title is required.")
-        if not re.search(r"\\b(open|switch|activate|focus|bring)\\b", request, re.IGNORECASE):
+        if not re.search(r"\b(open|switch|activate|focus|bring)\b", request, re.IGNORECASE):
             raise DesktopControlError("The user must request opening or switching to an application.")
         controller.activate_window(title)
         return {"action": "activate_window", "title": title}
@@ -345,7 +345,7 @@ def register_desktop_tools(registry, controller, *, user_request):
         name, value = payload["control_name"].strip(), payload["value"]
         if not name:
             raise DesktopControlError("A visible editable field name is required.")
-        if not re.search(r"\\b(fill|enter|type|set)\\b", request, re.IGNORECASE):
+        if not re.search(r"\b(fill|enter|type|set)\b", request, re.IGNORECASE):
             raise DesktopControlError("The user must request entering or setting a field value.")
         matches = [
             item for item in controller.inspect_controls(query=name, limit=40)

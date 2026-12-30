@@ -193,3 +193,41 @@ def test_windows_backend_refuses_control_type_mismatch():
     backend = make_windows_backend(control)
     with pytest.raises(DesktopControlError, match="does not match"):
         backend.operate_control("Language", "select_option", "English")
+
+
+class FakeEditableUIAControl:
+    def __init__(self, password=False):
+        self.element_info = type("Info", (), {"name": "Email address", "control_type": "Edit"})()
+        self.password = password
+        self.value = ""
+
+    def is_visible(self):
+        return True
+
+    def is_enabled(self):
+        return True
+
+    def is_password(self):
+        return self.password
+
+    def set_edit_text(self, value):
+        self.value = value
+
+    def window_text(self):
+        return self.value
+
+
+def test_windows_backend_sets_and_verifies_non_password_edit_field():
+    control = FakeEditableUIAControl(password=False)
+    backend = make_windows_backend(control)
+    backend.operate_control("Email address", "set_value", "ronak@example.com")
+    assert control.value == "ronak@example.com"
+
+
+@pytest.mark.parametrize("password_state", [True, None])
+def test_windows_backend_refuses_password_or_unknown_edit_field(password_state):
+    control = FakeEditableUIAControl(password=password_state)
+    backend = make_windows_backend(control)
+    with pytest.raises(DesktopControlError, match="cannot verify"):
+        backend.operate_control("Email address", "set_value", "blocked")
+    assert control.value == ""

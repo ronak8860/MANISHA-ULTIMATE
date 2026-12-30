@@ -95,7 +95,9 @@ def test_registers_all_desktop_tools_with_closed_schemas():
         "desktop.click", "desktop.press_key", "desktop.scroll", "desktop.type_text",
         "desktop.inspect_screen", "desktop.click_element", "desktop.open_url",
         "desktop.read_browser_page", "desktop.open_browser_link", "desktop.fill_browser_field",
-        "desktop.select_browser_option", "desktop.set_browser_checkbox", "desktop.select_browser_radio"
+        "desktop.select_browser_option", "desktop.set_browser_checkbox", "desktop.select_browser_radio",
+        "desktop.move_mouse", "desktop.double_click", "desktop.drag",
+        "desktop.list_windows", "desktop.activate_window", "desktop.set_control_value"
     }
 
 
@@ -449,7 +451,7 @@ def test_extended_desktop_tools_dispatch_bounded_actions_without_repeat_approval
     assert call(registry, "desktop.list_windows", {}, session)["result"]["windows"][0]["title"] == "Notepad"
     assert call(registry, "desktop.activate_window", {"title": "Notepad"}, session)["status"] == "success"
     assert call(registry, "desktop.set_control_value", {
-        "control_name": "Search", "value": "invoice 123"
+        "control_name": "Email address", "value": "invoice 123"
     }, session)["status"] == "success"
 
 
