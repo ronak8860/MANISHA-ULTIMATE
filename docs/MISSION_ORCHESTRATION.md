@@ -19,3 +19,10 @@
 - Existing registered tool permission checks remain authoritative for any handler that invokes a tool.
 - Specialist result fields named like credentials, authorization headers, cookies, sessions, tokens or secrets are redacted before persistence. Result payloads remain size-limited.
 - Real external connectors and production warehouse mutations remain out of scope until individually integrated and tested.
+
+
+## Recovery and explicit retry controls
+- A stale RUNNING mission can be recovered only through the explicit recovery action, with the exact mission ID named in the original user request. Recovery pauses the mission and marks only in-flight steps INTERRUPTED; it never replays work.
+- An interrupted step can be reset for retry only while its mission is PAUSED. The retry action requires the original user request to explicitly name both the exact mission ID and exact step ID, and to request retry/rerun/repeat.
+- Identifier matching uses complete tokens so a number or step name embedded inside a larger identifier does not count as authorization.
+- Mission execution checks both Emergency Stop and task-session revocation at each step boundary. If the session is inactive before a step starts, that step remains PENDING rather than being incorrectly marked as an uncertain in-flight action.
