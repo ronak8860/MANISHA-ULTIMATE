@@ -497,3 +497,15 @@ def test_action_scope_must_be_a_string_and_unknown_metadata_is_not_accepted():
                           "additionalProperties": False},
             action={"kind": "read", "scope": ["local"]}, handler=lambda payload: None,
         )
+
+
+def test_schema_rejects_non_finite_numeric_enum_values():
+    registry = ToolRegistry()
+    with pytest.raises(ValueError, match="invalid value"):
+        registry.register(
+            name="metrics.enum", description="Non-finite enum",
+            input_schema={"type": "object", "properties": {
+                "value": {"type": "number", "enum": [float("nan")]}},
+                "required": [], "additionalProperties": False},
+            action={"kind": "read", "scope": "local"}, handler=lambda payload: None,
+        )
