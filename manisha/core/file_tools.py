@@ -91,6 +91,15 @@ class FileTools:
         content = re.sub(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*", "Bearer [REDACTED]", content)
         content = re.sub(r"\b(?:sk-[A-Za-z0-9_-]{16,}|gsk_[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,})\b", "[REDACTED]", content)
         content = re.sub(r"(?i)\bOTP\s+(?:is\s+)?[:=]?\s*\d{4,8}\b", "OTP [REDACTED]", content)
+        content = re.sub(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b", "[REDACTED]", content)
+        content = re.sub(r"\bAIza[0-9A-Za-z_-]{35}\b", "[REDACTED]", content)
+        content = re.sub(r"\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\b", "[REDACTED]", content)
+        content = re.sub(
+            r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----",
+            "[REDACTED]",
+            content,
+            flags=re.DOTALL,
+        )
         return content
 
     @staticmethod
