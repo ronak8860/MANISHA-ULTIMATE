@@ -204,3 +204,183 @@ def test_active_control_scan_checks_stop_after_descendant_enumeration():
     with pytest.raises(TaskCancelledError, match="user_cancelled"):
         backend.inspect_controls()
     assert calls == ["descendants"]
+
+
+def test_controller_click_rechecks_authorization_after_screen_size_lookup():
+    session = TaskSession()
+    calls = []
+
+    class Backend:
+        def screen_size(self):
+            session.stop("emergency_stop")
+            return 100, 100
+        def click(self, *args):
+            calls.append("click")
+
+    controller = __import__(
+        "manisha.core.desktop_control", fromlist=["DesktopController"]
+    ).DesktopController(Backend(), task_session=session, full_control_enabled=True)
+    with pytest.raises(TaskCancelledError, match="emergency_stop"):
+        controller.click(10, 10)
+    assert calls == []
+
+
+@pytest.mark.parametrize("method,args", [
+    ("move_mouse", (10, 10)),
+    ("double_click", (10, 10)),
+    ("drag", (0, 0, 10, 10)),
+])
+def test_coordinate_actions_recheck_authorization_after_screen_size_lookup(method, args):
+    session = TaskSession()
+    calls = []
+
+    class Backend:
+        def screen_size(self):
+            session.stop("user_cancelled")
+            return 100, 100
+        def __getattr__(self, name):
+            return lambda *args, **kwargs: calls.append(name)
+
+    from manisha.core.desktop_control import DesktopController
+    controller = DesktopController(Backend(), task_session=session, full_control_enabled=True)
+    with pytest.raises(TaskCancelledError, match="user_cancelled"):
+        getattr(controller, method)(*args)
+    assert calls == []
+
+
+def test_activate_window_rechecks_authorization_after_window_listing():
+    session = TaskSession()
+    calls = []
+
+    class Backend:
+        def list_windows(self, limit):
+            session.stop("emergency_stop")
+            return [{"title": "Notepad", "visible": True, "enabled": True}]
+        def activate_window(self, title):
+            calls.append(title)
+
+    from manisha.core.desktop_control import DesktopController
+    controller = DesktopController(Backend(), task_session=session, full_control_enabled=True)
+    with pytest.raises(TaskCancelledError, match="emergency_stop"):
+        controller.activate_window("Notepad")
+    assert calls == []
+
+
+def test_windows_backend_screen_size_checks_stop_before_device_query():
+    session = TaskSession()
+    session.stop("user_cancelled")
+    calls = []
+
+    class Device:
+        def size(self):
+            calls.append("size")
+            return type("Size", (), {"width": 100, "height": 100})()
+
+    backend = make_backend(Device(), session)
+    with pytest.raises(TaskCancelledError, match="user_cancelled"):
+        backend.screen_size()
+    assert calls == []
+
+
+def test_windows_backend_screen_size_checks_stop_after_device_query():
+    session = TaskSession()
+    calls = []
+
+    class Device:
+        def size(self):
+            calls.append("size")
+            session.stop("emergency_stop")
+            return type("Size", (), {"width": 100, "height": 100})()
+
+    backend = make_backend(Device(), session)
+    with pytest.raises(TaskCancelledError, match="emergency_stop"):
+        backend.screen_size()
+    assert calls == ["size"]
+
+
+def test_window_listing_stops_after_title_read_before_visibility_check():
+    session = TaskSession()
+    calls = []
+
+    class Window:
+        def window_text(self):
+            session.stop("emergency_stop")
+            return "Notepad"
+        def is_visible(self):
+            calls.append("visible")
+            return True
+
+    backend = make_backend(object(), session)
+    backend._desktop = lambda backend: type(
+        "Desktop", (), {"windows": lambda self: [Window()]}
+    )()
+    with pytest.raises(TaskCancelledError, match="emergency_stop"):
+        backend.list_windows()
+    assert calls == []
+
+
+def test_window_listing_stops_after_visibility_check_before_enabled_check():
+    session = TaskSession()
+    calls = []
+
+    class Window:
+        def window_text(self):
+            return "Notepad"
+        def is_visible(self):
+            session.stop("user_cancelled")
+            return True
+        def is_enabled(self):
+            calls.append("enabled")
+            return True
+
+    backend = make_backend(object(), session)
+    backend._desktop = lambda backend: type(
+        "Desktop", (), {"windows": lambda self: [Window()]}
+    )()
+    with pytest.raises(TaskCancelledError, match="user_cancelled"):
+        backend.list_windows()
+    assert calls == []
+
+
+def test_window_activation_stops_after_title_read_before_visibility_check():
+    session = TaskSession()
+    calls = []
+
+    class Window:
+        def window_text(self):
+            session.stop("emergency_stop")
+            return "Notepad"
+        def is_visible(self):
+            calls.append("visible")
+            return True
+
+    backend = make_backend(object(), session)
+    backend._desktop = lambda backend: type(
+        "Desktop", (), {"windows": lambda self: [Window()]}
+    )()
+    with pytest.raises(TaskCancelledError, match="emergency_stop"):
+        backend.activate_window("Notepad")
+    assert calls == []
+
+
+def test_window_activation_stops_after_visibility_check_before_enabled_check():
+    session = TaskSession()
+    calls = []
+
+    class Window:
+        def window_text(self):
+            return "Notepad"
+        def is_visible(self):
+            session.stop("user_cancelled")
+            return True
+        def is_enabled(self):
+            calls.append("enabled")
+            return True
+
+    backend = make_backend(object(), session)
+    backend._desktop = lambda backend: type(
+        "Desktop", (), {"windows": lambda self: [Window()]}
+    )()
+    with pytest.raises(TaskCancelledError, match="user_cancelled"):
+        backend.activate_window("Notepad")
+    assert calls == []
