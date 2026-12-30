@@ -43,6 +43,52 @@ def _validate_step_id(step_id):
         raise ValueError("Step ID must be a 1–64 character identifier.")
 
 
+def _encode_bounded_json(value, *, max_bytes, label):
+    """Validate JSON data iteratively before serialization to bound CPU and recursion."""
+    pending = [(value, 0)]
+    visited = 0
+    while pending:
+        item, depth = pending.pop()
+        visited += 1
+        if visited > 4096 or depth > 8:
+            raise ValueError(f"{label} must be bounded JSON-compatible data.")
+        if item is None or isinstance(item, (bool, int)):
+            continue
+        if isinstance(item, float):
+            import math
+            if not math.isfinite(item):
+                raise ValueError(f"{label} must be bounded JSON-compatible data.")
+            continue
+        if isinstance(item, str):
+            if len(item) > 50000:
+                raise ValueError(f"{label} must be bounded JSON-compatible data.")
+            continue
+        if isinstance(item, dict):
+            if len(item) > 128:
+                raise ValueError(f"{label} must be bounded JSON-compatible data.")
+            for key, child in item.items():
+                if not isinstance(key, str) or len(key) > 50000:
+                    raise ValueError(f"{label} must be bounded JSON-compatible data.")
+                pending.append((child, depth + 1))
+            continue
+        if isinstance(item, list):
+            if len(item) > 256:
+                raise ValueError(f"{label} must be bounded JSON-compatible data.")
+            pending.extend((child, depth + 1) for child in item)
+            continue
+        raise ValueError(f"{label} must be bounded JSON-compatible data.")
+    try:
+        encoded = json.dumps(
+            value, ensure_ascii=False, allow_nan=False, sort_keys=True,
+            separators=(",", ":"),
+        )
+    except (TypeError, ValueError, RecursionError) as exc:
+        raise ValueError(f"{label} must be bounded JSON-compatible data.") from exc
+    if len(encoded.encode("utf-8")) > max_bytes:
+        raise ValueError(f"{label} exceeds the {max_bytes // 1024} KB size limit.")
+    return encoded
+
+
 def _synchronized(method):
     """Serialize access to the shared SQLite connection across UI and worker threads."""
     @wraps(method)
@@ -228,12 +274,9 @@ class MissionStore:
                 raise ValueError(f"Mission step {step_id} needs specialist and capability names.")
             if not isinstance(payload, dict):
                 raise ValueError(f"Mission step {step_id} input must be an object.")
-            try:
-                encoded = json.dumps(payload, ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":"))
-            except (TypeError, ValueError) as exc:
-                raise ValueError("Mission step input must contain finite JSON-compatible values.") from exc
-            if len(encoded.encode("utf-8")) > 16 * 1024:
-                raise ValueError("Mission step input exceeds the 16 KB size limit.")
+            encoded = _encode_bounded_json(
+                payload, max_bytes=16 * 1024, label="Mission step input"
+            )
             dependencies = step.get("depends_on", [])
             if not isinstance(dependencies, list) or len(dependencies) > 99:
                 raise ValueError(f"Mission step {step_id} has invalid dependencies.")
@@ -461,12 +504,12 @@ class MissionStore:
         _validate_step_id(step_id)
         if (result is None) == (error is None):
             raise ValueError("Provide exactly one of result or error.")
-        try:
-            result_json = json.dumps(result, ensure_ascii=False, allow_nan=False) if error is None else None
-        except (TypeError, ValueError) as exc:
-            raise ValueError("Step result must be finite JSON-compatible data.") from exc
-        if result_json is not None and len(result_json.encode("utf-8")) > 64 * 1024:
-            raise ValueError("Step result exceeds the 64 KB storage limit.")
+        result_json = (
+            _encode_bounded_json(
+                result, max_bytes=64 * 1024, label="Step result"
+            )
+            if error is None else None
+        )
         if error is not None and (not isinstance(error, str) or not error.strip() or len(error) > 2000):
             raise ValueError("Step error must be non-empty text up to 2000 characters.")
         clean_error = error.strip() if error is not None else None
