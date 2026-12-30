@@ -925,6 +925,7 @@ class App:
             self._button(
                 actions, label, lambda target=status: self.transition_selected_mission(target)
             ).pack(side="left", padx=(0, 5))
+        self._button(actions, "Retry interrupted step", self.retry_selected_interrupted_step).pack(side="left", padx=(0, 5))
         self._button(actions, "Refresh", self.refresh_missions).pack(side="right")
         self.refresh_missions()
 
@@ -990,9 +991,10 @@ class App:
                 "", "end",
                 values=(stamp, event["event_type"].replace("_", " ").title(), detail),
             )
+        interrupted_steps = []
         for step in self.missions.list_step_runs(mission_id):
             stamp = step["updated_at"].replace("T", " ")[:16]
-            detail = f"{step['title']} · attempts {step['attempts']}"
+            detail = f"{step['step_id']} · {step['title']} · attempts {step['attempts']}"
             if step["error"]:
                 detail += " · " + step["error"][:100]
             elif step["result"] is not None:
@@ -1000,6 +1002,51 @@ class App:
             self.mission_events.insert(
                 "", "end", values=(stamp, f"Step {step['status']}", detail),
             )
+            if step["status"] == "INTERRUPTED":
+                interrupted_steps.append(step["step_id"])
+        if interrupted_steps:
+            self.mission_detail.configure(
+                text=(
+                    f"#{mission['id']} · {mission['title']}\\nStatus: {mission['status']}\\n"
+                    "WARNING: A step was interrupted; its external outcome may be uncertain. "
+                    "Review the target app before retrying."
+                )
+            )
+
+    def retry_selected_interrupted_step(self):
+        mission_id = self._selected_mission_id()
+        if mission_id is None:
+            messagebox.showinfo("Mission Control", "Select a mission first.")
+            return
+        interrupted = [
+            step for step in self.missions.list_step_runs(mission_id)
+            if step["status"] == "INTERRUPTED"
+        ]
+        if not interrupted:
+            messagebox.showinfo("Mission Control", "This mission has no interrupted steps.")
+            return
+        if len(interrupted) != 1:
+            messagebox.showwarning(
+                "Review interrupted steps",
+                "More than one step has an uncertain outcome. Review them individually before retrying.",
+            )
+            return
+        step = interrupted[0]
+        confirmed = messagebox.askyesno(
+            "Confirm interrupted-step retry",
+            f"Step: {step['step_id']} · {step['title']}\\n\\n"
+            "The previous attempt may already have changed an external app or file. "
+            "Check its outcome first. Retry only if repeating the action is safe.\\n\\n"
+            "Reset this step so it can be run again?",
+        )
+        if not confirmed:
+            return
+        try:
+            self.missions.reset_interrupted_step(mission_id, step["step_id"])
+            self.refresh_missions(select_id=mission_id)
+            self.status.configure(text="● STEP RETRY AUTHORIZED", fg=GREEN)
+        except (KeyError, ValueError) as exc:
+            messagebox.showwarning("Retry not authorized", str(exc))
 
     def transition_selected_mission(self, target_status):
         mission_id = self._selected_mission_id()
