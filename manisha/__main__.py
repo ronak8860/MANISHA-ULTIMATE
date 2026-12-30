@@ -1034,13 +1034,9 @@ class App:
         step = interrupted[0]
         confirmed = messagebox.askyesno(
             "Confirm interrupted-step retry",
-            f"Step: {step['step_id']} · {step['title']}
-
-"
+            f"Step: {step['step_id']} · {step['title']}\\n\\n"
             "The previous attempt may already have changed an external app or file. "
-            "Check its outcome first. Retry only if repeating the action is safe.
-
-"
+            "Check its outcome first. Retry only if repeating the action is safe.\\n\\n"
             "Reset this step so it can be run again?",
         )
         if not confirmed:
