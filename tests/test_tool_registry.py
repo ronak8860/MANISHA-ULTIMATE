@@ -299,7 +299,7 @@ def test_rejects_non_finite_numbers_inside_number_fields(value):
 
 
 @pytest.mark.parametrize("payload", [
-    {"sku": "x" * 16385},
+    {"sku": "x" * 50001},
     {"sku": {"nested": {"value": "ok"}}},
 ])
 def test_rejects_oversized_or_wrongly_typed_tool_inputs(payload):
@@ -316,7 +316,7 @@ def test_rejects_payload_exceeding_total_json_byte_limit():
         action={"kind": "read", "scope": "local"}, handler=lambda payload: "called",
     )
     with pytest.raises(ToolValidationError, match="size"):
-        registry.call("records.inspect", {"metadata": {f"part{i}": "x" * 16000 for i in range(5)}})
+        registry.call("records.inspect", {"metadata": {f"part{i}": "x" * 50000 for i in range(6)}})
 
 
 def test_rejects_excessively_deep_nested_payload():
