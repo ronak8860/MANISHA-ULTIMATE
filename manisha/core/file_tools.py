@@ -3,6 +3,22 @@ from pathlib import Path
 import re
 import shutil
 
+SENSITIVE_FILE_NAMES = {
+    ".env", ".env.local", ".env.production", "credentials",
+    "credentials.json", "secrets", "secrets.json", "id_rsa", "id_ed25519",
+}
+SENSITIVE_SUFFIXES = {".pem", ".p12", ".pfx", ".key", ".keystore"}
+MAX_COPY_BYTES = 50_000_000
+
+
+def _is_sensitive_file(path):
+    name = path.name.casefold()
+    return (
+        name in SENSITIVE_FILE_NAMES or name.startswith(".env.")
+        or "credential" in name or "secret" in name
+        or path.suffix.casefold() in SENSITIVE_SUFFIXES
+    )
+
 
 class FileTools:
     """Small, explicit-path file operations intended for permission-gated tools."""
@@ -34,19 +50,18 @@ class FileTools:
         source = Path(path)
         if source.is_symlink() or not source.is_file():
             raise ValueError("Path must be an existing regular file, not a symbolic link.")
-        name = source.name.casefold()
-        sensitive_names = {
-            ".env", ".env.local", ".env.production", "credentials",
-            "credentials.json", "secrets", "secrets.json", "id_rsa", "id_ed25519",
-        }
-        if (name in sensitive_names or name.startswith(".env.")
-                or "credential" in name or "secret" in name
-                or source.suffix.casefold() in {".pem", ".p12", ".pfx", ".key", ".keystore"}):
+        if _is_sensitive_file(source):
             raise PermissionError("Credential and private-key files cannot be read by MANISHA.")
         if source.stat().st_size > max_bytes:
             raise ValueError(f"File exceeds the {max_bytes}-byte size limit.")
         try:
-            content = source.read_text(encoding="utf-8")
+            # Read at most one byte beyond the configured limit so a file that
+            # grows after stat() cannot cause an unbounded allocation.
+            with source.open("rb") as stream:
+                raw = stream.read(max_bytes + 1)
+            if len(raw) > max_bytes:
+                raise ValueError(f"File exceeds the {max_bytes}-byte size limit.")
+            content = raw.decode("utf-8")
         except UnicodeDecodeError as exc:
             raise ValueError("File is not valid UTF-8 text.") from exc
 
@@ -63,11 +78,17 @@ class FileTools:
         return content
 
     @staticmethod
-    def copy_file(source, destination):
+    def copy_file(source, destination, max_bytes=MAX_COPY_BYTES):
         source_path = Path(source)
         destination_path = Path(destination)
+        if isinstance(max_bytes, bool) or not isinstance(max_bytes, int) or not 1 <= max_bytes <= MAX_COPY_BYTES:
+            raise ValueError(f"Copy size limit must be between 1 and {MAX_COPY_BYTES} bytes.")
         if source_path.is_symlink() or not source_path.is_file():
             raise ValueError("Source must be an existing regular file.")
+        if _is_sensitive_file(source_path):
+            raise PermissionError("Credential and private-key files cannot be copied by MANISHA.")
+        if source_path.stat().st_size > max_bytes:
+            raise ValueError(f"Source exceeds the {max_bytes}-byte copy size limit.")
         if destination_path.name in {"", ".", ".."}:
             raise ValueError("Destination must name a new file.")
         if not destination_path.parent.is_dir() or destination_path.parent.is_symlink():
@@ -80,10 +101,19 @@ class FileTools:
         # Exclusive creation prevents accidental overwrite and handles races.
         created_destination = False
         try:
+            copied = 0
             with source_path.open("rb") as source_stream:
                 with destination_path.open("xb") as target_stream:
                     created_destination = True
-                    shutil.copyfileobj(source_stream, target_stream)
+                    while True:
+                        chunk = source_stream.read(min(1024 * 1024, max_bytes - copied + 1))
+                        if not chunk:
+                            break
+                        copied += len(chunk)
+                        if copied > max_bytes:
+                            raise ValueError(f"Source exceeds the {max_bytes}-byte copy size limit.")
+                        target_stream.write(chunk)
+                    target_stream.flush()
             shutil.copystat(source_path, destination_path, follow_symlinks=False)
         except Exception:
             # Never remove a pre-existing destination when exclusive creation fails.

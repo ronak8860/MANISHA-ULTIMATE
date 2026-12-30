@@ -57,17 +57,24 @@ class SettingsStore:
         data["memory_context_enabled"] = "true" if data["memory_context_enabled"].casefold() in {"1", "true", "yes", "on"} else "false"
         if not data["model"]:
             raise ValueError("Model name is required.")
+        if (len(data["provider"]) > 128 or len(data["model"]) > 200
+                or len(data["base_url"]) > 2048):
+            raise ValueError("Provider settings length exceeds the allowed limit.")
+        if api_key and (len(api_key) > 4096 or any(ch in api_key for ch in (chr(10), chr(13), chr(0)))):
+            raise ValueError("API key length or format is invalid.")
         data["base_url"] = self._validate_url(data["base_url"])
         if not data["provider"]:
             raise ValueError("Provider name is required.")
         self.directory.mkdir(parents=True, exist_ok=True)
         temporary = self.path.with_suffix(".tmp")
-        temporary.write_text(json.dumps(data, indent=2), encoding="utf-8")
-        temporary.replace(self.path)
         if api_key.strip():
             if self.secret_backend is None:
                 raise RuntimeError("Secure credential storage is unavailable. Install/configure Windows Credential Manager support.")
+            # Store the secret first: if secure storage fails, do not persist a
+            # provider configuration that appears ready but has no saved key.
             self.secret_backend.set_password("MANISHA", "provider_api_key", api_key.strip())
+        temporary.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        temporary.replace(self.path)
         return data
 
     def get_api_key(self):

@@ -7,8 +7,14 @@ from pathlib import Path
 
 def create_database_backup(source_path, destination_path):
     """Create a consistent SQLite backup without modifying or overwriting either file."""
-    source = Path(source_path).expanduser().resolve()
-    destination = Path(destination_path).expanduser().resolve()
+    source_input = Path(source_path).expanduser()
+    destination_input = Path(destination_path).expanduser()
+    if source_input.is_symlink():
+        raise ValueError("Database source cannot be a symbolic link.")
+    if destination_input.is_symlink():
+        raise ValueError("Backup destination cannot be a symbolic link.")
+    source = source_input.resolve()
+    destination = destination_input.resolve()
     if not source.is_file():
         raise ValueError("The MANISHA database does not exist.")
     if source == destination:
@@ -45,8 +51,14 @@ def create_database_backup(source_path, destination_path):
 
 def restore_database_backup(backup_path, destination_path):
     """Restore a verified backup to a NEW file; never replace the live database."""
-    backup = Path(backup_path).expanduser().resolve()
-    destination = Path(destination_path).expanduser().resolve()
+    backup_input = Path(backup_path).expanduser()
+    destination_input = Path(destination_path).expanduser()
+    if backup_input.is_symlink():
+        raise ValueError("Backup source cannot be a symbolic link.")
+    if destination_input.is_symlink():
+        raise ValueError("Recovery destination cannot be a symbolic link.")
+    backup = backup_input.resolve()
+    destination = destination_input.resolve()
     verify_database_integrity(backup)
     if backup == destination:
         raise ValueError("Recovery destination must be different from the selected backup.")
@@ -85,7 +97,10 @@ def restore_database_backup(backup_path, destination_path):
 
 def verify_database_integrity(database_path):
     """Check a SQLite database read-only and report its path, size and integrity."""
-    database = Path(database_path).expanduser().resolve()
+    database_input = Path(database_path).expanduser()
+    if database_input.is_symlink():
+        raise ValueError("Database cannot be a symbolic link.")
+    database = database_input.resolve()
     if not database.is_file():
         raise ValueError("The selected database does not exist.")
 
