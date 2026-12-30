@@ -23,6 +23,7 @@ _MAX_TRANSCRIPT_LENGTH = 16384
 _MAX_ACTIVE_SECONDS = 3600
 _MIN_SAMPLE_RATE = 8000
 _MAX_SAMPLE_RATE = 48000
+_MAX_AUDIO_CHUNK_BYTES = 65536
 
 
 def _wake_variants(wake_word):
@@ -176,22 +177,7 @@ class VoskWakeWordListener:
                     break
 
             def audio_callback(indata, frames, callback_time, status):
-                if self._stop.is_set():
-                    return
-                try:
-                    chunk = bytes(indata)
-                    self._audio.put_nowait(chunk)
-                except queue.Full:
-                    try:
-                        self._audio.get_nowait()
-                    except queue.Empty:
-                        pass
-                    try:
-                        self._audio.put_nowait(chunk)
-                    except queue.Full:
-                        pass
-                except Exception as exc:
-                    self.last_error = f"Audio callback failed: {exc.__class__.__name__}"
+                self._enqueue_audio(indata)
 
             stream = sd.RawInputStream(
                 samplerate=self.sample_rate, blocksize=8000, device=self.device,
@@ -219,6 +205,31 @@ class VoskWakeWordListener:
                 except Exception:
                     pass
                 raise
+
+    def _enqueue_audio(self, indata):
+        """Queue one bounded audio chunk, dropping the oldest chunk on overflow."""
+        if self._stop.is_set():
+            return False
+        try:
+            if len(indata) > _MAX_AUDIO_CHUNK_BYTES:
+                self.last_error = "Audio chunk exceeded the supported size."
+                return False
+            chunk = bytes(indata)
+            self._audio.put_nowait(chunk)
+            return True
+        except queue.Full:
+            try:
+                self._audio.get_nowait()
+            except queue.Empty:
+                pass
+            try:
+                self._audio.put_nowait(chunk)
+                return True
+            except queue.Full:
+                return False
+        except Exception as exc:
+            self.last_error = f"Audio callback failed: {exc.__class__.__name__}"
+            return False
 
     def _consume(self, recognizer):
         while not self._stop.is_set():
