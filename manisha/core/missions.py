@@ -235,11 +235,13 @@ class MissionStore:
             if len(encoded.encode("utf-8")) > 16 * 1024:
                 raise ValueError("Mission step input exceeds the 16 KB size limit.")
             dependencies = step.get("depends_on", [])
-            if (not isinstance(dependencies, list) or len(dependencies) > 99
-                    or len(set(dependencies)) != len(dependencies)
-                    or any(not isinstance(item, str) or item not in seen - {step_id}
-                           for item in dependencies)):
+            if not isinstance(dependencies, list) or len(dependencies) > 99:
                 raise ValueError(f"Mission step {step_id} has invalid dependencies.")
+            if any(not isinstance(item, str) or item not in seen - {step_id}
+                   for item in dependencies):
+                raise ValueError(f"Mission step {step_id} has invalid dependencies.")
+            if len(set(dependencies)) != len(dependencies):
+                raise ValueError(f"Mission step {step_id} has duplicate dependencies.")
             encoded_dependencies = json.dumps(
                 dependencies, ensure_ascii=False, separators=(",", ":")
             )
