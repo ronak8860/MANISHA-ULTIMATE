@@ -16,6 +16,24 @@ _MAX_TEAM_RESULT_CHARS = 4_000
 _MAX_TEAM_QA_CONTEXT_CHARS = 10_000
 _MAX_TEAM_SPECIALISTS = 3
 
+_SECRET_ASSIGNMENT = __import__("re").compile(
+    r"""(?i)(["']?(?:api[_-]?key|access[_-]?token|refresh[_-]?token|password|passwd|passphrase|secret|credential|authorization|cookie|session|otp|cvv|card[_-]?number)["']?\s*[:=]\s*["']?)([^"'\r\n,;}\]]+)"""
+)
+_BEARER_SECRET = __import__("re").compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*")
+_KNOWN_TOKEN = __import__("re").compile(
+    r"\b(?:sk-[A-Za-z0-9_-]{16,}|gsk_[A-Za-z0-9_-]{16,}|"
+    r"gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{10,})\b"
+)
+_OTP_SECRET = __import__("re").compile(r"(?i)\bOTP\s*(?:is|:|=)\s*\d{4,8}\b")
+
+
+def _redact_sensitive_text(value):
+    """Redact credential-like assignments and common token formats before provider calls."""
+    safe = _SECRET_ASSIGNMENT.sub(r"\1[REDACTED]", value)
+    safe = _BEARER_SECRET.sub("Bearer [REDACTED]", safe)
+    safe = _KNOWN_TOKEN.sub("[REDACTED]", safe)
+    return _OTP_SECRET.sub("OTP [REDACTED]", safe)
+
 SPECIALISTS = {
     "research": ("Research Analyst", "Research the supplied question, distinguish verified facts from assumptions, identify uncertainty, and provide concise cited-source placeholders only when sources are supplied. Never invent sources."),
     "coding": ("Software Engineer", "Analyze the requested software change, propose maintainable implementation steps and code where useful. Do not claim code was executed or files changed."),
@@ -56,9 +74,11 @@ def register_specialist_tools(registry, settings, api_key, *, timeout=35):
                 + task + "\n\nUNTRUSTED TASK CONTEXT:\n" + context
             )},
         ]
+        messages[1]["content"] = _redact_sensitive_text(messages[1]["content"])
         result = chat_completion(settings, api_key, messages, timeout=timeout)
         if not isinstance(result, str):
             raise ValueError("Specialist returned an invalid response.")
+        result = _redact_sensitive_text(result)
         return {
             "specialist": role, "role": role_title, "analysis": result[:result_limit],
             "independent_model_call": True, "tools_available": False,

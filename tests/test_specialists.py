@@ -148,3 +148,38 @@ def test_team_marks_output_partial_when_final_qa_fails(monkeypatch):
     assert result["status"] == "success"
     assert result["result"]["status"] == "partial"
     assert result["result"]["qa_review"]["status"] == "failed"
+
+
+
+def test_specialist_redacts_secrets_from_task_and_context_before_provider_call(monkeypatch):
+    captured = {}
+
+    def fake_chat(settings, key, messages, timeout=45):
+        captured["content"] = messages[1]["content"]
+        return "The result is safe."
+    monkeypatch.setattr("manisha.core.specialists.chat_completion", fake_chat)
+    registry = register_specialist_tools(ToolRegistry(), {"model": "test"}, "provider-key")
+    result = registry.call("specialist.research", {
+        "task": "Review api_key=top-secret-task-value and continue.",
+        "context": "Authorization: Bearer abcdefghijklmnopqrstuvwxyz0123456789; OTP is 123456; sk-abcdefghijklmnopqr",
+    }, autonomy_level=1)
+
+    assert result["status"] == "success"
+    assert "top-secret-task-value" not in captured["content"]
+    assert "abcdefghijklmnopqrstuvwxyz0123456789" not in captured["content"]
+    assert "123456" not in captured["content"]
+    assert "sk-abcdefghijklmnopqr" not in captured["content"]
+    assert captured["content"].count("[REDACTED]") >= 4
+
+
+def test_specialist_redacts_secrets_returned_by_provider(monkeypatch):
+    monkeypatch.setattr(
+        "manisha.core.specialists.chat_completion",
+        lambda *args, **kwargs: "api_key=provider-echo-secret; Bearer abcdefghijklmnopqrstuvwxyz0123456789",
+    )
+    registry = register_specialist_tools(ToolRegistry(), {"model": "test"}, "provider-key")
+    result = registry.call("specialist.qa", {"task": "Review result"}, autonomy_level=1)
+    analysis = result["result"]["analysis"]
+    assert "provider-echo-secret" not in analysis
+    assert "abcdefghijklmnopqrstuvwxyz0123456789" not in analysis
+    assert "[REDACTED]" in analysis
