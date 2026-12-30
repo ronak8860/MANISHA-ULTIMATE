@@ -207,6 +207,180 @@ class DocumentTools:
         except Exception as exc:
             raise ValueError("The Word document could not be read or is damaged.") from exc
 
+
+    @staticmethod
+    def _validated_blocks(blocks):
+        """Validate bounded semantic blocks shared by formatted PDF and DOCX output."""
+        if not isinstance(blocks, list) or not 1 <= len(blocks) <= 200:
+            raise ValueError("Formatted content must contain between 1 and 200 blocks.")
+        allowed = {"paragraph", "heading1", "heading2", "bullet", "numbered", "table"}
+        total = 0
+        normalized = []
+        for block in blocks:
+            if not isinstance(block, dict) or set(block) - {"type", "text", "rows"}:
+                raise ValueError("Each formatted block must contain only type, text or rows.")
+            kind = block.get("type")
+            if kind not in allowed:
+                raise ValueError("Unsupported document block type.")
+            if kind == "table":
+                rows = block.get("rows")
+                if not isinstance(rows, list) or not 1 <= len(rows) <= 100:
+                    raise ValueError("A table must contain 1 to 100 rows.")
+                if any(not isinstance(row, list) or not 1 <= len(row) <= 20
+                       or any(not isinstance(cell, str) for cell in row) for row in rows):
+                    raise ValueError("Table rows must contain 1 to 20 text cells.")
+                width = len(rows[0])
+                if any(len(row) != width for row in rows):
+                    raise ValueError("Every table row must have the same number of cells.")
+                total += sum(len(cell) for row in rows for cell in row)
+                normalized.append({"type": kind, "rows": rows})
+            else:
+                value = block.get("text")
+                if not isinstance(value, str) or len(value) > 5000:
+                    raise ValueError("Each document text block must be text of at most 5,000 characters.")
+                total += len(value)
+                normalized.append({"type": kind, "text": value})
+        if total > MAX_TEXT_CHARS:
+            raise ValueError("Formatted document content exceeds the 50,000 character safety limit.")
+        return normalized
+
+    @staticmethod
+    def create_formatted_docx(destination, title, blocks):
+        """Create a structured Word document with headings, lists and native tables."""
+        target = DocumentTools._output_path(destination, ".docx")
+        if not isinstance(title, str) or len(title) > 300:
+            raise ValueError("Document title must be text of at most 300 characters.")
+        content = DocumentTools._validated_blocks(blocks)
+        from docx import Document
+        document = Document()
+        if title.strip():
+            document.add_heading(title.strip(), level=0)
+        for block in content:
+            kind = block["type"]
+            if kind == "table":
+                rows = block["rows"]
+                table = document.add_table(rows=0, cols=len(rows[0]))
+                table.style = "Table Grid"
+                for row in rows:
+                    cells = table.add_row().cells
+                    for cell, value in zip(cells, row):
+                        cell.text = value
+            elif kind == "heading1":
+                document.add_heading(block["text"], level=1)
+            elif kind == "heading2":
+                document.add_heading(block["text"], level=2)
+            elif kind == "bullet":
+                document.add_paragraph(block["text"], style="List Bullet")
+            elif kind == "numbered":
+                document.add_paragraph(block["text"], style="List Number")
+            else:
+                document.add_paragraph(block["text"])
+        created = False
+        try:
+            with target.open("xb") as output:
+                created = True
+                document.save(output)
+        except Exception:
+            if created:
+                try:
+                    target.unlink(missing_ok=True)
+                except OSError:
+                    pass
+            raise
+        return {"path": str(target), "size_bytes": target.stat().st_size,
+                "blocks_written": len(content), "formatting": "headings_lists_tables"}
+
+    @staticmethod
+    def _unicode_font():
+        """Find a system font with broad Unicode coverage where available."""
+        import os
+        candidates = []
+        if os.name == "nt":
+            fonts = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
+            candidates.extend([fonts / "Nirmala.ttf", fonts / "NirmalaUI.ttf",
+                               fonts / "arial.ttf"])
+        candidates.extend([
+            Path("/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf"),
+            Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+        ])
+        return next((path for path in candidates if path.is_file()), None)
+
+    @staticmethod
+    def create_formatted_pdf(destination, title, blocks):
+        """Create a structured searchable PDF; embed a Unicode font when available."""
+        target = DocumentTools._output_path(destination, ".pdf")
+        if not isinstance(title, str) or len(title) > 300:
+            raise ValueError("Document title must be text of at most 300 characters.")
+        content = DocumentTools._validated_blocks(blocks)
+        from reportlab.lib.pagesizes import A4
+        from reportlab.lib import colors
+        from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+        from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+        from reportlab.pdfbase import pdfmetrics
+        from reportlab.pdfbase.ttfonts import TTFont
+        from xml.sax.saxutils import escape
+        font_path = DocumentTools._unicode_font()
+        font_name = "Helvetica"
+        unicode_available = False
+        if font_path is not None:
+            try:
+                if "MANISHAUnicode" not in pdfmetrics.getRegisteredFontNames():
+                    pdfmetrics.registerFont(TTFont("MANISHAUnicode", str(font_path)))
+                font_name = "MANISHAUnicode"
+                unicode_available = True
+            except Exception:
+                unicode_available = False
+        styles = getSampleStyleSheet()
+        body = ParagraphStyle("MANISHABody", parent=styles["BodyText"], fontName=font_name)
+        heading1 = ParagraphStyle("MANISHAHeading1", parent=styles["Heading1"], fontName=font_name)
+        heading2 = ParagraphStyle("MANISHAHeading2", parent=styles["Heading2"], fontName=font_name)
+        title_style = ParagraphStyle("MANISHATitle", parent=styles["Title"], fontName=font_name)
+        story = []
+        if title.strip():
+            story.extend([Paragraph(escape(title.strip()), title_style), Spacer(1, 12)])
+        for block in content:
+            kind = block["type"]
+            if kind == "table":
+                table_data = [[Paragraph(escape(cell), body) for cell in row]
+                              for row in block["rows"]]
+                table = Table(table_data, repeatRows=1, hAlign="LEFT")
+                table.setStyle(TableStyle([
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.whitesmoke),
+                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                    ("PADDING", (0, 0), (-1, -1), 6),
+                ]))
+                story.extend([table, Spacer(1, 8)])
+            else:
+                text = escape(block["text"]).replace("\n", "<br/>")
+                if kind == "heading1":
+                    story.append(Paragraph(text, heading1))
+                elif kind == "heading2":
+                    story.append(Paragraph(text, heading2))
+                elif kind == "bullet":
+                    story.append(Paragraph("• " + text, body))
+                elif kind == "numbered":
+                    story.append(Paragraph("1. " + text, body))
+                else:
+                    story.append(Paragraph(text, body))
+                story.append(Spacer(1, 6))
+        created = False
+        try:
+            with target.open("xb") as output:
+                created = True
+                SimpleDocTemplate(output, pagesize=A4, title=title[:300]).build(story)
+        except Exception:
+            if created:
+                try:
+                    target.unlink(missing_ok=True)
+                except OSError:
+                    pass
+            raise
+        return {"path": str(target), "size_bytes": target.stat().st_size,
+                "blocks_written": len(content), "unicode_font_embedded": unicode_available,
+                "unicode_notice": "" if unicode_available else
+                    "No supported system Unicode font was found; non-Latin glyph coverage may be limited."}
+
     @staticmethod
     def create_pdf(destination, title, paragraphs):
         """Create a simple searchable PDF report at a new exact path."""
