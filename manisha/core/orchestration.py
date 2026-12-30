@@ -173,7 +173,7 @@ def validate_mission_plan(plan):
         if not isinstance(step, dict):
             raise MissionPlanError(f"Step {index + 1} must be an object.")
         required = {"id", "title", "specialist", "capability"}
-        if not required.issubset(step) or set(step) - (required | {"input"}):
+        if not required.issubset(step) or set(step) - (required | {"input", "depends_on"}):
             raise MissionPlanError(f"Step {index + 1} has missing or unsupported fields.")
         step_id, title = step["id"], step["title"]
         specialist, capability = step["specialist"], step["capability"]
@@ -183,6 +183,16 @@ def validate_mission_plan(plan):
         if step_id in seen:
             raise MissionPlanError(f"Duplicate step id: {step_id}.")
         seen.add(step_id)
+        dependencies = step.get("depends_on", [])
+        if not isinstance(dependencies, list) or len(dependencies) > 99:
+            raise MissionPlanError(f"Step {step_id} dependencies must be a list of at most 99 IDs.")
+        if any(not isinstance(item, str) or item not in seen - {step_id}
+               for item in dependencies):
+            raise MissionPlanError(
+                f"Step {step_id} dependencies must reference earlier steps in this plan."
+            )
+        if len(set(dependencies)) != len(dependencies):
+            raise MissionPlanError(f"Step {step_id} dependencies cannot contain duplicates.")
         if not isinstance(title, str) or not title.strip() or len(title) > 200:
             raise MissionPlanError(f"Step {step_id} needs a title of 1–200 characters.")
         if not isinstance(specialist, str) or not isinstance(capability, str):
@@ -199,7 +209,8 @@ def validate_mission_plan(plan):
         if len(encoded_payload.encode("utf-8")) > _MAX_STEP_INPUT_BYTES:
             raise MissionPlanError("Mission step input exceeds the 16 KB safety limit.")
         normalized.append({"id": step_id, "title": title.strip(), "specialist": specialist,
-                           "capability": capability, "input": payload})
+                           "capability": capability, "input": payload,
+                           "depends_on": list(dependencies)})
     return normalized
 
 
