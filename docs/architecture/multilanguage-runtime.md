@@ -32,6 +32,22 @@ Windows CI compiles the C++ DLL with CMake/MSVC, runs its CTest contract, runs R
 
 The native C++ image path validates buffer dimensions and computes luminance statistics for a consented screenshot copy. It does not independently capture the screen, drive mouse/keyboard input or accelerate OCR. Tesseract is bundled with English and Hindi language data for packaged Windows builds; real-device OCR accuracy and runtime still require smoke testing.
 
+## Voice model download safety
+
+- Voice models are selected from a fixed catalog of official HTTPS URLs; task text cannot supply a download URL.
+- Redirects must remain on the official `alphacephei.com` HTTPS host.
+- Downloads and expanded archives have independent byte limits, and archive member count is bounded.
+- Encrypted entries, symbolic links, special files, duplicate member paths, traversal paths and extreme compression ratios are rejected.
+- Extraction occurs in a temporary staging directory. A validated model is moved into place only when the target does not already exist; incomplete user data is never silently deleted or replaced.
+- These checks protect the installer from malformed archives, but do not provide cryptographic publisher verification. A future release should pin independently published model checksums/signatures when the upstream publisher provides a stable authenticated manifest.
+
+## Desktop stop cleanup
+
+- Task-session stop revokes authorization before running cleanup callbacks.
+- Cleanup callbacks are one-shot, run outside the callback lock, and failures cannot reopen a stopped session or prevent other callbacks from running.
+- A callback registered after stop runs immediately and is also isolated from cleanup exceptions.
+- The Windows backend attempts best-effort release of left/right keyboard modifiers, common navigation keys and all mouse buttons. OS-level cleanup is not guaranteed if Windows, the input driver or the process is unresponsive; the Emergency Stop remains a separate authorization gate.
+
 ## Migration gates
 
 1. Keep Python fallback behavior operational.
