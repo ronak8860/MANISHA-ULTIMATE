@@ -38,6 +38,9 @@ class DesktopController:
         self.task_session = task_session
         self.full_control_enabled = bool(full_control_enabled)
         self.emergency_stopped = bool(emergency_stopped)
+        bind_session = getattr(backend, "bind_task_session", None)
+        if callable(bind_session):
+            bind_session(task_session)
         register_stop = getattr(task_session, "add_stop_callback", None)
         if callable(register_stop):
             register_stop(self._release_inputs)
@@ -237,9 +240,45 @@ class WindowsDesktopBackend:
     def double_click(self, x, y):
         self._pyautogui.doubleClick(x=x, y=y, interval=0.08)
 
+    def bind_task_session(self, task_session):
+        """Attach the task's cancellation signal to interruptible backend work."""
+        self._task_session = task_session
+
+    def _raise_if_task_stopped(self):
+        session = getattr(self, "_task_session", None)
+        check = getattr(session, "raise_if_stopped", None)
+        if callable(check):
+            check()
+        elif session is not None and not session.is_active():
+            raise DesktopControlError("The desktop task has been stopped.")
+
     def drag(self, start_x, start_y, end_x, end_y, duration):
+        """Drag in short steps so Emergency Stop can interrupt the gesture."""
+        import time
+
+        steps = max(1, min(100, int(duration / 0.02) + 1))
+        self._raise_if_task_stopped()
         self._pyautogui.moveTo(x=start_x, y=start_y)
-        self._pyautogui.dragTo(x=end_x, y=end_y, duration=duration, button="left")
+        self._pyautogui.mouseDown(button="left")
+        started = time.monotonic()
+        try:
+            for step in range(1, steps + 1):
+                self._raise_if_task_stopped()
+                session = getattr(self, "_task_session", None)
+                wait_for_stop = getattr(session, "wait_for_stop", None)
+                if callable(wait_for_stop) and wait_for_stop(timeout=min(0.02, duration / steps)):
+                    self._raise_if_task_stopped()
+                fraction = step / steps
+                self._pyautogui.moveTo(
+                    x=round(start_x + (end_x - start_x) * fraction),
+                    y=round(start_y + (end_y - start_y) * fraction),
+                )
+                remaining = started + duration * fraction - time.monotonic()
+                if remaining > 0 and not callable(wait_for_stop):
+                    time.sleep(min(0.02, remaining))
+            self._raise_if_task_stopped()
+        finally:
+            self._pyautogui.mouseUp(button="left")
 
     def list_windows(self, limit=30):
         try:

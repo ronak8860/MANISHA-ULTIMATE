@@ -353,3 +353,39 @@ def test_cancelled_task_does_not_type_any_text():
     with pytest.raises(TaskCancelledError, match="user_cancelled"):
         desktop.type_text("ordinary text")
     assert not any(item[0] == "type" for item in backend.actions)
+
+
+def test_windows_backend_drag_stops_promptly_when_task_is_cancelled():
+    from manisha.core.desktop_control import WindowsDesktopBackend
+    from manisha.core.task_session import TaskCancelledError, TaskSession
+
+    class FakePyAutoGUI:
+        def __init__(self):
+            self.moves = []
+            self.buttons = []
+        def moveTo(self, **kwargs):
+            self.moves.append(kwargs)
+        def mouseDown(self, button):
+            self.buttons.append(("down", button))
+        def mouseUp(self, button):
+            self.buttons.append(("up", button))
+
+    backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
+    backend._pyautogui = FakePyAutoGUI()
+    session = TaskSession()
+    backend.bind_task_session(session)
+    original_wait = session.wait_for_stop
+    waits = []
+    def stop_during_wait(timeout=None):
+        waits.append(timeout)
+        if len(waits) == 2:
+            session.stop("emergency_stop")
+            return True
+        return original_wait(timeout=0)
+    session.wait_for_stop = stop_during_wait
+
+    with pytest.raises(TaskCancelledError, match="emergency_stop"):
+        backend.drag(0, 0, 100, 100, 0.5)
+
+    assert len(backend._pyautogui.moves) < 26
+    assert backend._pyautogui.buttons == [("down", "left"), ("up", "left")]
