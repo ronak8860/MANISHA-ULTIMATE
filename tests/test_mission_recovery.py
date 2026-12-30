@@ -1,7 +1,10 @@
 import pytest
 
 from manisha.core.missions import InvalidMissionTransition, MissionStore
-from manisha.core.orchestration import MissionRunner, SpecialistRegistry
+from manisha.core.orchestration import (
+    MissionPlanError, MissionRunner, SpecialistRegistry, register_mission_tools,
+)
+from manisha.core.tool_registry import ToolRegistry
 
 
 def steps():
@@ -153,3 +156,118 @@ def test_explicitly_reset_interrupted_step_can_resume_after_recovery(tmp_path):
     result = MissionRunner(store, registry).run(mission_id)
     assert result["status"] == "COMPLETED"
     assert calls == ["one", "two"]
+
+
+
+def _interrupted_mission(tmp_path):
+    store, mission_id = running_mission(tmp_path)
+    store.record_step_started(mission_id, "first")
+    store.recover_running_mission(mission_id)
+    return store, mission_id
+
+
+def _mission_tool(tmp_path, user_request):
+    store, mission_id = _interrupted_mission(tmp_path)
+    registry = ToolRegistry()
+    register_mission_tools(registry, store, user_request=user_request)
+    return store, mission_id, registry
+
+
+def test_recovery_tool_requires_explicit_recovery_intent_and_exact_id(tmp_path):
+    store, mission_id, registry = _mission_tool(tmp_path, "Please continue the work.")
+    with pytest.raises(MissionPlanError, match="explicitly request"):
+        registry.call("mission.recover_interrupted", {"mission_id": mission_id},
+                      autonomy_level=2)
+    assert store.get(mission_id)["status"] == "PAUSED"
+
+
+@pytest.mark.parametrize("request", [
+    "Do not recover mission 1.",
+    "Never resume mission 1.",
+    "Avoid recovery for mission 1.",
+    "Without recovery, leave mission 1 paused.",
+])
+def test_recovery_tool_rejects_negated_intent(tmp_path, request):
+    store, mission_id, registry = _mission_tool(tmp_path, request)
+    with pytest.raises(MissionPlanError, match="does not authorize"):
+        registry.call("mission.recover_interrupted", {"mission_id": mission_id},
+                      autonomy_level=2)
+    assert store.get(mission_id)["status"] == "PAUSED"
+
+
+def test_recovery_tool_requires_exact_mission_id_not_numeric_substring(tmp_path):
+    store, mission_id, registry = _mission_tool(tmp_path, f"Recover mission {mission_id}abc.")
+    with pytest.raises(MissionPlanError, match="exact mission ID"):
+        registry.call("mission.recover_interrupted", {"mission_id": mission_id},
+                      autonomy_level=2)
+    assert store.get(mission_id)["status"] == "PAUSED"
+
+
+def test_recovery_tool_accepts_explicit_exact_mission_id(tmp_path):
+    store, mission_id = running_mission(tmp_path)
+    store.record_step_started(mission_id, "first")
+    registry = ToolRegistry()
+    register_mission_tools(registry, store, user_request=f"Recover mission {mission_id}.")
+    result = registry.call("mission.recover_interrupted", {"mission_id": mission_id},
+                           autonomy_level=2)
+    assert result["status"] == "success"
+    assert result["result"]["status"] == "PAUSED"
+    assert result["result"]["interrupted_steps"] == ["first"]
+
+
+def test_recovery_tool_still_obeys_permission_gate(tmp_path):
+    store, mission_id = running_mission(tmp_path)
+    store.record_step_started(mission_id, "first")
+    registry = ToolRegistry()
+    register_mission_tools(registry, store, user_request=f"Recover mission {mission_id}.")
+    result = registry.call("mission.recover_interrupted", {"mission_id": mission_id},
+                           autonomy_level=1)
+    assert result["status"] == "approval_required" or result["status"] == "denied"
+    assert store.get(mission_id)["status"] == "RUNNING"
+
+
+def test_retry_tool_requires_exact_mission_id_in_original_request(tmp_path):
+    store, mission_id, registry = _mission_tool(tmp_path, "Retry first.")
+    with pytest.raises(MissionPlanError, match="exact mission ID"):
+        registry.call("mission.retry_interrupted_step",
+                      {"mission_id": mission_id, "step_id": "first"},
+                      autonomy_level=2)
+    assert store.list_step_runs(mission_id)[0]["status"] == "INTERRUPTED"
+
+
+def test_retry_tool_rejects_mission_id_embedded_in_identifier(tmp_path):
+    store, mission_id, registry = _mission_tool(
+        tmp_path, f"Retry first for mission {mission_id}abc."
+    )
+    with pytest.raises(MissionPlanError, match="exact mission ID"):
+        registry.call("mission.retry_interrupted_step",
+                      {"mission_id": mission_id, "step_id": "first"},
+                      autonomy_level=2)
+    assert store.list_step_runs(mission_id)[0]["status"] == "INTERRUPTED"
+
+
+def test_retry_tool_requires_payload_mission_id_to_match_user_request(tmp_path):
+    store, mission_id, registry = _mission_tool(
+        tmp_path, f"Retry first for mission {mission_id}."
+    )
+    with pytest.raises(MissionPlanError, match="exact mission ID"):
+        registry.call("mission.retry_interrupted_step",
+                      {"mission_id": mission_id + 1, "step_id": "first"},
+                      autonomy_level=2)
+    assert store.list_step_runs(mission_id)[0]["status"] == "INTERRUPTED"
+
+
+def test_retry_tool_accepts_explicit_exact_mission_and_step_ids(tmp_path):
+    store, mission_id = _interrupted_mission(tmp_path)
+    registry = ToolRegistry()
+    register_mission_tools(
+        registry, store,
+        user_request=f"Retry step first in mission {mission_id}.",
+    )
+    result = registry.call(
+        "mission.retry_interrupted_step",
+        {"mission_id": mission_id, "step_id": "first"},
+        autonomy_level=2,
+    )
+    assert result["status"] == "success"
+    assert store.list_step_runs(mission_id)[0]["status"] == "PENDING"
