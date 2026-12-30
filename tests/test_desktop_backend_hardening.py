@@ -235,6 +235,10 @@ def test_coordinate_actions_recheck_authorization_after_screen_size_lookup(metho
     calls = []
 
     class Backend:
+        def bind_task_session(self, task_session):
+            calls.append("bind_task_session")
+        def release_all_inputs(self):
+            calls.append("release_all_inputs")
         def screen_size(self):
             session.stop("user_cancelled")
             return 100, 100
@@ -245,7 +249,7 @@ def test_coordinate_actions_recheck_authorization_after_screen_size_lookup(metho
     controller = DesktopController(Backend(), task_session=session, full_control_enabled=True)
     with pytest.raises(TaskCancelledError, match="user_cancelled"):
         getattr(controller, method)(*args)
-    assert calls == []
+    assert calls == ["bind_task_session", "release_all_inputs"]
 
 
 def test_activate_window_rechecks_authorization_after_window_listing():
