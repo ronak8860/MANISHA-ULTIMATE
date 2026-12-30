@@ -96,3 +96,52 @@ def test_screen_capture_rejects_oversized_or_invalid_dimensions():
         capture_screen(consent=True, image_grabber=OversizedImage)
     with pytest.raises(RuntimeError, match="invalid image dimensions"):
         capture_screen(consent=True, image_grabber=InvalidImage)
+
+
+def test_active_window_capture_requires_consent_before_window_inspection():
+    calls = []
+    with pytest.raises(PermissionError):
+        screen_capture.capture_active_window(
+            consent=False,
+            window_provider=lambda: calls.append("inspected") or (0, 0, 10, 10),
+            image_grabber=lambda **kwargs: calls.append("captured"),
+        )
+    assert calls == []
+
+
+def test_active_window_capture_uses_only_the_selected_window_bounds():
+    observed = {}
+    class WindowRect:
+        left, top, right, bottom = 120, 80, 920, 680
+
+    def grabber(*, bbox):
+        observed["bbox"] = bbox
+        return FakeImage()
+
+    result = screen_capture.capture_active_window(
+        consent=True,
+        window_provider=lambda: WindowRect(),
+        image_grabber=grabber,
+    )
+    assert observed["bbox"] == (120, 80, 920, 680)
+    assert result["capture_scope"] == "active_window"
+    assert result["window_bounds"] == [120, 80, 920, 680]
+    assert result["image_bytes"] == b"fake-png-data"
+
+
+@pytest.mark.parametrize("bounds", [
+    (0, 0, 0, 100),
+    (0, 0, 100, 0),
+    (0, 0, -1, 10),
+    (0, 0, True, 10),
+    (0, 0, 9000, 9000),
+])
+def test_active_window_capture_rejects_invalid_or_oversized_bounds(bounds):
+    calls = []
+    with pytest.raises(RuntimeError):
+        screen_capture.capture_active_window(
+            consent=True,
+            window_provider=lambda: bounds,
+            image_grabber=lambda **kwargs: calls.append(kwargs) or FakeImage(),
+        )
+    assert calls == []
