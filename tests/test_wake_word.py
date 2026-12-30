@@ -1,6 +1,8 @@
 import time
 
-from manisha.core.wake_word import WakeWordSession, contains_wake_word
+from manisha.core.wake_word import (
+    VoskWakeWordListener, WakeWordSession, contains_wake_word,
+)
 
 
 def test_detects_manisha_as_a_standalone_word_case_insensitively():
@@ -26,3 +28,33 @@ def test_wake_session_only_triggers_when_asleep():
 def test_custom_wake_word_is_normalized():
     session = WakeWordSession(wake_word="Hey MANISHA")
     assert session.process_transcript("hey manisha", now=1) is True
+
+
+def test_wake_callback_failure_does_not_drop_the_spoken_command():
+    commands = []
+
+    def broken_wake():
+        raise RuntimeError("private callback detail")
+
+    listener = VoskWakeWordListener(
+        "unused-model",
+        on_wake=broken_wake,
+        on_command=commands.append,
+    )
+
+    listener._process_transcript("MANISHA open Excel")
+
+    assert commands == ["open Excel"]
+    assert listener.last_error == "Wake listener callback failed: RuntimeError"
+
+
+def test_command_callback_failure_is_recorded_without_crashing_listener():
+    listener = VoskWakeWordListener(
+        "unused-model",
+        on_wake=lambda: None,
+        on_command=lambda command: (_ for _ in ()).throw(RuntimeError("boom")),
+    )
+
+    listener._process_transcript("MANISHA open Excel")
+
+    assert listener.last_error == "Wake listener callback failed: RuntimeError"

@@ -13,11 +13,17 @@ class ProviderError(RuntimeError):
 def chat_completion(
     settings, api_key, messages, timeout=45, opener=urlopen,
     tools=None, tool_executor=None, max_tool_rounds=4,
+    max_tool_calls_per_round=8, max_tool_argument_bytes=16_384,
+    max_tool_result_chars=32_000,
 ):
     if not api_key:
         raise ProviderError("API key is not configured. Open Settings to add it.")
     if tools and not callable(tool_executor):
         raise ProviderError("A trusted tool executor is required when tools are enabled.")
+    if (isinstance(max_tool_calls_per_round, bool)
+            or not isinstance(max_tool_calls_per_round, int)
+            or max_tool_calls_per_round < 1):
+        raise ProviderError("Tool-call limit must be a positive integer.")
 
     url = settings["base_url"].rstrip("/") + "/chat/completions"
     conversation = [dict(message) for message in messages]
@@ -61,22 +67,56 @@ def chat_completion(
             raise ProviderError("Provider requested a tool, but no tools are enabled.")
         if tool_round >= max_tool_rounds:
             raise ProviderError("Tool-call limit reached. Please narrow the request.")
+        if not isinstance(tool_calls, list) or len(tool_calls) > max_tool_calls_per_round:
+            raise ProviderError(
+                f"Provider requested too many tools in one round; limit is {max_tool_calls_per_round}."
+            )
 
         conversation.append(message)
+        seen_call_ids = set()
         for call in tool_calls:
+            call_id = None
             try:
-                call_id = call["id"]
-                function = call["function"]
-                name = function["name"]
-                arguments = json.loads(function.get("arguments") or "{}")
+                if not isinstance(call, dict):
+                    raise ValueError("Malformed tool call.")
+                call_id = call.get("id")
+                if not isinstance(call_id, str) or not call_id or len(call_id) > 256:
+                    raise ValueError("Malformed tool call identifier.")
+                if call_id in seen_call_ids:
+                    raise ValueError("Duplicate tool call identifier.")
+                seen_call_ids.add(call_id)
+
+                function = call.get("function")
+                if not isinstance(function, dict):
+                    raise ValueError("Malformed tool function.")
+                name = function.get("name")
+                raw_arguments = function.get("arguments", "{}")
+                if not isinstance(name, str) or not name:
+                    raise ValueError("Malformed tool name.")
+                if not isinstance(raw_arguments, str):
+                    raise ValueError("Tool arguments must be JSON text.")
+                if len(raw_arguments.encode("utf-8")) > max_tool_argument_bytes:
+                    raise ValueError("Tool arguments exceed the configured size limit.")
+                arguments = json.loads(raw_arguments or "{}")
                 if not isinstance(arguments, dict):
                     raise ValueError("Tool arguments must be a JSON object.")
+
                 result = tool_executor(name, arguments)
                 result_text = json.dumps(result, ensure_ascii=False, default=str)
-            except Exception as exc:
-                if isinstance(exc, ProviderError):
-                    raise
-                raise ProviderError(f"Tool execution failed: {exc}") from exc
+                if len(result_text) > max_tool_result_chars:
+                    result_text = json.dumps({
+                        "status": "error",
+                        "error": "Tool result exceeded the safe response-size limit. Do not assume the result was fully returned.",
+                    })
+            except Exception:
+                # A failed or malformed tool call is reported to the model without
+                # leaking exception text, paths, credentials, or provider internals.
+                if call_id is None:
+                    raise ProviderError("Provider returned a malformed tool call.")
+                result_text = json.dumps({
+                    "status": "error",
+                    "error": "Tool call failed or its input was invalid. Do not assume the requested action completed.",
+                })
             conversation.append({
                 "role": "tool",
                 "tool_call_id": call_id,
