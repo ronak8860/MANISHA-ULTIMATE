@@ -89,3 +89,13 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Source commit: `c33f2b465a303883015bbb7eb9812d4dc3cf8d05`.
 - Exact-head push workflow run `52778058282` failed before runner assignment (`runner_id: 0`, empty runner name, zero steps). This is infrastructure evidence only; the new tests have not executed on GitHub Actions.
 - PR #27 remains Draft, open and unmerged. No new installer is verified by this batch.
+
+
+## Memory search correctness hardening — 2026-12-30
+
+- Memory search now treats SQL LIKE metacharacters (percent, underscore and backslash) as literal user text rather than wildcard syntax.
+- Search input is bounded to 1–4,000 characters, matching the memory content size ceiling.
+- Added regression cases for percent, underscore, backslash and oversized search input.
+- Source commit: 323c6476dc3be69d56befe4399c81a254bfdb2ff.
+- Exact-head push run 52779331181 failed before runner allocation: job 163363907743 had runner_id 0, no runner name and zero workflow steps. The tests have not executed; this is not evidence of a code failure or pass.
+- PR #27 remains Draft, open and unmerged. Installer/release verification remains blocked on successful exact-head CI and packaging.
