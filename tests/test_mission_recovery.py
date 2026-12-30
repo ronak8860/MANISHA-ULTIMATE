@@ -181,14 +181,14 @@ def test_recovery_tool_requires_explicit_recovery_intent_and_exact_id(tmp_path):
     assert store.get(mission_id)["status"] == "PAUSED"
 
 
-@pytest.mark.parametrize("request", [
+@pytest.mark.parametrize("user_request_text", [
     "Do not recover mission 1.",
     "Never resume mission 1.",
     "Avoid recovery for mission 1.",
     "Without recovery, leave mission 1 paused.",
 ])
-def test_recovery_tool_rejects_negated_intent(tmp_path, request):
-    store, mission_id, registry = _mission_tool(tmp_path, request)
+def test_recovery_tool_rejects_negated_intent(tmp_path, user_request_text):
+    store, mission_id, registry = _mission_tool(tmp_path, user_request_text)
     with pytest.raises(MissionPlanError, match="does not authorize"):
         registry.call("mission.recover_interrupted", {"mission_id": mission_id},
                       autonomy_level=2)
