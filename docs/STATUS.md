@@ -119,3 +119,5 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Added regression coverage for each additional secret family, provider-returned AWS key material, valid timeout forwarding, and invalid/oversized timeout values.
 - Test-first commit: `d6e08a4ea6fcaa3051c68be199f43def7aa427b8`; implementation commits: `338d2f4e9f68ebf964f2231c5a08dc12d29781f0` and `831e4a8a9d72eb0e308e714308f4788569a861bc`.
 - Exact-head automated test execution is pending because recent Windows Actions jobs failed before runner allocation. These new tests are not yet claimed as passed. Secret-pattern redaction is defense in depth, not a guarantee that every secret format can be detected.
+
+- Follow-up regression coverage also verifies every new secret family is scrubbed from provider-returned text, invalid timeout settings leave the registry untouched, and the same bounded timeout reaches every team specialist and the final QA call. Test commit: `9c013aaff9df8b888dd8ed100f68f7901684ea4e`.
