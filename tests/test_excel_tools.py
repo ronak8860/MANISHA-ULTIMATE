@@ -97,3 +97,169 @@ def test_safe_output_path_preserves_macro_enabled_extension(tmp_path):
     source = tmp_path / "finance.xlsm"
     source.write_bytes(b"source")
     assert ExcelTools.safe_output_path(source) == tmp_path / "finance_MANISHA.xlsm"
+
+
+
+class FakePivotField:
+    def __init__(self, name):
+        self.name = name
+        self.Orientation = None
+        self.Position = None
+
+
+class FakePivotTable:
+    def __init__(self):
+        self.fields = {}
+        self.data_fields = []
+
+    def PivotFields(self, name):
+        return self.fields.setdefault(name, FakePivotField(name))
+
+    def AddDataField(self, field, caption, function):
+        self.data_fields.append((field.name, caption, function))
+
+
+class FakePivotCache:
+    def __init__(self, pivot_table):
+        self.pivot_table = pivot_table
+
+    def CreatePivotTable(self, **kwargs):
+        self.destination = kwargs["TableDestination"]
+        self.name = kwargs["TableName"]
+        return self.pivot_table
+
+
+class FakePivotCaches:
+    def __init__(self, cache):
+        self.cache = cache
+
+    def Create(self, **kwargs):
+        self.source_type = kwargs["SourceType"]
+        self.source_data = kwargs["SourceData"]
+        return self.cache
+
+
+class FakeSheet:
+    def __init__(self, name):
+        self.Name = name
+        self.ranges = []
+
+    def Range(self, address):
+        self.ranges.append(address)
+        return address
+
+
+class FakeSheets:
+    def __init__(self, names):
+        self.sheets = {name: FakeSheet(name) for name in names}
+
+    def __call__(self, name):
+        return self.sheets[name]
+
+    def Add(self):
+        sheet = FakeSheet("Sheet2")
+        self.sheets[sheet.Name] = sheet
+        return sheet
+
+
+class FakeExcelWorkbook:
+    def __init__(self, names, pivot_table):
+        self.Worksheets = FakeSheets(names)
+        self.cache = FakePivotCache(pivot_table)
+        self.cache_collection = FakePivotCaches(self.cache)
+        self.saved = False
+        self.closed = False
+
+    def PivotCaches(self):
+        return self.cache_collection
+
+    def Save(self):
+        self.saved = True
+
+    def Close(self, SaveChanges=False):
+        self.closed = True
+
+
+class FakeWorkbooks:
+    def __init__(self, workbook):
+        self.workbook = workbook
+
+    def Open(self, *args, **kwargs):
+        self.open_args = (args, kwargs)
+        return self.workbook
+
+
+class FakeExcelApplication:
+    def __init__(self, workbook):
+        self.Workbooks = FakeWorkbooks(workbook)
+        self.quit_called = False
+
+    def Quit(self):
+        self.quit_called = True
+
+
+def test_native_pivot_table_creates_new_copy_and_uses_requested_fields(tmp_path):
+    source = tmp_path / "orders.xlsx"
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Orders"
+    sheet.append(["SKU", "Warehouse", "Quantity", "Order ID"])
+    sheet.append(["A1", "Delhi", 5, "O-1"])
+    sheet.append(["A1", "Gurgaon", 3, "O-2"])
+    workbook.save(source)
+
+    pivot_table = FakePivotTable()
+    application = FakeExcelApplication(
+        FakeExcelWorkbook(["Orders"], pivot_table)
+    )
+    result = ExcelTools.create_native_pivot_table(
+        source, "Orders", "A1:D3", "SKU,Warehouse",
+        "Quantity:sum,Order ID:count",
+        excel_factory=lambda name: application,
+    )
+
+    assert result["native_excel_pivot"] is True
+    assert result["pivot_sheet"] == "MANISHA_Pivot"
+    assert result["output_file"] == str((tmp_path / "orders_MANISHA.xlsx").resolve())
+    assert pivot_table.fields["SKU"].Orientation == 1
+    assert pivot_table.fields["SKU"].Position == 1
+    assert pivot_table.fields["Warehouse"].Position == 2
+    assert pivot_table.data_fields == [
+        ("Quantity", "Sum of Quantity", -4157),
+        ("Order ID", "Count of Order ID", -4112),
+    ]
+    assert application.Workbooks.workbook.saved is True
+    assert application.Workbooks.workbook.closed is True
+    assert application.quit_called is True
+    assert source.exists()
+    assert (tmp_path / "orders_MANISHA.xlsx").exists()
+
+
+def test_native_pivot_rejects_unknown_headers_before_starting_excel(tmp_path):
+    source = workbook_file(tmp_path)
+    launched = []
+
+    with pytest.raises(ValueError, match="Unknown PivotTable field"):
+        ExcelTools.create_native_pivot_table(
+            source, "Orders", "A1:C2", "Missing", "Qty:sum",
+            excel_factory=lambda name: launched.append(name),
+        )
+
+    assert launched == []
+    assert not (tmp_path / "source_MANISHA.xlsx").exists()
+
+
+def test_native_pivot_rejects_existing_pivot_sheet(tmp_path):
+    source = tmp_path / "orders.xlsx"
+    workbook = Workbook()
+    workbook.active.title = "Orders"
+    workbook.active.append(["SKU", "Quantity"])
+    workbook.active.append(["A1", 3])
+    workbook.create_sheet("MANISHA_Pivot")
+    workbook.save(source)
+
+    with pytest.raises(ValueError, match="already contains"):
+        ExcelTools.create_native_pivot_table(
+            source, "Orders", "A1:B2", "SKU", "Quantity:sum",
+            excel_factory=lambda name: pytest.fail("Excel must not launch"),
+        )

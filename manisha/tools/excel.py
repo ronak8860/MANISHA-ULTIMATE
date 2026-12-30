@@ -1,5 +1,7 @@
 """Explicit-target Excel helpers with validation and formula translation."""
 from pathlib import Path
+import os
+import shutil
 
 from openpyxl import load_workbook
 from openpyxl.chart import BarChart, Reference
@@ -151,6 +153,156 @@ class ExcelTools:
             return ExcelTools._save(workbook, output)
         finally:
             workbook.close()
+
+
+    @staticmethod
+    def create_native_pivot_table(
+        source, sheet, data_range, row_fields, value_fields, excel_factory=None,
+    ):
+        """Create a native Excel PivotTable in a new output copy via isolated Excel COM."""
+        source = Path(source).expanduser().resolve()
+        if not source.is_file():
+            raise FileNotFoundError(f"Workbook not found: {source}")
+        if source.suffix.lower() not in {".xlsx", ".xlsm"}:
+            raise ValueError("Native PivotTables require an .xlsx or .xlsm workbook.")
+        min_col, min_row, max_col, max_row = ExcelTools._cell_range(data_range)
+        if max_row <= min_row:
+            raise ValueError("Pivot source range must include a header row and at least one data row.")
+        if not isinstance(row_fields, str) or not row_fields.strip():
+            raise ValueError("Provide at least one row field, separated by commas.")
+        if not isinstance(value_fields, str) or not value_fields.strip():
+            raise ValueError("Provide value fields as Field:aggregation pairs.")
+        rows = [item.strip() for item in row_fields.split(",") if item.strip()]
+        values = []
+        for item in value_fields.split(","):
+            parts = item.rsplit(":", 1)
+            if len(parts) != 2 or not parts[0].strip():
+                raise ValueError("Value fields must use Field:sum|count|average|min|max syntax.")
+            field, aggregation = parts[0].strip(), parts[1].strip().casefold()
+            if aggregation not in {"sum", "count", "average", "min", "max"}:
+                raise ValueError(f"Unsupported PivotTable aggregation: {aggregation}.")
+            values.append((field, aggregation))
+        if len(set(rows)) != len(rows):
+            raise ValueError("Row fields must be unique.")
+        value_names = [field for field, _ in values]
+        if len(set(value_names)) != len(value_names):
+            raise ValueError("Value fields must be unique.")
+
+        workbook = load_workbook(source, read_only=True, data_only=True)
+        try:
+            worksheet = ExcelTools._sheet(workbook, sheet)
+            header_values = next(worksheet.iter_rows(
+                min_row=min_row, max_row=min_row, min_col=min_col,
+                max_col=max_col, values_only=True,
+            ))
+            headers = [str(value).strip() if value is not None else "" for value in header_values]
+            if any(not value for value in headers):
+                raise ValueError("Every column in the PivotTable source range must have a header.")
+            if len({value.casefold() for value in headers}) != len(headers):
+                raise ValueError("PivotTable source headers must be unique.")
+            missing = (set(rows) | set(value_names)) - set(headers)
+            if missing:
+                raise ValueError("Unknown PivotTable field(s): " + ", ".join(sorted(missing)))
+            if "MANISHA_Pivot" in workbook.sheetnames:
+                raise ValueError("The output copy already contains a MANISHA_Pivot sheet.")
+        finally:
+            workbook.close()
+
+        if excel_factory is None:
+            if os.name != "nt":
+                raise RuntimeError("Native PivotTables require Microsoft Excel on Windows.")
+            try:
+                from win32com.client import DispatchEx
+            except ImportError as exc:
+                raise RuntimeError(
+                    "Native PivotTables require the Windows COM automation component."
+                ) from exc
+            excel_factory = DispatchEx
+
+        output = ExcelTools.safe_output_path(source)
+        descriptor = os.open(
+            str(output), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600
+        )
+        try:
+            with os.fdopen(descriptor, "wb") as destination:
+                with source.open("rb") as original:
+                    shutil.copyfileobj(original, destination)
+        except Exception:
+            try:
+                output.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise
+
+        application = None
+        edited_workbook = None
+        saved = False
+        aggregation_codes = {
+            "sum": -4157, "count": -4112, "average": -4106,
+            "min": -4139, "max": -4136,
+        }
+        try:
+            application = excel_factory("Excel.Application")
+            application.Visible = False
+            application.DisplayAlerts = False
+            edited_workbook = application.Workbooks.Open(
+                str(output), UpdateLinks=0, ReadOnly=False,
+            )
+            source_sheet = edited_workbook.Worksheets(sheet)
+            pivot_sheet = edited_workbook.Worksheets.Add()
+            pivot_sheet.Name = "MANISHA_Pivot"
+            source_reference = source_sheet.Range(data_range)
+            pivot_cache = edited_workbook.PivotCaches().Create(
+                SourceType=1, SourceData=source_reference,
+            )
+            pivot_table = pivot_cache.CreatePivotTable(
+                TableDestination=pivot_sheet.Range("A3"),
+                TableName="MANISHA_PivotTable",
+            )
+            for index, field_name in enumerate(rows, start=1):
+                field = pivot_table.PivotFields(field_name)
+                field.Orientation = 1
+                field.Position = index
+            for field_name, aggregation in values:
+                pivot_table.AddDataField(
+                    pivot_table.PivotFields(field_name),
+                    f"{aggregation.title()} of {field_name}",
+                    aggregation_codes[aggregation],
+                )
+            edited_workbook.Save()
+            saved = True
+            return {
+                "output_file": str(output),
+                "pivot_sheet": "MANISHA_Pivot",
+                "pivot_table": "MANISHA_PivotTable",
+                "row_fields": rows,
+                "value_fields": [
+                    {"field": field, "aggregation": aggregation}
+                    for field, aggregation in values
+                ],
+                "native_excel_pivot": True,
+            }
+        except Exception as exc:
+            raise RuntimeError(
+                "Native PivotTable creation failed. Confirm Microsoft Excel desktop "
+                "is installed and the selected workbook is not locked."
+            ) from exc
+        finally:
+            if edited_workbook is not None:
+                try:
+                    edited_workbook.Close(SaveChanges=False)
+                except Exception:
+                    pass
+            if application is not None:
+                try:
+                    application.Quit()
+                except Exception:
+                    pass
+            if not saved:
+                try:
+                    output.unlink(missing_ok=True)
+                except OSError:
+                    pass
 
     @staticmethod
     def add_chart(

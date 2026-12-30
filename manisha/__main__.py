@@ -293,6 +293,26 @@ class App:
                 "anchor": payload["anchor"],
             },
         )
+        registry.register(
+            name="excel.create_native_pivot",
+            description="Create a native Microsoft Excel PivotTable in a new output workbook copy. Requires Microsoft Excel desktop on Windows. Use exact source range, row fields and Field:aggregation pairs.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "sheet": {"type": "string", "description": "Exact source worksheet name."},
+                    "data_range": {"type": "string", "description": "Exact source range including one header row and data rows."},
+                    "row_fields": {"type": "string", "description": "Comma-separated exact column headers to group by."},
+                    "value_fields": {"type": "string", "description": "Comma-separated Field:aggregation pairs, e.g. Quantity:sum,Order ID:count."},
+                },
+                "required": ["sheet", "data_range", "row_fields", "value_fields"],
+                "additionalProperties": False,
+            },
+            action={"kind": "write", "scope": "local", "reversible": True},
+            handler=lambda payload: ExcelTools.create_native_pivot_table(
+                workbook_path, payload["sheet"], payload["data_range"],
+                payload["row_fields"], payload["value_fields"],
+            ),
+        )
         return registry
 
     def _chat_page(self):
@@ -608,7 +628,13 @@ class App:
                     "the user specified, and excel.add_chart only with exact data, category "
                     "and anchor ranges. Read workbook structure/ranges first when needed. "
                     "All edits are saved to a new sibling file ending in _MANISHA; never "
-                    "overwrite the selected source workbook. Report the actual output path."
+                    "overwrite the selected source workbook. Report the actual output path. "
+                    "For a native PivotTable, use excel.create_native_pivot only with an "
+                    "exact source range and exact column headers. Use Field:sum, count, "
+                    "average, min or max pairs. It creates a separate MANISHA_Pivot sheet "
+                    "in a new copy and requires Microsoft Excel desktop on Windows. If "
+                    "Excel is unavailable, report that limitation; never label a pivot-style "
+                    "summary as a native PivotTable."
                 ),
             })
         if not self.active_workbook:
