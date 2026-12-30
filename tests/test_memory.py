@@ -114,3 +114,24 @@ def test_memory_list_limit_is_bounded_and_export_can_be_scoped(tmp_path):
 
     with pytest.raises(MemoryValidationError):
         store.list(limit=501)
+
+
+def test_relevant_context_returns_ranked_global_memories_and_excludes_other_scopes(tmp_path):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    store.add("project", "MANISHA Windows installer release workflow", scope="global")
+    store.add("preference", "Prefer concise Hindi answers", scope="global")
+    store.add("project", "MANISHA secret project note", scope="private-project")
+    store.add("semantic", "Unrelated warehouse stock note", scope="global")
+
+    context = store.relevant_context("MANISHA installer release")
+
+    assert "Windows installer release workflow" in context
+    assert "private-project" not in context
+    assert "Unrelated warehouse stock note" not in context
+
+
+def test_relevant_context_is_bounded_and_empty_for_unrelated_query(tmp_path):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    store.add("project", "MANISHA " + ("important context " * 100), scope="global")
+    assert len(store.relevant_context("MANISHA important context", max_chars=256)) <= 256
+    assert store.relevant_context("zebra quantum telescope") == ""

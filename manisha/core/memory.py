@@ -230,6 +230,49 @@ class MemoryStore:
         ]
         return visible[:limit]
 
+
+    def relevant_context(self, query, *, limit=6, max_chars=4000):
+        """Return bounded, ranked global/MANISHA memories relevant to this user turn."""
+        self._validate_limit(limit)
+        if not isinstance(max_chars, int) or isinstance(max_chars, bool) or not 256 <= max_chars <= 12000:
+            raise MemoryValidationError("Memory context size must be between 256 and 12000 characters.")
+        if not isinstance(query, str) or not query.strip():
+            return ""
+        stop_words = {
+            "the", "and", "for", "with", "from", "this", "that", "what",
+            "when", "where", "which", "please", "make", "create", "help",
+            "about", "into", "your", "have", "will", "would", "could",
+            "karo", "karna", "kya", "hai", "aur", "mein", "mujhe", "mera",
+        }
+        terms = {
+            token.casefold() for token in re.findall(r"[A-Za-z0-9_]{3,}", query)
+            if token.casefold() not in stop_words
+        }
+        if not terms:
+            return ""
+        candidates = self.list(limit=500)
+        ranked = []
+        for item in candidates:
+            if item["scope"] not in {"global", "manisha"}:
+                continue
+            content = item["content"].casefold()
+            title_terms = set(re.findall(r"[A-Za-z0-9_]{3,}", content))
+            overlap = terms & title_terms
+            if not overlap:
+                continue
+            score = len(overlap) + (0.25 if item["category"] in {"project", "preference"} else 0)
+            ranked.append((score, item["id"], item))
+        ranked.sort(key=lambda entry: (entry[0], entry[1]), reverse=True)
+        lines = []
+        used = 0
+        for _, _, item in ranked[:limit]:
+            line = f"- [{item['category']}; confidence {item['confidence']:.2f}] {item['content']}"
+            if used + len(line) + 1 > max_chars:
+                break
+            lines.append(line)
+            used += len(line) + 1
+        return "\\n".join(lines)
+
     def purge_expired(self, now=None):
         """Permanently remove expired rows; callers should expose this as an explicit action."""
         cutoff = self._parse_time(now or datetime.now(timezone.utc))
