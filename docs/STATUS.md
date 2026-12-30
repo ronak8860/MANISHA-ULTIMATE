@@ -140,3 +140,13 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Added parametrized regression tests confirming these credential families are removed before file text can enter assistant context.
 - Test commit: 13e375f7a28abc1c9d0ecccd9450f07928694a1e; implementation commit: 9b87a3c691f60b8c5cbfc0019fb12861f1a11e73.
 - Verification remains pending while GitHub Actions jobs fail before runner allocation; no new test result is claimed.
+
+
+## Memory privacy and validation hardening — 2026-12-30
+
+- Expanded local memory secret rejection to include AWS access-key IDs, Google API keys, Stripe live/test secret and restricted keys, and multiline PEM private-key blocks.
+- Memory confidence now explicitly rejects NaN and positive/negative infinity, in addition to booleans and out-of-range values.
+- Memory list/search now require include_expired to be an actual boolean, preventing truthy strings or integers from silently exposing expired records.
+- Added 22 parametrized/regression cases across provider-secret rejection, finite confidence validation, expiry-visibility flag typing, and update atomicity. PEM fixtures include actual multiline key blocks.
+- Test commits: d3b1b4660e67b64ea27321e64ee7444deee81f0e and 83f70dacf093004c8d73a34cf0cd35bc6a291548. Implementation commits: e02f52f01e5a87a1029a974b01d23296b69d752c, ca66bbb9d71f9020aef7ec1f93e2a3bd65d2a18c, ab93572656c3cd3755a92e944eec92666e21d56e.
+- Automated execution is pending because the latest GitHub Actions runner allocation issue remains unresolved. These new tests have not been reported as passing.
