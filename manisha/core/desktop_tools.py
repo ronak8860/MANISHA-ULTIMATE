@@ -373,25 +373,25 @@ def register_desktop_tools(registry, controller, *, user_request):
         input_schema={"type":"object","properties":{
             "start_x":{"type":"integer"},"start_y":{"type":"integer"},
             "end_x":{"type":"integer"},"end_y":{"type":"integer"},
-            "duration_ms":{"type":"integer","minimum":50,"maximum":2000}},
+            "duration_ms":{"type":"integer"}},
             "required":["start_x","start_y","end_x","end_y"],"additionalProperties":False},
         action={"kind":"write","scope":"local","reversible":True}, handler=drag,
     )
     registry.register(
         name="desktop.list_windows", description="List up to 30 visible Windows application windows and their titles.",
-        input_schema={"type":"object","properties":{"limit":{"type":"integer","minimum":1,"maximum":30}},"required":[],"additionalProperties":False},
+        input_schema={"type":"object","properties":{"limit":{"type":"integer"}},"required":[],"additionalProperties":False},
         action={"kind":"read","scope":"local"}, handler=list_windows,
     )
     registry.register(
         name="desktop.activate_window", description="Switch to one exact, unique, visible enabled application window named by the active task.",
-        input_schema={"type":"object","properties":{"title":{"type":"string","maxLength":160}},"required":["title"],"additionalProperties":False},
+        input_schema={"type":"object","properties":{"title":{"type":"string"}},"required":["title"],"additionalProperties":False},
         action={"kind":"write","scope":"local","reversible":True}, handler=activate_window,
     )
     registry.register(
         name="desktop.set_control_value", description="Set one unique visible non-password Edit field using task-relevant text; UI Automation must positively confirm it is not a password field and verify the resulting value.",
         input_schema={"type":"object","properties":{
-            "control_name":{"type":"string","maxLength":120},
-            "value":{"type":"string","minLength":1,"maxLength":4000}},
+            "control_name":{"type":"string"},
+            "value":{"type":"string"}},
             "required":["control_name","value"],"additionalProperties":False},
         action={"kind":"write","scope":"local","reversible":True}, handler=set_control_value,
     )
