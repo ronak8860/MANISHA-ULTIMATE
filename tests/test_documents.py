@@ -3,6 +3,8 @@ from docx import Document
 from reportlab.pdfgen import canvas
 
 from manisha.core.documents import DocumentTools
+from manisha.core.document_tools import register_document_tools
+from manisha.core.tool_registry import ToolRegistry
 
 
 def _make_pdf(path, lines):
@@ -73,4 +75,24 @@ def test_document_tools_enforce_size_extension_and_content_limits(tmp_path):
     with pytest.raises(ValueError, match="50,000"):
         DocumentTools.create_docx(
             tmp_path / "too_large.docx", "Title", ["x" * 50_001],
+        )
+
+
+
+def test_document_tools_require_exact_user_supplied_paths(tmp_path):
+    source = tmp_path / "private.docx"
+    document = Document()
+    document.add_paragraph("User supplied document")
+    document.save(source)
+
+    registry = ToolRegistry()
+    register_document_tools(registry, user_request=f"Read this file: {source}")
+    result = registry.call("documents.read_docx", {"path": str(source)}, autonomy_level=1)
+    assert result["status"] == "success"
+
+    restricted = ToolRegistry()
+    register_document_tools(restricted, user_request="Read my document")
+    with pytest.raises(ValueError, match="exactly in the user's request"):
+        restricted.call(
+            "documents.read_docx", {"path": str(source)}, autonomy_level=1,
         )
