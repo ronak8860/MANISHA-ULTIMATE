@@ -66,15 +66,15 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 ## Latest development batch: wake-word and tool-registry hardening
 
 - Wake-word session now validates non-empty bounded phrases, finite bounded active windows, finite clock values and transcript size. Listener configuration validates callbacks, sample rate and device selectors.
-- Wake listener startup failure cleans up the audio stream; stop attempts both stream stop and close, reports safe error categories, joins the consumer thread with a bounded wait, and clears queued audio.
+- Wake listener startup failure cleans up the audio stream; stop attempts both stream stop and close, reports safe error categories, joins the consumer thread with a bounded wait, and clears queued audio. Incoming chunks are capped at 64 KiB and the 20-item queue drops the oldest chunk on overflow, bounding queued audio memory to about 1.25 MiB.
 - Tool Registry now rejects malformed action metadata and unsupported schema keys, bounds schema field/enum counts and descriptions, validates enum types without bool/int coercion, rejects non-finite numbers, and accepts only bounded JSON-compatible payloads.
 - Tool payload ceilings: 50,000 characters per string, 256 KiB encoded JSON, depth 8, 4,096 total values, 128 keys per nested object, 256 items per array, and 64 top-level fields. Handler input is a detached deep copy.
-- Added 29 regression test functions across `tests/test_wake_word.py` and `tests/test_tool_registry.py`. These tests have been committed but have not executed on GitHub Actions because no hosted runner was assigned.
+- Added 32 regression test functions across `tests/test_wake_word.py` and `tests/test_tool_registry.py`. These tests have been committed but have not executed on GitHub Actions because no hosted runner was assigned.
 - The 50,000-character document tools remain supported; the registry limits intentionally align with the document module's existing 50,000-character content contract.
 
 ## Latest exact-head CI evidence (2026-12-30)
 
-- Latest runtime/test commit covered by CI: `832a428bfd85b39d73d6e780353b3de65b98f7b8`. Current PR head is a documentation-only follow-up; no runtime code changed after that CI target.
-- Push run `52775151932` retry attempt 2 (job `163350233947`) and pull-request run `52775161827` retry attempt 2 (job `163350257153`) both failed before runner assignment (`runner_id: 0`, empty runner name, zero workflow steps).
+- Latest runtime and regression-test commit: `59b76983945244e9d756a1c6e882844339674a04`.
+- Push run `52775599533` (job `163351230539`) and pull-request run `52775609536` (job `163351266648`) on that exact commit both failed before runner assignment (`runner_id: 0`, empty runner name, zero workflow steps).
 - These results do not indicate whether the new tests or Windows packaging pass; no workflow step ran. Exact-head CI and the clean Windows install/microphone/Excel smoke tests remain pending.
 - PR #27 remains Draft, open and unmerged. Do not distribute a new installer until exact-head tests and packaging pass.
