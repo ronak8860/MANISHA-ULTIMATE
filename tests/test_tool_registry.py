@@ -283,3 +283,136 @@ def test_money_transfer_tool_names_are_denied_even_when_misclassified():
     )
     assert result["status"] == "denied"
     assert called == []
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_rejects_non_finite_numbers_inside_number_fields(value):
+    registry = ToolRegistry()
+    registry.register(
+        name="metrics.record", description="Record a metric",
+        input_schema={"type": "object", "properties": {"value": {"type": "number"}},
+                      "required": ["value"], "additionalProperties": False},
+        action={"kind": "read", "scope": "local"}, handler=lambda payload: "called",
+    )
+    with pytest.raises(ToolValidationError, match="finite"):
+        registry.call("metrics.record", {"value": value})
+
+
+@pytest.mark.parametrize("payload", [
+    {"sku": "x" * 16385},
+    {"sku": {"nested": {"value": "ok"}}},
+])
+def test_rejects_oversized_or_wrongly_typed_tool_inputs(payload):
+    with pytest.raises(ToolValidationError):
+        registry_with_read_tool().call("inventory.lookup", payload)
+
+
+def test_rejects_payload_exceeding_total_json_byte_limit():
+    registry = ToolRegistry()
+    registry.register(
+        name="records.inspect", description="Inspect bounded metadata",
+        input_schema={"type": "object", "properties": {"metadata": {"type": "object"}},
+                      "required": ["metadata"], "additionalProperties": False},
+        action={"kind": "read", "scope": "local"}, handler=lambda payload: "called",
+    )
+    with pytest.raises(ToolValidationError, match="size"):
+        registry.call("records.inspect", {"metadata": {"blob": "x" * 70000}})
+
+
+def test_rejects_excessively_deep_nested_payload():
+    registry = ToolRegistry()
+    registry.register(
+        name="records.inspect", description="Inspect nested metadata",
+        input_schema={"type": "object", "properties": {"metadata": {"type": "object"}},
+                      "required": ["metadata"], "additionalProperties": False},
+        action={"kind": "read", "scope": "local"}, handler=lambda payload: "called",
+    )
+    nested = {"leaf": "ok"}
+    for _ in range(12):
+        nested = {"child": nested}
+    with pytest.raises(ToolValidationError, match="depth"):
+        registry.call("records.inspect", {"metadata": nested})
+
+
+def test_rejects_non_json_nested_values_and_non_string_keys():
+    registry = ToolRegistry()
+    registry.register(
+        name="records.inspect", description="Inspect metadata",
+        input_schema={"type": "object", "properties": {"metadata": {"type": "object"}},
+                      "required": ["metadata"], "additionalProperties": False},
+        action={"kind": "read", "scope": "local"}, handler=lambda payload: "called",
+    )
+    with pytest.raises(ToolValidationError):
+        registry.call("records.inspect", {"metadata": {"bad": object()}})
+    with pytest.raises(ToolValidationError):
+        registry.call("records.inspect", {"metadata": {1: "bad"}})
+
+
+def test_handler_receives_detached_nested_payload():
+    original = {"metadata": {"tags": ["original"]}}
+    registry = ToolRegistry()
+    registry.register(
+        name="records.mutate_copy", description="Mutate a detached copy",
+        input_schema={"type": "object", "properties": {"metadata": {"type": "object"}},
+                      "required": ["metadata"], "additionalProperties": False},
+        action={"kind": "read", "scope": "local"},
+        handler=lambda payload: payload["metadata"]["tags"].append("changed") or "ok",
+    )
+    result = registry.call("records.mutate_copy", original)
+    assert result["status"] == "success"
+    assert original == {"metadata": {"tags": ["original"]}}
+
+
+@pytest.mark.parametrize("enum", ["not-a-list", [1, 1], [True, 1], ["x"] * 101])
+def test_rejects_invalid_or_ambiguous_schema_enums(enum):
+    registry = ToolRegistry()
+    with pytest.raises(ValueError):
+        registry.register(
+            name="records.enum_check", description="Enum validation",
+            input_schema={"type": "object", "properties": {"mode": {"type": "integer", "enum": enum}},
+                          "required": ["mode"], "additionalProperties": False},
+            action={"kind": "read", "scope": "local"}, handler=lambda payload: None,
+        )
+
+
+def test_rejects_oversized_or_duplicate_schema_fields():
+    registry = ToolRegistry()
+    properties = {f"field_{index}": {"type": "string"} for index in range(65)}
+    with pytest.raises(ValueError, match="bounded"):
+        registry.register(
+            name="records.too_many", description="Too many fields",
+            input_schema={"type": "object", "properties": properties, "required": [],
+                          "additionalProperties": False},
+            action={"kind": "read", "scope": "local"}, handler=lambda payload: None,
+        )
+    with pytest.raises(ValueError, match="duplicate"):
+        registry.register(
+            name="records.duplicate_required", description="Duplicate required field",
+            input_schema={"type": "object", "properties": {"sku": {"type": "string"}},
+                          "required": ["sku", "sku"], "additionalProperties": False},
+            action={"kind": "read", "scope": "local"}, handler=lambda payload: None,
+        )
+
+
+def test_rejects_unreviewed_action_metadata_fields():
+    registry = ToolRegistry()
+    with pytest.raises(ValueError, match="metadata"):
+        registry.register(
+            name="records.bad_policy", description="Unknown action metadata",
+            input_schema={"type": "object", "properties": {}, "required": [],
+                          "additionalProperties": False},
+            action={"kind": "read", "scope": "local", "bypass": True},
+            handler=lambda payload: None,
+        )
+
+
+def test_enum_type_matching_does_not_treat_boolean_as_integer():
+    registry = ToolRegistry()
+    registry.register(
+        name="records.mode", description="Select integer mode",
+        input_schema={"type": "object", "properties": {"mode": {"type": "integer", "enum": [1]}},
+                      "required": ["mode"], "additionalProperties": False},
+        action={"kind": "read", "scope": "local"}, handler=lambda payload: "called",
+    )
+    with pytest.raises(ToolValidationError):
+        registry.call("records.mode", {"mode": True})
