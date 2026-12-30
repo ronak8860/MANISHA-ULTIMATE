@@ -341,3 +341,21 @@ def test_sensitive_choice_request_is_rejected_before_screen_inspection():
              {"control_name": "Language", "option": "English"}, session)
     assert inspections == []
     assert backend.actions == []
+
+
+@pytest.mark.parametrize("bad_name", [None, 7])
+def test_choice_tool_schema_rejects_non_string_control_names(bad_name):
+    registry, backend, session = make_registry("Select English in the Language dropdown.")
+    with pytest.raises(ToolValidationError, match="control_name.*string"):
+        call(registry, "desktop.select_browser_option",
+             {"control_name": bad_name, "option": "English"}, session)
+    assert backend.actions == []
+
+
+@pytest.mark.parametrize("bad_option", [None, 3])
+def test_choice_tool_schema_rejects_non_string_options(bad_option):
+    registry, backend, session = make_registry("Select English in the Language dropdown.")
+    with pytest.raises(ToolValidationError, match="option.*string"):
+        call(registry, "desktop.select_browser_option",
+             {"control_name": "Language", "option": bad_option}, session)
+    assert backend.actions == []
