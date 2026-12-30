@@ -18,6 +18,7 @@ from manisha.core.digital_twin import (
     simulate_delivery_delay, simulate_process_improvement,
 )
 from manisha.core.file_tools import FileTools
+from manisha.core.task_session import TaskCancelledError
 from manisha.core.settings import SettingsStore
 from manisha.core.ai import chat_completion, ProviderError
 from manisha.core.app_launcher import launch_app, parse_launch_command, AppLaunchError
@@ -807,6 +808,8 @@ class App:
                 config, key, history, tools=tools, tool_executor=executor
             )
             self.root.after(0, lambda: self._chat_result(answer, None))
+        except TaskCancelledError as exc:
+            self.root.after(0, lambda error=str(exc): self._chat_result("", "Task cancelled: " + error))
         except ProviderError as exc:
             self.root.after(0, lambda error=str(exc): self._chat_result("", error))
         finally:

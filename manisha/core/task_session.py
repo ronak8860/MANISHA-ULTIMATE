@@ -71,4 +71,4 @@ class TaskSession:
                 continue
 
     def close(self):
-        self.stop()
+        self.stop("completed")
