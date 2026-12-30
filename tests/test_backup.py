@@ -121,3 +121,26 @@ def test_restore_rejects_invalid_backup_and_missing_folder(tmp_path):
     sqlite3.connect(backup).close()
     with pytest.raises(ValueError, match="existing folder"):
         restore_database_backup(backup, tmp_path / "missing" / "restored.sqlite3")
+
+def test_backup_rejects_symlinked_database_source(tmp_path):
+    real = tmp_path / "real.sqlite3"
+    sqlite3.connect(real).close()
+    link = tmp_path / "linked.sqlite3"
+    try:
+        link.symlink_to(real)
+    except (OSError, NotImplementedError):
+        pytest.skip("Symlink creation is not available in this environment.")
+    with pytest.raises(ValueError, match="symbolic link"):
+        create_database_backup(link, tmp_path / "backup.sqlite3")
+
+
+def test_restore_rejects_symlinked_backup_source(tmp_path):
+    real = tmp_path / "real.sqlite3"
+    sqlite3.connect(real).close()
+    link = tmp_path / "linked.sqlite3"
+    try:
+        link.symlink_to(real)
+    except (OSError, NotImplementedError):
+        pytest.skip("Symlink creation is not available in this environment.")
+    with pytest.raises(ValueError, match="symbolic link"):
+        restore_database_backup(link, tmp_path / "restored.sqlite3")

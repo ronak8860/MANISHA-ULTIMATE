@@ -77,3 +77,51 @@ def test_read_text_file_refuses_credential_files(tmp_path, filename):
     path.write_text("sensitive material", encoding="utf-8")
     with pytest.raises(PermissionError, match="(?i)credential"):
         FileTools.read_text_file(path)
+
+
+@pytest.mark.parametrize("filename", [
+    ".env", ".env.local", "credentials.json", "secrets.txt",
+    "id_rsa", "private.key", "certificate.pem",
+])
+def test_copy_file_refuses_credential_and_private_key_files(tmp_path, filename):
+    source = tmp_path / filename
+    source.write_text("sensitive material", encoding="utf-8")
+    with pytest.raises(PermissionError, match="(?i)credential"):
+        FileTools.copy_file(source, tmp_path / "copy.txt")
+    assert not (tmp_path / "copy.txt").exists()
+
+
+def test_copy_file_enforces_a_hard_size_limit_and_cleans_partial_output(tmp_path):
+    source = tmp_path / "large.txt"
+    source.write_bytes(b"0123456789")
+    destination = tmp_path / "copy.txt"
+    with pytest.raises(ValueError, match="size limit"):
+        FileTools.copy_file(source, destination, max_bytes=5)
+    assert not destination.exists()
+
+
+def test_read_text_file_does_not_trust_a_stale_size_check(tmp_path, monkeypatch):
+    path = tmp_path / "growing.txt"
+    path.write_text("small", encoding="utf-8")
+    original_open = Path.open
+
+    class GrowingReader:
+        def __init__(self, stream):
+            self.stream = stream
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            self.stream.close()
+        def read(self, size=-1):
+            return self.stream.read(size)
+
+    def growing_open(self, *args, **kwargs):
+        stream = original_open(self, *args, **kwargs)
+        if self == path and args and args[0] == "rb":
+            return GrowingReader(stream)
+        return stream
+
+    monkeypatch.setattr(Path, "open", growing_open)
+    # The bounded read must still stop at max_bytes + 1, regardless of stat().
+    with pytest.raises(ValueError, match="size limit"):
+        FileTools.read_text_file(path, max_bytes=3)
