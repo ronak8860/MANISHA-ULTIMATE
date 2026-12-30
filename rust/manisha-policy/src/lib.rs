@@ -32,10 +32,23 @@ pub unsafe extern "C" fn manisha_rust_is_protected_action(action: *const c_char)
         "wallet", "card", "pin", "token", "auth",
     ];
     // Match complete identifier segments; "banking.dashboard" is not a bank transfer.
+    // Keep compound identifiers intact (for example api_key), while also
+    // checking underscore-separated words (for example bank_transfer).
     let segments: Vec<&str> = value
         .split(|character: char| !(character.is_ascii_alphanumeric() || character == '_'))
         .collect();
-    if protected_terms.iter().any(|term| segments.contains(term)) { 1 } else { 0 }
+    let words: Vec<&str> = value
+        .split(|character: char| !character.is_ascii_alphanumeric())
+        .collect();
+    let protected_compounds = ["api_key", "bank_transfer", "money_transfer"];
+    if protected_terms.iter().any(|term| segments.contains(term))
+        || protected_compounds.iter().any(|term| segments.contains(term))
+        || protected_terms.iter().any(|term| words.contains(term))
+    {
+        1
+    } else {
+        0
+    }
 }
 
 #[cfg(test)]
