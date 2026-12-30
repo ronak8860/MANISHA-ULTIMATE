@@ -117,3 +117,54 @@ def test_read_text_file_does_not_trust_a_stale_size_check(tmp_path, monkeypatch)
     # The bounded read must still stop at max_bytes + 1, regardless of stat().
     with pytest.raises(ValueError, match="size limit"):
         FileTools.read_text_file(path, max_bytes=3)
+
+
+def test_quarantine_file_is_recoverable_and_restore_returns_it_to_original_path(tmp_path):
+    source = tmp_path / "report.txt"
+    source.write_text("important report", encoding="utf-8")
+    recovery = tmp_path / "recovery"
+
+    item = FileTools.quarantine_file(source, recovery)
+    assert not source.exists()
+    assert item["token"]
+    assert Path(item["quarantine_path"]).exists()
+
+    restored = FileTools.restore_file(item["token"], recovery)
+    assert restored == str(source)
+    assert source.read_text(encoding="utf-8") == "important report"
+    assert not Path(item["quarantine_path"]).exists()
+
+
+def test_restore_refuses_to_overwrite_an_existing_original_file(tmp_path):
+    source = tmp_path / "report.txt"
+    source.write_text("old", encoding="utf-8")
+    recovery = tmp_path / "recovery"
+    item = FileTools.quarantine_file(source, recovery)
+    source.write_text("new", encoding="utf-8")
+
+    with pytest.raises(FileExistsError):
+        FileTools.restore_file(item["token"], recovery)
+    assert source.read_text(encoding="utf-8") == "new"
+    assert Path(item["quarantine_path"]).exists()
+
+
+@pytest.mark.parametrize("filename", [".env", "credentials.json", "private.key"])
+def test_quarantine_refuses_credential_files(tmp_path, filename):
+    source = tmp_path / filename
+    source.write_text("secret", encoding="utf-8")
+    with pytest.raises(PermissionError, match="credential"):
+        FileTools.quarantine_file(source, tmp_path / "recovery")
+    assert source.exists()
+
+
+def test_quarantine_refuses_symlink_files(tmp_path):
+    source = tmp_path / "source.txt"
+    source.write_text("safe", encoding="utf-8")
+    link = tmp_path / "link.txt"
+    try:
+        link.symlink_to(source)
+    except (OSError, NotImplementedError):
+        pytest.skip("Symlinks are unavailable in this environment")
+    with pytest.raises(ValueError, match="symbolic link"):
+        FileTools.quarantine_file(link, tmp_path / "recovery")
+    assert source.exists()

@@ -35,13 +35,14 @@ class FakeBackend:
             {"name": "Help Center", "control_type": "Hyperlink", "rect": [100, 20, 190, 50], "visible": True, "enabled": True},
             {"name": "Email address", "control_type": "Edit", "rect": [10, 60, 190, 90], "visible": True, "enabled": True},
             {"name": "Secret entry", "control_type": "Edit", "rect": [10, 100, 190, 130], "visible": True, "enabled": True},
+            {"name": "Send", "control_type": "Button", "rect": [200, 20, 260, 50], "visible": True, "enabled": True},
         ]
         if query:
             controls = [item for item in controls if query.casefold() in item["name"].casefold()]
         return controls[:limit]
 
     def click_control(self, name):
-        if name.casefold() not in {"save", "help center", "email address", "password", "secret entry"}:
+        if name.casefold() not in {"save", "help center", "email address", "password", "secret entry", "send"}:
             raise DesktopControlError("Control name is missing or ambiguous.")
         self.actions.append(("click_element", name))
 
@@ -140,15 +141,22 @@ def test_sensitive_payment_tasks_block_all_desktop_actions(tool, payload):
     assert backend.actions == []
 
 
+def test_non_payment_task_can_click_a_visible_send_button_without_repeat_approval():
+    registry, backend, session = make_registry("Send this message using the Send button.")
+    result = call(registry, "desktop.click_element", {"target": "Send"}, session)
+    assert result["status"] == "success"
+    assert backend.actions == [("click_element", "Send")]
+
+
 @pytest.mark.parametrize("user_prompt", [
-    "Delete the selected file.",
-    "Send this message.",
-    "Install the requested software.",
+    "Complete the payment.",
+    "Enter my password and continue.",
+    "Use the OTP to sign in.",
 ])
-def test_irreversible_or_external_tasks_block_desktop_actions(user_prompt):
+def test_payment_and_credential_tasks_remain_blocked(user_prompt):
     registry, backend, session = make_registry(user_prompt)
-    with pytest.raises(DesktopControlError, match="sensitive or irreversible"):
-        call(registry, "desktop.press_key", {"key": "enter"}, session)
+    with pytest.raises(DesktopControlError, match="payment or credential"):
+        call(registry, "desktop.inspect_screen", {}, session)
     assert backend.actions == []
 
 

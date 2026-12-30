@@ -132,3 +132,20 @@ def test_full_control_mode_never_runs_payment_or_password_tools():
     )
     assert result["status"] == "denied"
     assert called == []
+
+
+def test_full_control_allows_external_non_payment_action_without_repeat_approval():
+    registry = ToolRegistry()
+    called = []
+    registry.register(
+        name="messages.send",
+        description="Send a user-requested message",
+        input_schema={"type": "object", "properties": {}, "required": [], "additionalProperties": False},
+        action={"kind": "external_send", "scope": "external"},
+        handler=lambda payload: called.append(True) or "sent",
+    )
+    result = registry.call(
+        "messages.send", {}, full_control_enabled=True, task_active=True
+    )
+    assert result == {"status": "success", "result": "sent"}
+    assert called == [True]

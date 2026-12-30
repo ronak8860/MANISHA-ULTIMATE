@@ -94,9 +94,19 @@ def test_radio_selection_requires_exact_named_option():
     assert backend.actions == [("select_radio", "Remember me", None)]
 
 
-def test_choice_controls_are_blocked_for_sensitive_tasks():
+def test_non_payment_task_can_use_visible_choice_controls_without_repeat_approval():
+    registry, backend, session = make_registry(
+        "Delete the old draft and select English in the Language dropdown."
+    )
+    result = call(registry, "desktop.select_browser_option",
+                  {"control_name": "Language", "option": "English"}, session)
+    assert result["status"] == "success"
+    assert backend.actions == [("select_option", "Language", "English")]
+
+
+def test_payment_task_still_blocks_choice_controls():
     registry, backend, session = make_registry("Complete the payment and select English.")
-    with pytest.raises(DesktopControlError, match="sensitive or irreversible"):
+    with pytest.raises(DesktopControlError, match="payment or credential"):
         call(registry, "desktop.select_browser_option",
              {"control_name": "Language", "option": "English"}, session)
     assert backend.actions == []
