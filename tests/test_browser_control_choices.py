@@ -231,3 +231,113 @@ def test_windows_backend_refuses_password_or_unknown_edit_field(password_state):
     with pytest.raises(DesktopControlError, match="cannot verify"):
         backend.operate_control("Email address", "set_value", "blocked")
     assert control.value == ""
+
+
+@pytest.mark.parametrize("bad_name", [None, 7, "", "   ", "x" * 121, "Language\\x00"])
+def test_choice_controls_reject_invalid_control_names(bad_name):
+    registry, backend, session = make_registry("Select English in the Language dropdown.")
+    with pytest.raises(DesktopControlError, match="control name|Control name"):
+        call(registry, "desktop.select_browser_option",
+             {"control_name": bad_name, "option": "English"}, session)
+    assert backend.actions == []
+
+
+def test_choice_control_name_must_be_present_in_user_request():
+    registry, backend, session = make_registry("Select English in the Language dropdown.")
+    with pytest.raises(DesktopControlError, match="explicitly identified"):
+        call(registry, "desktop.select_browser_option",
+             {"control_name": "Remember me", "option": "English"}, session)
+    assert backend.actions == []
+
+
+@pytest.mark.parametrize("control", [
+    {"name": "Language", "control_type": "ComboBox", "visible": True, "enabled": False},
+    {"name": "Language", "control_type": "ComboBox", "visible": False, "enabled": True},
+])
+def test_choice_controls_reject_hidden_or_disabled_targets(control):
+    registry, backend, session = make_registry("Select English in the Language dropdown.")
+    backend.controls = [control]
+    with pytest.raises(DesktopControlError, match="unique visible enabled"):
+        call(registry, "desktop.select_browser_option",
+             {"control_name": "Language", "option": "English"}, session)
+    assert backend.actions == []
+
+
+def test_choice_controls_reject_ambiguous_duplicate_targets():
+    registry, backend, session = make_registry("Select English in the Language dropdown.")
+    backend.controls.append(dict(backend.controls[0]))
+    with pytest.raises(DesktopControlError, match="unique visible enabled"):
+        call(registry, "desktop.select_browser_option",
+             {"control_name": "Language", "option": "English"}, session)
+    assert backend.actions == []
+
+
+@pytest.mark.parametrize("bad_option", [None, 3, "", "   ", "x" * 121, "English\\x00"])
+def test_dropdown_rejects_invalid_option_values(bad_option):
+    registry, backend, session = make_registry("Select English in the Language dropdown.")
+    with pytest.raises(DesktopControlError, match="exact option"):
+        call(registry, "desktop.select_browser_option",
+             {"control_name": "Language", "option": bad_option}, session)
+    assert backend.actions == []
+
+
+def test_dropdown_rejects_option_without_explicit_selection_intent():
+    registry, backend, session = make_registry("English is my preferred language in the Language dropdown.")
+    with pytest.raises(DesktopControlError, match="explicitly request"):
+        call(registry, "desktop.select_browser_option",
+             {"control_name": "Language", "option": "English"}, session)
+    assert backend.actions == []
+
+
+@pytest.mark.parametrize("request,checked", [
+    ("Uncheck Enable listening.", True),
+    ("Check Enable listening.", False),
+    ("Enable listening but do not change it.", True),
+    ("Uncheck Enable listening and check Remember me.", False),
+])
+def test_checkbox_requires_unambiguous_intent_for_the_target(request, checked):
+    registry, backend, session = make_registry(request)
+    with pytest.raises(DesktopControlError, match="explicit"):
+        call(registry, "desktop.set_browser_checkbox",
+             {"control_name": "Enable listening", "checked": checked}, session)
+    assert backend.actions == []
+
+
+def test_checkbox_rejects_state_when_target_is_not_mentioned():
+    registry, backend, session = make_registry("Check Remember me.")
+    with pytest.raises(DesktopControlError, match="explicitly identified"):
+        call(registry, "desktop.set_browser_checkbox",
+             {"control_name": "Enable listening", "checked": True}, session)
+    assert backend.actions == []
+
+
+def test_radio_requires_action_near_the_named_radio_control():
+    registry, backend, session = make_registry("Remember me is already selected.")
+    with pytest.raises(DesktopControlError, match="explicitly request"):
+        call(registry, "desktop.select_browser_radio",
+             {"control_name": "Remember me"}, session)
+    assert backend.actions == []
+
+
+@pytest.mark.parametrize("request", [None, "", "   ", 42])
+def test_choice_tool_registration_requires_a_nonempty_user_request(request):
+    backend = FakeBackend()
+    session = TaskSession()
+    controller = DesktopController(backend, task_session=session, full_control_enabled=True)
+    registry = ToolRegistry()
+    from manisha.core.browser_choice_tools import register_browser_choice_tools
+    with pytest.raises(ValueError, match="original user request"):
+        register_browser_choice_tools(registry, controller, user_request=request)
+    assert registry.describe() == []
+
+
+def test_sensitive_choice_request_is_rejected_before_screen_inspection():
+    registry, backend, session = make_registry("Complete payment and select English in Language.")
+    inspections = []
+    original = backend.inspect_controls
+    backend.inspect_controls = lambda *args, **kwargs: (inspections.append(True), original(*args, **kwargs))[1]
+    with pytest.raises(DesktopControlError, match="payment or credential"):
+        call(registry, "desktop.select_browser_option",
+             {"control_name": "Language", "option": "English"}, session)
+    assert inspections == []
+    assert backend.actions == []
