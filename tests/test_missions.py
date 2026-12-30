@@ -339,3 +339,36 @@ def test_mission_store_ui_reads_can_overlap_worker_updates(tmp_path):
     assert failures == []
     assert store.get(mission_id)["progress"] == 50
     store.close()
+
+def test_step_result_storage_rejects_oversized_json_without_finishing_step(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Bound mission result storage")
+    store.initialize_step_runs(mission_id, [{
+        "id": "one", "title": "One", "specialist": "research",
+        "capability": "research.summarize", "input": {},
+    }])
+    store.record_step_started(mission_id, "one")
+
+    with pytest.raises(ValueError, match="64 KB"):
+        store.record_step_finished(mission_id, "one", result={"text": "x" * (64 * 1024)})
+
+    saved = store.list_step_runs(mission_id)[0]
+    assert saved["status"] == "RUNNING"
+    assert saved["result"] is None
+    assert saved["error"] is None
+
+
+def test_step_result_storage_accepts_result_at_encoded_size_limit(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Accept bounded mission result")
+    store.initialize_step_runs(mission_id, [{
+        "id": "one", "title": "One", "specialist": "research",
+        "capability": "research.summarize", "input": {},
+    }])
+    store.record_step_started(mission_id, "one")
+
+    store.record_step_finished(mission_id, "one", result={"ok": True, "text": "x" * (64 * 1024 - 30)})
+
+    saved = store.list_step_runs(mission_id)[0]
+    assert saved["status"] == "COMPLETED"
+    assert saved["result"]["ok"] is True
