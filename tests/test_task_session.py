@@ -42,3 +42,31 @@ def test_stop_callbacks_are_registered_or_run_immediately_after_stop():
     session.add_stop_callback(lambda: calls.append("after"))
     assert calls == ["before", "after"]
     assert session.is_active() is False
+
+
+def test_concurrent_stop_and_callback_registration_runs_each_callback_once():
+    from threading import Barrier, Lock, Thread
+
+    session = TaskSession()
+    count_lock = Lock()
+    counts = {index: 0 for index in range(20)}
+    barrier = Barrier(21)
+
+    def register(index):
+        barrier.wait()
+        def callback():
+            with count_lock:
+                counts[index] += 1
+        session.add_stop_callback(callback)
+
+    workers = [Thread(target=register, args=(index,)) for index in range(20)]
+    for worker in workers:
+        worker.start()
+    stopper = Thread(target=lambda: (barrier.wait(), session.stop()))
+    stopper.start()
+    for worker in workers:
+        worker.join()
+    stopper.join()
+
+    assert session.is_active() is False
+    assert counts == {index: 1 for index in range(20)}
