@@ -10,7 +10,7 @@ The application remains Python-first while native components are introduced behi
 |---|---|---|---|
 | AI orchestration, memory, specialist agents, workflows | Python | Product logic and provider integration | Existing application |
 | Native performance library | C++17 | Bounded image-buffer validation; future measured hot paths | Stable C ABI, ABI version 1 |
-| Policy observation library | Rust | Fail-closed classification of protected action names for diagnostics | C ABI, ABI version 1; not enforcement authority |
+| Policy observation library | Rust | Conservative deny-only supplemental classifier for protected action names | C ABI, ABI version 1; Python remains final authority |
 | Control-center UI | Python/Tkinter today | Existing Windows desktop interface | UI migration is not part of this batch |
 | Data persistence | SQLite / SQL | Local structured state | Existing Python data layer |
 
@@ -24,7 +24,7 @@ Java, TypeScript, Go and additional native services are intentionally not introd
 - C++ exports primitive C-compatible types only. No STL objects, C++ exceptions, allocator ownership or compiler-specific classes cross the ABI.
 - The native image-analysis entry point computes bounded RGB/RGBA luminance statistics from a caller-owned in-memory buffer; it never captures, stores or retains a screenshot.
 - Rust exports a small C ABI and treats null or invalid action strings as protected.
-- The Rust classifier is diagnostic only. Existing Python ToolRegistry and permission checks remain authoritative until a separately reviewed security migration is designed and verified.
+- The Rust classifier is a conservative deny-only supplemental guard. It cannot grant permissions or override Python decisions; existing Python ToolRegistry and permission checks remain the final authority.
 
 ## Build and verification
 
