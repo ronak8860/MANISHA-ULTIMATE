@@ -233,7 +233,7 @@ class MemoryStore:
 
 
     def relevant_context(self, query, *, limit=6, max_chars=4000):
-        """Return bounded, ranked global/MANISHA memories relevant to this user turn."""
+        """Return bounded, multilingual, confidence-aware global/MANISHA context."""
         self._validate_limit(limit)
         if not isinstance(max_chars, int) or isinstance(max_chars, bool) or not 256 <= max_chars <= 12000:
             raise MemoryValidationError("Memory context size must be between 256 and 12000 characters.")
@@ -244,38 +244,40 @@ class MemoryStore:
             "when", "where", "which", "please", "make", "create", "help",
             "about", "into", "your", "have", "will", "would", "could",
             "karo", "karna", "kya", "hai", "aur", "mein", "mujhe", "mera",
+            "का", "की", "के", "और", "है", "में", "को", "से", "पर", "यह",
         }
+        token_pattern = re.compile(r"[^\\W_]{3,}", re.UNICODE)
         terms = {
-            token.casefold() for token in re.findall(r"[A-Za-z0-9_]{3,}", query)
+            token.casefold() for token in token_pattern.findall(query)
             if token.casefold() not in stop_words
         }
         if not terms:
             return ""
-        # Search matching records before ranking; a recent-record cap can hide
-        # older but directly relevant project facts.
-        ordered_terms = sorted(terms)
-        match_clause = " OR ".join("content LIKE ?" for _ in ordered_terms)
+        # SQLite LIKE is ASCII-case-insensitive only. Tokenize scoped records in
+        # Python so Hindi and other Unicode queries use the same matching rules.
         with self._connection() as connection:
             rows = connection.execute(
                 "SELECT * FROM memories WHERE scope IN ('global', 'manisha') "
-                "AND (" + match_clause + ") ORDER BY id DESC",
-                [f"%{term}%" for term in ordered_terms],
+                "ORDER BY id DESC LIMIT 10000"
             ).fetchall()
         now = datetime.now(timezone.utc)
-        candidates = [
-            self._record(row) for row in rows
-            if not self._is_expired(row["expires_at"], now)
-        ]
         ranked = []
-        for item in candidates:
-            if item["scope"] not in {"global", "manisha"}:
+        normalized_query = " ".join(query.casefold().split())
+        for row in rows:
+            item = self._record(row)
+            if self._is_expired(item["expires_at"], now):
                 continue
             content = item["content"].casefold()
-            title_terms = set(re.findall(r"[A-Za-z0-9_]{3,}", content))
-            overlap = terms & title_terms
+            content_terms = set(token_pattern.findall(content))
+            overlap = terms & content_terms
             if not overlap:
                 continue
-            score = len(overlap) + (0.25 if item["category"] in {"project", "preference"} else 0)
+            score = float(len(overlap))
+            if normalized_query in " ".join(content.split()):
+                score += 1.5
+            if item["category"] in {"project", "preference"}:
+                score += 0.25
+            score += float(item["confidence"]) * 0.25
             ranked.append((score, item["id"], item))
         ranked.sort(key=lambda entry: (entry[0], entry[1]), reverse=True)
         lines = []
@@ -290,7 +292,7 @@ class MemoryStore:
                 break
             lines.append(line)
             used += len(line) + 1
-        return "\n".join(lines)
+        return "\\n".join(lines)
 
     def purge_expired(self, now=None):
         """Permanently remove expired rows; callers should expose this as an explicit action."""
