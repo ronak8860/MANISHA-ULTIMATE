@@ -14,7 +14,6 @@ from pathlib import Path
 
 MEMORY_CATEGORIES = {
     "working", "episodic", "semantic", "procedural", "project", "preference"
-}
 _UNSET = object()
 
 
