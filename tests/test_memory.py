@@ -195,3 +195,10 @@ def test_search_rejects_queries_over_the_memory_content_limit(tmp_path):
     store = MemoryStore(tmp_path / "memory.sqlite3")
     with pytest.raises(MemoryValidationError):
         store.search("x" * 4001)
+
+@pytest.mark.parametrize("query", ["x" * 4001, None, 123])
+def test_relevant_context_rejects_invalid_or_oversized_queries(tmp_path, query):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    with pytest.raises(MemoryValidationError):
+        store.relevant_context(query)
+
