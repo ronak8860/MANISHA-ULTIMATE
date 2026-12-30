@@ -146,6 +146,58 @@ class FileTools:
 
 
     @staticmethod
+    def write_text_file(path, content, max_bytes=1_000_000):
+        """Create a new UTF-8 text file without overwriting existing data."""
+        if not isinstance(content, str):
+            raise TypeError("File content must be text.")
+        if "\x00" in content:
+            raise ValueError("Text content cannot contain NUL characters.")
+        if isinstance(max_bytes, bool) or not isinstance(max_bytes, int) or not 1 <= max_bytes <= 5_000_000:
+            raise ValueError("Text file size limit must be between 1 and 5,000,000 bytes.")
+        destination = Path(path)
+        _ensure_no_symlink_components(destination.parent)
+        _ensure_no_symlink_components(destination)
+        if destination.name in {"", ".", ".."} or destination.is_dir():
+            raise ValueError("Destination must name a new regular file.")
+        if _is_sensitive_file(destination):
+            raise PermissionError("Credential and private-key files cannot be created by MANISHA.")
+        if not destination.parent.is_dir():
+            raise ValueError("Parent folder must already exist.")
+        encoded = content.encode("utf-8", errors="strict")
+        if len(encoded) > max_bytes:
+            raise ValueError(f"Content exceeds the {max_bytes}-byte size limit.")
+        created = False
+        try:
+            with destination.open("xb") as stream:
+                created = True
+                stream.write(encoded)
+                stream.flush()
+                os.fsync(stream.fileno())
+        except Exception:
+            if created:
+                try:
+                    destination.unlink(missing_ok=True)
+                except OSError:
+                    pass
+            raise
+        return {"path": str(destination), "size_bytes": len(encoded), "encoding": "utf-8"}
+
+    @staticmethod
+    def create_directory(path):
+        """Create exactly one new directory under an existing non-symlink parent."""
+        destination = Path(path)
+        _ensure_no_symlink_components(destination.parent)
+        _ensure_no_symlink_components(destination)
+        if destination.name in {"", ".", ".."}:
+            raise ValueError("Destination must name a new directory.")
+        if not destination.parent.is_dir():
+            raise ValueError("Parent folder must already exist.")
+        if destination.exists() or destination.is_symlink():
+            raise FileExistsError("Destination already exists; MANISHA will not replace it.")
+        destination.mkdir()
+        return {"path": str(destination), "created": True}
+
+    @staticmethod
     def quarantine_file(path, recovery_dir):
         """Move one regular non-secret file into a recoverable local vault."""
         source = Path(path)

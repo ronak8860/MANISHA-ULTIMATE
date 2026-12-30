@@ -1,5 +1,7 @@
 """OpenAI-compatible chat client with bounded, registered tool execution."""
 import json
+
+from manisha.core.task_session import TaskCancelledError
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
@@ -108,6 +110,8 @@ def chat_completion(
                         "status": "error",
                         "error": "Tool result exceeded the safe response-size limit. Do not assume the result was fully returned.",
                     })
+            except TaskCancelledError:
+                raise
             except Exception:
                 # A failed or malformed tool call is reported to the model without
                 # leaking exception text, paths, credentials, or provider internals.

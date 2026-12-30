@@ -270,3 +270,55 @@ def test_restore_rejects_symlinked_original_parent_from_manifest(tmp_path):
     with pytest.raises(ValueError, match="symbolic link"):
         FileTools.restore_file(item["token"], recovery)
     assert Path(item["quarantine_path"]).exists()
+
+
+def test_write_text_file_creates_utf8_file_without_overwriting(tmp_path):
+    destination = tmp_path / "notes.txt"
+    result = FileTools.write_text_file(destination, "नमस्ते MANISHA")
+    assert destination.read_text(encoding="utf-8") == "नमस्ते MANISHA"
+    assert result["size_bytes"] == len("नमस्ते MANISHA".encode("utf-8"))
+    with pytest.raises(FileExistsError):
+        FileTools.write_text_file(destination, "replacement")
+    assert destination.read_text(encoding="utf-8") == "नमस्ते MANISHA"
+
+@pytest.mark.parametrize("filename", [".env", "credentials.json", "secrets.txt", "private.key"])
+def test_write_text_file_refuses_sensitive_destinations(tmp_path, filename):
+    destination = tmp_path / filename
+    with pytest.raises(PermissionError, match="Credential"):
+        FileTools.write_text_file(destination, "must not be written")
+    assert not destination.exists()
+
+def test_write_text_file_enforces_byte_limit_and_rejects_nul(tmp_path):
+    with pytest.raises(ValueError, match="size limit"):
+        FileTools.write_text_file(tmp_path / "large.txt", "नमस्ते", max_bytes=5)
+    with pytest.raises(ValueError, match="NUL"):
+        FileTools.write_text_file(tmp_path / "nul.txt", "bad\x00text")
+    assert not (tmp_path / "large.txt").exists()
+    assert not (tmp_path / "nul.txt").exists()
+
+def test_write_text_file_rejects_symlinked_parent(tmp_path):
+    real = tmp_path / "real"
+    real.mkdir()
+    linked = tmp_path / "linked"
+    _make_directory_symlink(linked, real)
+    with pytest.raises(ValueError, match="symbolic link"):
+        FileTools.write_text_file(linked / "notes.txt", "unsafe")
+    assert not (real / "notes.txt").exists()
+
+def test_create_directory_creates_one_level_only(tmp_path):
+    destination = tmp_path / "new-folder"
+    assert FileTools.create_directory(destination) == {"path": str(destination), "created": True}
+    assert destination.is_dir()
+    with pytest.raises(FileExistsError):
+        FileTools.create_directory(destination)
+
+def test_create_directory_rejects_missing_parent_and_symlinked_parent(tmp_path):
+    with pytest.raises(ValueError, match="Parent folder"):
+        FileTools.create_directory(tmp_path / "missing" / "child")
+    real = tmp_path / "real"
+    real.mkdir()
+    linked = tmp_path / "linked"
+    _make_directory_symlink(linked, real)
+    with pytest.raises(ValueError, match="symbolic link"):
+        FileTools.create_directory(linked / "child")
+    assert not (real / "child").exists()

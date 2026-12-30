@@ -70,3 +70,28 @@ def test_concurrent_stop_and_callback_registration_runs_each_callback_once():
 
     assert session.is_active() is False
     assert counts == {index: 1 for index in range(20)}
+
+
+def test_task_session_records_stop_reason_and_waits_for_stop():
+    session = TaskSession()
+    assert session.wait_for_stop(timeout=0.001) is False
+    session.stop("emergency_stop")
+    assert session.wait_for_stop(timeout=0) is True
+    assert session.stop_reason == "emergency_stop"
+
+def test_task_session_raises_typed_cancellation_after_stop():
+    import pytest
+    from manisha.core.task_session import TaskCancelledError
+    session = TaskSession()
+    session.stop("user_cancelled")
+    with pytest.raises(TaskCancelledError, match="user_cancelled"):
+        session.raise_if_stopped()
+
+def test_task_session_stop_reason_is_validated_and_first_stop_wins():
+    import pytest
+    session = TaskSession()
+    with pytest.raises(ValueError, match="Stop reason"):
+        session.stop("")
+    session.stop("user_cancelled")
+    session.stop("emergency_stop")
+    assert session.stop_reason == "user_cancelled"

@@ -129,7 +129,7 @@ class App:
         """Block subsequent registered-tool actions and stop local speech output."""
         self.emergency_stopped = True
         if self.active_task_session is not None:
-            self.active_task_session.stop()
+            self.active_task_session.stop("emergency_stop")
         self._stop_speaking()
         self.status.configure(text="● EMERGENCY STOP ACTIVE", fg="#ff9b8f")
         messagebox.showwarning("MANISHA Emergency Stop", "Emergency Stop is active. Restart MANISHA to resume task actions.")
@@ -512,6 +512,33 @@ class App:
             handler=lambda payload: FileTools.copy_file(payload["source"], payload["destination"]),
         )
         registry.register(
+            name="files.write_text",
+            description="Create a new bounded UTF-8 text file at an exact user-provided local path. Never overwrites existing files or creates credential/private-key files; parent folder must already exist.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "description": "Exact new local file path explicitly provided by the user."},
+                    "content": {"type": "string", "description": "Exact text content to write."},
+                },
+                "required": ["path", "content"],
+                "additionalProperties": False,
+            },
+            action={"kind": "write", "scope": "local", "reversible": True},
+            handler=lambda payload: FileTools.write_text_file(payload["path"], payload["content"]),
+        )
+        registry.register(
+            name="files.create_directory",
+            description="Create exactly one new local directory at an exact user-provided path. Parent folder must already exist; never overwrites or recursively creates folders.",
+            input_schema={
+                "type": "object",
+                "properties": {"path": {"type": "string", "description": "Exact new directory path explicitly provided by the user."}},
+                "required": ["path"],
+                "additionalProperties": False,
+            },
+            action={"kind": "write", "scope": "local", "reversible": True},
+            handler=lambda payload: FileTools.create_directory(payload["path"]),
+        )
+        registry.register(
             name="files.quarantine",
             description="Move one regular non-secret file to MANISHA's local recovery vault. This is a reversible delete; directories and credentials are never touched.",
             input_schema={
@@ -761,6 +788,8 @@ class App:
     def _ask_provider(self, config, key, history, registry=None, tools=None, task_session=None):
         try:
             def executor(name, arguments):
+                if task_session is not None:
+                    task_session.raise_if_stopped()
                 self.root.after(
                     0,
                     lambda tool=name: self.status.configure(
