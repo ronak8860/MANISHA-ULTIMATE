@@ -121,3 +121,14 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Exact-head automated test execution is pending because recent Windows Actions jobs failed before runner allocation. These new tests are not yet claimed as passed. Secret-pattern redaction is defense in depth, not a guarantee that every secret format can be detected.
 
 - Follow-up regression coverage also verifies every new secret family is scrubbed from provider-returned text, invalid timeout settings leave the registry untouched, and the same bounded timeout reaches every team specialist and the final QA call. Test commit: `9c013aaff9df8b888dd8ed100f68f7901684ea4e`.
+
+
+## AI provider boundary hardening — 2026-12-30
+
+- Provider response bodies are now read with a strict 2,000,001-byte ceiling; oversized responses fail closed before JSON parsing.
+- HTTP error bodies are no longer copied into exceptions, preventing provider payloads from exposing tokens or customer data in logs/UI. Connection errors now use a generic safe message instead of echoing exception details.
+- Provider timeout is validated as a finite numeric value from 1 to 120 seconds, rejecting booleans, non-numeric values, NaN/infinity and out-of-range values before network access.
+- Tool orchestration controls are validated before network access: rounds 0–8, calls per round 1–8, arguments 1–65,536 bytes, and serialized results 1–64,000 characters.
+- Added regression tests for timeout edge cases, unsafe limits, bounded response reads, and private HTTP error payload suppression. Test commits: `4f19547d9969e9259a98243325cd324a79088e11`, `d677f9da6df0fadeba9bc7a1446318e014ce0391`, `452db4454139d4385e4aa0e81e5fa08196f2d030`, `a9f53f20c4976298d67b5388b766845fce8cef47`.
+- Implementation commits: `31ac3b853a4d3e831f2a38214bfca0ee56f194e6`, `452db4454139d4385e4aa0e81e5fa08196f2d030`.
+- Automated test execution is pending: recent GitHub Actions jobs fail with runner ID 0 and no executed steps. These tests are not yet claimed as passed.
