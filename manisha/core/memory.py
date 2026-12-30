@@ -43,7 +43,7 @@ _SECRET_PATTERNS = (
     re.compile(r"\bgsk_[A-Za-z0-9_-]{16,}\b"),
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
     re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b"),
-    re.compile(r"(?i)\bOTP\s*(?:is|:|=)\s*\d{4,8}\b"),,
+    re.compile(r"(?i)\bOTP\s*(?:is|:|=)\s*\d{4,8}\b")
     re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"),
     re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"),
     re.compile(r"\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\b"),
