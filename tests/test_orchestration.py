@@ -407,3 +407,34 @@ def test_retry_tool_requires_exact_step_id_token(tmp_path):
         registry.call("mission.retry_interrupted_step",
                       {"mission_id": mission_id, "step_id": "upload"},
                       autonomy_level=2)
+
+
+def test_mission_tool_converts_task_session_revocation_to_typed_cancellation(tmp_path):
+    from manisha.core.tool_registry import ToolRegistry
+    tools = ToolRegistry()
+    calls = []
+    tools.register("research.lookup", "Look up a topic",
+        {"type": "object", "properties": {}, "required": [], "additionalProperties": False},
+        {"kind": "read", "scope": "local"},
+        lambda payload: calls.append("executed") or {"ok": True})
+    store = MissionStore(tmp_path / "missions.sqlite")
+    context_calls = {"count": 0}
+    def permission_context():
+        context_calls["count"] += 1
+        # First call is the between-step stop check; the next call is the
+        # inner tool boundary, where the session has already been revoked.
+        return {
+            "autonomy_level": 1,
+            "task_active": context_calls["count"] == 1,
+            "emergency_stopped": context_calls["count"] > 1,
+        }
+    register_mission_tools(tools, store, permission_context=permission_context)
+    mission_id = store.create("Stop at nested tool boundary", plan={"steps": [
+        {"id": "lookup", "title": "Lookup", "specialist": "research",
+         "capability": "research.lookup", "input": {}}
+    ]})
+    result = tools.call("mission.run", {"mission_id": mission_id}, autonomy_level=2)
+    assert result["status"] == "success"
+    assert result["result"]["status"] == "PAUSED"
+    assert store.list_step_runs(mission_id)[0]["status"] == "INTERRUPTED"
+    assert calls == []

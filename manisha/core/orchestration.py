@@ -283,6 +283,10 @@ def register_mission_tools(tool_registry, mission_store, permission_context=None
         def dispatch(capability, payload, registry=tool_registry):
             context = dict(permission_context() or {})
             context.setdefault("autonomy_level", 1)
+            if context.get("emergency_stopped") is True or (
+                "task_active" in context and context["task_active"] is False
+            ):
+                raise TaskCancelledError("emergency_stop")
             result = registry.call(capability, payload, **context)
             if result.get("status") != "success":
                 raise RuntimeError(result.get("reason") or "Tool was not permitted.")
