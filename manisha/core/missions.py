@@ -33,6 +33,16 @@ def _now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def _validate_mission_id(mission_id):
+    if isinstance(mission_id, bool) or not isinstance(mission_id, int) or mission_id <= 0:
+        raise ValueError("Mission ID must be a positive integer.")
+
+
+def _validate_step_id(step_id):
+    if not isinstance(step_id, str) or not __import__("re").fullmatch(r"[A-Za-z0-9_-]{1,64}", step_id):
+        raise ValueError("Step ID must be a 1–64 character identifier.")
+
+
 def _synchronized(method):
     """Serialize access to the shared SQLite connection across UI and worker threads."""
     @wraps(method)
@@ -51,6 +61,7 @@ class MissionStore:
         self._lock = RLock()
         self.db = sqlite3.connect(str(self.path), timeout=10, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
+        self.db.execute("PRAGMA foreign_keys=ON")
         self.db.execute("""
             CREATE TABLE IF NOT EXISTS missions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -117,11 +128,16 @@ class MissionStore:
 
     @_synchronized
     def create(self, title, plan=None):
-        if not isinstance(title, str) or not title.strip():
-            raise ValueError("Mission title is required.")
+        if not isinstance(title, str) or not title.strip() or len(title.strip()) > 200:
+            raise ValueError("Mission title must contain 1–200 characters.")
         if plan is not None and not isinstance(plan, dict):
             raise ValueError("Mission plan must be an object.")
-        plan_json = json.dumps(plan, ensure_ascii=False) if plan is not None else None
+        try:
+            plan_json = json.dumps(plan, ensure_ascii=False, allow_nan=False) if plan is not None else None
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Mission plan must contain finite JSON-compatible values.") from exc
+        if plan_json is not None and len(plan_json.encode("utf-8")) > 256 * 1024:
+            raise ValueError("Mission plan exceeds the 256 KB storage limit.")
         now = _now()
         cursor = self.db.execute(
             """INSERT INTO missions
@@ -147,6 +163,7 @@ class MissionStore:
 
     @_synchronized
     def get(self, mission_id):
+        _validate_mission_id(mission_id)
         row = self.db.execute("SELECT * FROM missions WHERE id=?", (mission_id,)).fetchone()
         if row is None:
             raise KeyError(mission_id)
@@ -163,6 +180,7 @@ class MissionStore:
 
     @_synchronized
     def list_events(self, mission_id, limit=100):
+        _validate_mission_id(mission_id)
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
             raise ValueError("Mission event list limit must be between 1 and 500.")
         if self.db.execute("SELECT 1 FROM missions WHERE id=?", (mission_id,)).fetchone() is None:
@@ -177,6 +195,36 @@ class MissionStore:
     @_synchronized
     def initialize_step_runs(self, mission_id, steps):
         """Persist a validated plan once; retries reuse its original step definitions."""
+        _validate_mission_id(mission_id)
+        if not isinstance(steps, list) or not 1 <= len(steps) <= 100:
+            raise ValueError("Mission steps must be a list containing 1–100 entries.")
+        expected = []
+        seen = set()
+        for index, step in enumerate(steps):
+            if not isinstance(step, dict) or set(step) - {"id", "title", "specialist", "capability", "input"}:
+                raise ValueError(f"Mission step {index + 1} has an invalid structure.")
+            if not {"id", "title", "specialist", "capability"}.issubset(step):
+                raise ValueError(f"Mission step {index + 1} is missing required fields.")
+            step_id = step["id"]
+            _validate_step_id(step_id)
+            if step_id in seen:
+                raise ValueError(f"Duplicate mission step ID: {step_id}.")
+            seen.add(step_id)
+            title, specialist, capability = step["title"], step["specialist"], step["capability"]
+            payload = step.get("input", {})
+            if not isinstance(title, str) or not title.strip() or len(title) > 200:
+                raise ValueError(f"Mission step {step_id} needs a title of 1–200 characters.")
+            if not isinstance(specialist, str) or not specialist or not isinstance(capability, str) or not capability:
+                raise ValueError(f"Mission step {step_id} needs specialist and capability names.")
+            if not isinstance(payload, dict):
+                raise ValueError(f"Mission step {step_id} input must be an object.")
+            try:
+                encoded = json.dumps(payload, ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":"))
+            except (TypeError, ValueError) as exc:
+                raise ValueError("Mission step input must contain finite JSON-compatible values.") from exc
+            if len(encoded.encode("utf-8")) > 16 * 1024:
+                raise ValueError("Mission step input exceeds the 16 KB size limit.")
+            expected.append((step_id, index, title.strip(), specialist, capability, encoded))
         if self.db.execute("SELECT 1 FROM missions WHERE id=?", (mission_id,)).fetchone() is None:
             raise KeyError(mission_id)
         existing = self.db.execute(
@@ -184,27 +232,27 @@ class MissionStore:
             "FROM mission_step_runs WHERE mission_id=? ORDER BY ordinal",
             (mission_id,),
         ).fetchall()
-        expected = [
-            (s["id"], i, s["title"], s["specialist"], s["capability"],
-             json.dumps(s.get("input", {}), ensure_ascii=False, sort_keys=True))
-            for i, s in enumerate(steps)
-        ]
         if existing:
             actual = [tuple(row) for row in existing]
             if actual != expected:
                 raise ValueError("Stored mission steps differ from the saved plan; refusing to replace execution history.")
             return
         now = _now()
-        self.db.executemany(
-            """INSERT INTO mission_step_runs
-               (mission_id,step_id,ordinal,title,specialist,capability,input_json,updated_at)
-               VALUES(?,?,?,?,?,?,?,?)""",
-            [(mission_id, *step, now) for step in expected],
-        )
-        self.db.commit()
+        try:
+            self.db.executemany(
+                """INSERT INTO mission_step_runs
+                   (mission_id,step_id,ordinal,title,specialist,capability,input_json,updated_at)
+                   VALUES(?,?,?,?,?,?,?,?)""",
+                [(mission_id, *step, now) for step in expected],
+            )
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
 
     @_synchronized
     def list_step_runs(self, mission_id):
+        _validate_mission_id(mission_id)
         if self.db.execute("SELECT 1 FROM missions WHERE id=?", (mission_id,)).fetchone() is None:
             raise KeyError(mission_id)
         rows = self.db.execute(
@@ -224,6 +272,8 @@ class MissionStore:
     @_synchronized
     def record_step_interrupted(self, mission_id, step_id):
         """Persist an uncertain in-flight outcome; never silently retry it."""
+        _validate_mission_id(mission_id)
+        _validate_step_id(step_id)
         self.db.execute("BEGIN IMMEDIATE")
         try:
             row = self.db.execute(
@@ -251,10 +301,8 @@ class MissionStore:
     @_synchronized
     def reset_interrupted_step(self, mission_id, step_id):
         """Authorize a user-requested retry after an interrupted result is reviewed."""
-        if isinstance(mission_id, bool) or not isinstance(mission_id, int) or mission_id <= 0:
-            raise ValueError("Mission ID must be a positive integer.")
-        if not isinstance(step_id, str) or not step_id.strip():
-            raise ValueError("A step ID is required.")
+        _validate_mission_id(mission_id)
+        _validate_step_id(step_id)
         self.db.execute("BEGIN IMMEDIATE")
         try:
             row = self.db.execute(
@@ -282,6 +330,8 @@ class MissionStore:
 
     @_synchronized
     def record_step_started(self, mission_id, step_id):
+        _validate_mission_id(mission_id)
+        _validate_step_id(step_id)
         self.db.execute("BEGIN IMMEDIATE")
         try:
             row = self.db.execute(
@@ -293,6 +343,12 @@ class MissionStore:
             if row["status"] == "COMPLETED":
                 self.db.commit()
                 return row["attempts"]
+            if row["status"] == "RUNNING":
+                raise ValueError("Mission step is already running; duplicate execution is blocked.")
+            if row["status"] == "INTERRUPTED":
+                raise ValueError("Interrupted mission step requires an explicit retry authorization.")
+            if row["status"] not in {"PENDING", "FAILED"}:
+                raise ValueError("Mission step is not in a startable state.")
             attempts = row["attempts"] + 1
             self.db.execute(
                 """UPDATE mission_step_runs SET status='RUNNING',attempts=?,error=NULL,
@@ -308,13 +364,17 @@ class MissionStore:
 
     @_synchronized
     def record_step_finished(self, mission_id, step_id, *, result=None, error=None):
+        _validate_mission_id(mission_id)
+        _validate_step_id(step_id)
         if (result is None) == (error is None):
             raise ValueError("Provide exactly one of result or error.")
         try:
-            result_json = json.dumps(result, ensure_ascii=False, default=str) if error is None else None
+            result_json = json.dumps(result, ensure_ascii=False, allow_nan=False) if error is None else None
         except (TypeError, ValueError) as exc:
-            raise ValueError("Step result must be JSON serializable.") from exc
-        clean_error = str(error)[:2000] if error is not None else None
+            raise ValueError("Step result must be finite JSON-compatible data.") from exc
+        if error is not None and (not isinstance(error, str) or not error.strip() or len(error) > 2000):
+            raise ValueError("Step error must be non-empty text up to 2000 characters.")
+        clean_error = error.strip() if error is not None else None
         status = "COMPLETED" if error is None else "FAILED"
         self.db.execute("BEGIN IMMEDIATE")
         try:
@@ -342,10 +402,11 @@ class MissionStore:
 
     @_synchronized
     def update_progress(self, mission_id, progress, detail=None):
+        _validate_mission_id(mission_id)
         if isinstance(progress, bool) or not isinstance(progress, int) or not 0 <= progress <= 100:
             raise ValueError("Mission progress must be an integer from 0 to 100.")
-        if detail is not None and not isinstance(detail, str):
-            raise ValueError("Mission progress detail must be text.")
+        if detail is not None and (not isinstance(detail, str) or len(detail) > 1000):
+            raise ValueError("Mission progress detail must be text up to 1000 characters.")
         self.db.execute("BEGIN IMMEDIATE")
         try:
             row = self.db.execute(
@@ -373,10 +434,15 @@ class MissionStore:
 
     @_synchronized
     def transition(self, mission_id, new_status, expected_status=None, reason=None):
+        _validate_mission_id(mission_id)
         if not isinstance(new_status, str) or new_status not in MISSION_STATES:
             raise InvalidMissionTransition(f"Unknown mission status: {new_status}")
-        if reason is not None and not isinstance(reason, str):
-            raise ValueError("Mission transition reason must be text.")
+        if expected_status is not None and (
+            not isinstance(expected_status, str) or expected_status not in MISSION_STATES
+        ):
+            raise ValueError("Expected mission status must be a known status.")
+        if reason is not None and (not isinstance(reason, str) or len(reason) > 1000):
+            raise ValueError("Mission transition reason must be text up to 1000 characters.")
         self.db.execute("BEGIN IMMEDIATE")
         try:
             row = self.db.execute(
