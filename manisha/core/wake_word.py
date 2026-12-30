@@ -98,7 +98,6 @@ class VoskWakeWordListener:
         self._stop = threading.Event()
         self._thread = None
         self._stream = None
-        self.last_error = None
 
     @property
     def running(self):
@@ -124,7 +123,6 @@ class VoskWakeWordListener:
         model = Model(str(self.model_path))
         recognizer = KaldiRecognizer(model, self.sample_rate)
         self._stop.clear()
-        self.last_error = None
 
         def audio_callback(indata, frames, callback_time, status):
             if self._stop.is_set():
@@ -166,28 +164,16 @@ class VoskWakeWordListener:
                 transcript = result.get("text", "").strip()
                 if not transcript:
                     continue
-                self._process_transcript(transcript)
+                if self.session.process_transcript(transcript):
+                    self.on_wake()
+                    command = remove_wake_word(transcript, self.wake_word)
+                    if command:
+                        self.on_command(command)
+                elif self.session.accept_command():
+                    command = remove_wake_word(transcript, self.wake_word)
+                    self.on_command(command or transcript)
             except (ValueError, json.JSONDecodeError):
                 continue
-            except Exception as exc:
-                self.last_error = f"Wake listener processing failed: {exc.__class__.__name__}"
-                continue
-
-    def _notify(self, callback, *args):
-        try:
-            callback(*args)
-        except Exception as exc:
-            self.last_error = f"Wake listener callback failed: {exc.__class__.__name__}"
-
-    def _process_transcript(self, transcript):
-        if self.session.process_transcript(transcript):
-            self._notify(self.on_wake)
-            command = remove_wake_word(transcript, self.wake_word)
-            if command:
-                self._notify(self.on_command, command)
-        elif self.session.accept_command():
-            command = remove_wake_word(transcript, self.wake_word)
-            self._notify(self.on_command, command or transcript)
 
     def stop(self):
         self._stop.set()

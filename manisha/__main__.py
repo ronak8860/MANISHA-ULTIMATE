@@ -32,6 +32,7 @@ from manisha.core.speech import SpeechController
 from manisha.core.provider_health import check_provider_health
 from manisha.core.screen_capture import capture_screen
 from manisha.core.vision import analyze_image, VisionError
+from manisha.core.document_tools import register_document_tools
 
 BG = "#10141d"
 PANEL = "#171e2b"
@@ -427,6 +428,7 @@ class App:
             return
         task_session = self._start_task_session()
         registry = self._excel_tool_registry() or ToolRegistry()
+        register_document_tools(registry, user_request=message)
         registry.register(
             name="files.list_directory",
             description="List one directory level at an exact user-provided local folder path; does not recurse or modify files.",
