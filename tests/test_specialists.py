@@ -211,7 +211,7 @@ def test_specialist_redacts_additional_provider_secrets_before_external_calls(mo
     assert "[REDACTED]" in captured["content"]
 
 
-@pytest.mark.parametrize("timeout", [0, -1, 121, float("inf"), float("nan"), True, "35"])
+@pytest.mark.parametrize("timeout", [0, -1, 121, 10 ** 1000, float("inf"), float("nan"), True, "35"])
 def test_specialist_registration_rejects_invalid_provider_timeouts(timeout):
     with pytest.raises(ValueError, match="timeout"):
         register_specialist_tools(
