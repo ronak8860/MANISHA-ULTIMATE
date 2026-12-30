@@ -49,3 +49,86 @@ def test_specialist_tools_reject_invalid_or_oversized_input(monkeypatch, payload
 def test_specialists_are_not_registered_without_provider_credentials():
     registry = register_specialist_tools(ToolRegistry(), {"model": "test"}, "")
     assert registry.describe() == []
+
+
+def test_team_runs_independent_specialists_in_parallel_then_requests_qa_review(monkeypatch):
+    import threading
+    from manisha.core.specialists import TEAM_SPECIALISTS
+
+    active = 0
+    peak = 0
+    lock = threading.Lock()
+    barrier = threading.Barrier(3)
+    captured = []
+
+    def fake_chat(settings, key, messages, timeout=45):
+        nonlocal active, peak
+        system = messages[0]["content"]
+        with lock:
+            captured.append(messages[1]["content"])
+            if "Quality Engineer" not in system:
+                active += 1
+                peak = max(peak, active)
+        if "Quality Engineer" not in system:
+            barrier.wait(timeout=2)
+            with lock:
+                active -= 1
+            return "Independent result."
+        return "QA: no blockers."
+
+    monkeypatch.setattr("manisha.core.specialists.chat_completion", fake_chat)
+    registry = register_specialist_tools(ToolRegistry(), {"model": "test"}, "key", timeout=3)
+    result = registry.call("specialist.team", {
+        "task": "Plan a dispatch improvement",
+        "context": "Use only supplied assumptions.",
+        "specialists": ["research", "operations", "logistics"],
+    }, autonomy_level=1)
+
+    assert result["status"] == "success"
+    team = result["result"]
+    assert team["status"] == "completed"
+    assert {item["specialist"] for item in team["agents"]} == set(TEAM_SPECIALISTS[:1] + ("operations", "logistics"))
+    assert all(item["tools_available"] is False for item in team["agents"])
+    assert team["qa_review"]["analysis"] == "QA: no blockers."
+    assert peak == 3
+    assert len(captured) == 4
+
+
+@pytest.mark.parametrize("roles", [
+    [], ["qa"], ["research", "research"], ["shell"], ["research", "coding", "excel", "business"],
+])
+def test_team_rejects_empty_duplicate_qa_unknown_or_excess_roles(monkeypatch, roles):
+    monkeypatch.setattr("manisha.core.specialists.chat_completion", lambda *a, **k: "ok")
+    registry = register_specialist_tools(ToolRegistry(), {"model": "test"}, "key")
+    with pytest.raises(ValueError):
+        registry.call("specialist.team", {"task": "Review a plan", "specialists": roles}, autonomy_level=1)
+
+
+def test_team_reports_partial_results_when_one_agent_fails(monkeypatch):
+    def fake_chat(settings, key, messages, timeout=45):
+        if "Operations Specialist" in messages[0]["content"]:
+            raise RuntimeError("provider unavailable")
+        if "Quality Engineer" in messages[0]["content"]:
+            return "Review completed with missing-agent caveat."
+        return "Agent result."
+    monkeypatch.setattr("manisha.core.specialists.chat_completion", fake_chat)
+    registry = register_specialist_tools(ToolRegistry(), {"model": "test"}, "key")
+    result = registry.call("specialist.team", {
+        "task": "Review workflow", "specialists": ["research", "operations"],
+    }, autonomy_level=1)
+    assert result["status"] == "success"
+    team = result["result"]
+    assert team["status"] == "partial"
+    assert len(team["agents"]) == 2
+    assert any(item["status"] == "failed" for item in team["agents"])
+    assert team["qa_review"]["analysis"].startswith("Review completed")
+
+
+def test_team_rejects_unbounded_context_and_task(monkeypatch):
+    monkeypatch.setattr("manisha.core.specialists.chat_completion", lambda *a, **k: "ok")
+    registry = register_specialist_tools(ToolRegistry(), {"model": "test"}, "key")
+    with pytest.raises(ValueError):
+        registry.call("specialist.team", {"task": "x" * 8001, "specialists": ["research"]}, autonomy_level=1)
+    with pytest.raises(ValueError):
+        registry.call("specialist.team", {"task": "valid", "context": "x" * 12001,
+                                          "specialists": ["research"]}, autonomy_level=1)
