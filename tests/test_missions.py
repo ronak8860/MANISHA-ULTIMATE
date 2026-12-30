@@ -372,3 +372,74 @@ def test_step_result_storage_accepts_result_at_encoded_size_limit(tmp_path):
     saved = store.list_step_runs(mission_id)[0]
     assert saved["status"] == "COMPLETED"
     assert saved["result"]["ok"] is True
+
+def test_mission_step_input_rejects_excessive_nesting(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Reject deeply nested input")
+    nested = {}
+    cursor = nested
+    for _ in range(10):
+        cursor["child"] = {}
+        cursor = cursor["child"]
+
+    with pytest.raises(ValueError, match="bounded JSON"):
+        store.initialize_step_runs(mission_id, [{
+            "id": "one", "title": "One", "specialist": "research",
+            "capability": "research.lookup", "input": nested,
+        }])
+
+
+def test_mission_step_input_rejects_excessive_value_count(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Reject oversized structure")
+    with pytest.raises(ValueError, match="bounded JSON"):
+        store.initialize_step_runs(mission_id, [{
+            "id": "one", "title": "One", "specialist": "research",
+            "capability": "research.lookup", "input": {"values": list(range(4100))},
+        }])
+
+
+def test_mission_step_input_rejects_non_string_object_keys(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Reject invalid object keys")
+    with pytest.raises(ValueError, match="bounded JSON"):
+        store.initialize_step_runs(mission_id, [{
+            "id": "one", "title": "One", "specialist": "research",
+            "capability": "research.lookup", "input": {1: "not a JSON object key"},
+        }])
+
+
+def test_mission_step_result_rejects_excessive_nesting_without_state_change(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Reject deeply nested result")
+    store.initialize_step_runs(mission_id, [{
+        "id": "one", "title": "One", "specialist": "research",
+        "capability": "research.lookup", "input": {},
+    }])
+    store.record_step_started(mission_id, "one")
+    nested = {}
+    cursor = nested
+    for _ in range(10):
+        cursor["child"] = {}
+        cursor = cursor["child"]
+
+    with pytest.raises(ValueError, match="bounded JSON"):
+        store.record_step_finished(mission_id, "one", result=nested)
+
+    assert store.list_step_runs(mission_id)[0]["status"] == "RUNNING"
+
+
+def test_mission_step_result_rejects_excessive_value_count_without_state_change(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Reject oversized result structure")
+    store.initialize_step_runs(mission_id, [{
+        "id": "one", "title": "One", "specialist": "research",
+        "capability": "research.lookup", "input": {},
+    }])
+    store.record_step_started(mission_id, "one")
+
+    with pytest.raises(ValueError, match="bounded JSON"):
+        store.record_step_finished(mission_id, "one", result={"values": list(range(4100))})
+
+    assert store.list_step_runs(mission_id)[0]["status"] == "RUNNING"
+
