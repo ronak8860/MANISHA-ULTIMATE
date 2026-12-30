@@ -305,15 +305,6 @@ class MissionStore:
         _validate_step_id(step_id)
         self.db.execute("BEGIN IMMEDIATE")
         try:
-            mission = self.db.execute(
-                "SELECT status FROM missions WHERE id=?", (mission_id,)
-            ).fetchone()
-            if mission is None:
-                raise KeyError(mission_id)
-            if mission["status"] != "PAUSED":
-                raise InvalidMissionTransition(
-                    "Interrupted steps can only be retried while the mission is PAUSED."
-                )
             row = self.db.execute(
                 "SELECT status FROM mission_step_runs WHERE mission_id=? AND step_id=?",
                 (mission_id, step_id),
@@ -322,6 +313,15 @@ class MissionStore:
                 raise KeyError(step_id)
             if row["status"] != "INTERRUPTED":
                 raise ValueError("Only an interrupted step can be explicitly retried.")
+            mission = self.db.execute(
+                "SELECT status FROM missions WHERE id=?", (mission_id,)
+            ).fetchone()
+            if mission is None:
+                raise KeyError(mission_id)
+            if mission["status"] != "PAUSED":
+                raise InvalidMissionTransition(
+                    "An interrupted step can only be retried while the mission is PAUSED."
+                )
             self.db.execute(
                 """UPDATE mission_step_runs SET status='PENDING',result_json=NULL,error=NULL,
                    updated_at=? WHERE mission_id=? AND step_id=?""",
