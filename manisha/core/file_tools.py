@@ -136,7 +136,7 @@ class FileTools:
         if source.is_symlink() or not source.is_file():
             raise ValueError("Path must be an existing regular file, not a symbolic link.")
         if _is_sensitive_file(source):
-            raise PermissionError("Credential and private-key files cannot be quarantined by MANISHA.")
+            raise PermissionError("credential and private-key files cannot be quarantined by MANISHA.")
         if source.stat().st_size > MAX_COPY_BYTES:
             raise ValueError(f"File exceeds the {MAX_COPY_BYTES}-byte recovery limit.")
         if recovery.is_symlink():

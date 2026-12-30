@@ -222,7 +222,7 @@ def test_sensitive_task_blocks_screen_inspection_and_element_click():
         ("desktop.inspect_screen", {}),
         ("desktop.click_element", {"target": "payment"}),
     ]:
-        with pytest.raises(DesktopControlError, match="sensitive or irreversible"):
+        with pytest.raises(DesktopControlError, match="payment or credential"):
             call(registry, name, payload, session)
     assert backend.actions == []
 
@@ -250,7 +250,7 @@ def test_browser_navigation_rejects_unrequested_or_unsafe_urls(url):
 
 def test_browser_navigation_is_blocked_for_sensitive_tasks():
     registry, backend, session = make_registry("Open the bank payment portal and complete payment.")
-    with pytest.raises(DesktopControlError, match="sensitive or irreversible"):
+    with pytest.raises(DesktopControlError, match="payment or credential"):
         call(registry, "desktop.open_url", {"url": "https://example.com"}, session)
     assert backend.actions == []
 
@@ -344,6 +344,6 @@ def test_browser_automation_is_blocked_for_sensitive_tasks():
         ("desktop.open_browser_link", {"link_text": "Help Center"}),
         ("desktop.fill_browser_field", {"field_name": "Email address", "text": "x@example.com"}),
     ]:
-        with pytest.raises(DesktopControlError, match="sensitive or irreversible"):
+        with pytest.raises(DesktopControlError, match="payment or credential"):
             call(registry, name, payload, session)
     assert backend.actions == []
