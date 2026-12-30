@@ -261,3 +261,78 @@ def test_interrupted_step_state_survives_reopening_store(tmp_path):
     reopened = MissionStore(path)
     assert reopened.list_step_runs(mission_id)[0]["status"] == "INTERRUPTED"
     assert reopened.list_events(mission_id)[-1]["event_type"] == "step_interrupted"
+
+
+def test_mission_store_connection_can_be_used_from_worker_thread(tmp_path):
+    from threading import Thread
+
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Created on UI thread")
+    results = []
+    errors = []
+
+    def worker():
+        try:
+            results.append(store.get(mission_id)["title"])
+            store.transition(mission_id, "PLANNED")
+            results.append(store.get(mission_id)["status"])
+        except Exception as exc:
+            errors.append(exc)
+
+    thread = Thread(target=worker)
+    thread.start()
+    thread.join(timeout=5)
+    assert not thread.is_alive()
+    assert errors == []
+    assert results == ["Created on UI thread", "PLANNED"]
+    store.close()
+
+
+def test_mission_store_serializes_concurrent_creates_and_reads(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    store = MissionStore(tmp_path / "missions.sqlite")
+
+    def create_many(worker_id):
+        created = [
+            store.create(f"Worker {worker_id} mission {index}")
+            for index in range(10)
+        ]
+        return created
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        batches = list(pool.map(create_many, range(4)))
+
+    ids = [mission_id for batch in batches for mission_id in batch]
+    assert len(ids) == 40
+    assert len(set(ids)) == 40
+    assert len(store.list(limit=100)) == 40
+    store.close()
+
+
+def test_mission_store_ui_reads_can_overlap_worker_updates(tmp_path):
+    from threading import Thread
+
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("UI and worker coordination")
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
+    failures = []
+
+    def worker():
+        try:
+            for progress in range(1, 51):
+                store.update_progress(mission_id, progress)
+        except Exception as exc:
+            failures.append(exc)
+
+    thread = Thread(target=worker)
+    thread.start()
+    while thread.is_alive():
+        store.list(limit=10)
+        store.list_events(mission_id, limit=100)
+    thread.join(timeout=5)
+    assert not thread.is_alive()
+    assert failures == []
+    assert store.get(mission_id)["progress"] == 50
+    store.close()

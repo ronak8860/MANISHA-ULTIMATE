@@ -1,6 +1,8 @@
 """Persistent Mission Control state machine with progress and append-only activity history."""
 import json
 import sqlite3
+from functools import wraps
+from threading import RLock
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -31,13 +33,23 @@ def _now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def _synchronized(method):
+    """Serialize access to the shared SQLite connection across UI and worker threads."""
+    @wraps(method)
+    def wrapped(self, *args, **kwargs):
+        with self._lock:
+            return method(self, *args, **kwargs)
+    return wrapped
+
+
 class MissionStore:
     """Stores mission plans, progress, step results and immutable activity events."""
 
     def __init__(self, path):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(str(self.path), timeout=10)
+        self._lock = RLock()
+        self.db = sqlite3.connect(str(self.path), timeout=10, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.execute("""
             CREATE TABLE IF NOT EXISTS missions (
@@ -103,6 +115,7 @@ class MissionStore:
             (mission_id, event_type, from_status, to_status, progress, detail, _now()),
         )
 
+    @_synchronized
     def create(self, title, plan=None):
         if not isinstance(title, str) or not title.strip():
             raise ValueError("Mission title is required.")
@@ -132,12 +145,14 @@ class MissionStore:
         result["plan"] = json.loads(result.pop("plan_json")) if result["plan_json"] else None
         return result
 
+    @_synchronized
     def get(self, mission_id):
         row = self.db.execute("SELECT * FROM missions WHERE id=?", (mission_id,)).fetchone()
         if row is None:
             raise KeyError(mission_id)
         return self._decode(row)
 
+    @_synchronized
     def list(self, limit=100):
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
             raise ValueError("Mission list limit must be between 1 and 500.")
@@ -146,6 +161,7 @@ class MissionStore:
         ).fetchall()
         return [self._decode(row) for row in rows]
 
+    @_synchronized
     def list_events(self, mission_id, limit=100):
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
             raise ValueError("Mission event list limit must be between 1 and 500.")
@@ -158,6 +174,7 @@ class MissionStore:
         ).fetchall()
         return [dict(row) for row in reversed(rows)]
 
+    @_synchronized
     def initialize_step_runs(self, mission_id, steps):
         """Persist a validated plan once; retries reuse its original step definitions."""
         if self.db.execute("SELECT 1 FROM missions WHERE id=?", (mission_id,)).fetchone() is None:
@@ -186,6 +203,7 @@ class MissionStore:
         )
         self.db.commit()
 
+    @_synchronized
     def list_step_runs(self, mission_id):
         if self.db.execute("SELECT 1 FROM missions WHERE id=?", (mission_id,)).fetchone() is None:
             raise KeyError(mission_id)
@@ -203,6 +221,7 @@ class MissionStore:
             result.append(item)
         return result
 
+    @_synchronized
     def record_step_interrupted(self, mission_id, step_id):
         """Persist an uncertain in-flight outcome; never silently retry it."""
         self.db.execute("BEGIN IMMEDIATE")
@@ -229,6 +248,7 @@ class MissionStore:
             self.db.rollback()
             raise
 
+    @_synchronized
     def reset_interrupted_step(self, mission_id, step_id):
         """Authorize a user-requested retry after an interrupted result is reviewed."""
         if isinstance(mission_id, bool) or not isinstance(mission_id, int) or mission_id <= 0:
@@ -260,6 +280,7 @@ class MissionStore:
             self.db.rollback()
             raise
 
+    @_synchronized
     def record_step_started(self, mission_id, step_id):
         self.db.execute("BEGIN IMMEDIATE")
         try:
@@ -285,6 +306,7 @@ class MissionStore:
             self.db.rollback()
             raise
 
+    @_synchronized
     def record_step_finished(self, mission_id, step_id, *, result=None, error=None):
         if (result is None) == (error is None):
             raise ValueError("Provide exactly one of result or error.")
@@ -318,6 +340,7 @@ class MissionStore:
             self.db.rollback()
             raise
 
+    @_synchronized
     def update_progress(self, mission_id, progress, detail=None):
         if isinstance(progress, bool) or not isinstance(progress, int) or not 0 <= progress <= 100:
             raise ValueError("Mission progress must be an integer from 0 to 100.")
@@ -348,6 +371,7 @@ class MissionStore:
             raise
         return self.get(mission_id)
 
+    @_synchronized
     def transition(self, mission_id, new_status, expected_status=None, reason=None):
         if not isinstance(new_status, str) or new_status not in MISSION_STATES:
             raise InvalidMissionTransition(f"Unknown mission status: {new_status}")
@@ -385,5 +409,6 @@ class MissionStore:
             raise
         return self.get(mission_id)
 
+    @_synchronized
     def close(self):
         self.db.close()
