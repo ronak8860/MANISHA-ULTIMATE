@@ -40,6 +40,7 @@ def test_screen_capture_rejects_empty_capture():
 def test_screen_capture_uses_native_analysis_on_bounded_rgb_sample(monkeypatch):
     class AnalyzableImage(FakeImage):
         def __init__(self):
+            self.size = (3840, 2160)
             self.converted = None
             self.resized = None
         def resize(self, size):
