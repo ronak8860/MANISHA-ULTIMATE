@@ -279,7 +279,7 @@ class MissionStore:
         if self.db.execute("SELECT 1 FROM missions WHERE id=?", (mission_id,)).fetchone() is None:
             raise KeyError(mission_id)
         rows = self.db.execute(
-            """SELECT step_id,ordinal,title,specialist,capability,input_json,status,
+            """SELECT step_id,ordinal,title,specialist,capability,input_json,depends_on_json,status,
                       attempts,result_json,error,updated_at
                FROM mission_step_runs WHERE mission_id=? ORDER BY ordinal""",
             (mission_id,),
