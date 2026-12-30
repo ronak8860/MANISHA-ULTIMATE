@@ -1,6 +1,7 @@
 import pytest
 from docx import Document
 from reportlab.pdfgen import canvas
+from pypdf import PdfReader
 
 from manisha.core.documents import DocumentTools
 from manisha.core.document_tools import register_document_tools
@@ -19,13 +20,34 @@ def _make_pdf(path, lines):
 def test_read_pdf_extracts_text_and_reports_page_bounds(tmp_path):
     source = tmp_path / "report.pdf"
     _make_pdf(source, ["Warehouse report", "Orders packed: 120"])
-
     result = DocumentTools.read_pdf(source, max_pages=1)
-
     assert result["file_name"] == "report.pdf"
     assert result["page_count"] == 1
     assert result["pages_read"] == 1
     assert "Warehouse report" in result["pages"][0]["text"]
+    assert result["ocr_required"] is False
+
+
+def test_read_pdf_marks_image_only_scans_as_needing_ocr(tmp_path):
+    source = tmp_path / "scan.pdf"
+    _make_pdf(source, [])
+    result = DocumentTools.read_pdf(source)
+    assert result["ocr_required"] is True
+    assert result["pages"][0]["text"] == ""
+
+
+def test_create_pdf_writes_new_report_without_overwriting(tmp_path):
+    destination = tmp_path / "MANISHA_Report.pdf"
+    result = DocumentTools.create_pdf(
+        destination, "Warehouse Report", ["Orders packed: 120", "Pending: 8"]
+    )
+    assert result["path"] == str(destination.resolve())
+    reader = PdfReader(str(destination))
+    text = "\n".join(page.extract_text() or "" for page in reader.pages)
+    assert "Warehouse Report" in text
+    assert "Orders packed: 120" in text
+    with pytest.raises(FileExistsError):
+        DocumentTools.create_pdf(destination, "Changed", ["Do not overwrite"])
 
 
 def test_read_docx_extracts_paragraphs_and_table_rows(tmp_path):
@@ -36,25 +58,14 @@ def test_read_docx_extracts_paragraphs_and_table_rows(tmp_path):
     table.cell(0, 0).text = "SKU"
     table.cell(0, 1).text = "Quantity"
     document.save(source)
-
     result = DocumentTools.read_docx(source)
-
-    assert result["blocks"][0] == {
-        "type": "paragraph", "text": "Daily warehouse report",
-    }
-    assert any(
-        item["type"] == "table_row" and item["text"] == "SKU | Quantity"
-        for item in result["blocks"]
-    )
+    assert result["blocks"][0] == {"type": "paragraph", "text": "Daily warehouse report"}
+    assert any(item["type"] == "table_row" and item["text"] == "SKU | Quantity" for item in result["blocks"])
 
 
 def test_create_docx_writes_content_without_overwriting(tmp_path):
     destination = tmp_path / "MANISHA_Report.docx"
-
-    result = DocumentTools.create_docx(
-        destination, "Warehouse Report", ["Orders packed: 120", "Pending: 8"],
-    )
-
+    result = DocumentTools.create_docx(destination, "Warehouse Report", ["Orders packed: 120", "Pending: 8"])
     assert result["path"] == str(destination.resolve())
     reopened = Document(destination)
     assert reopened.paragraphs[0].text == "Warehouse Report"
@@ -68,15 +79,12 @@ def test_document_tools_enforce_size_extension_and_content_limits(tmp_path):
     wrong_type.write_text("not a pdf", encoding="utf-8")
     with pytest.raises(ValueError, match="Only .pdf"):
         DocumentTools.read_pdf(wrong_type)
-
     with pytest.raises(ValueError, match="page limit"):
         DocumentTools.read_pdf(tmp_path / "missing.pdf", max_pages=0)
-
     with pytest.raises(ValueError, match="50,000"):
-        DocumentTools.create_docx(
-            tmp_path / "too_large.docx", "Title", ["x" * 50_001],
-        )
-
+        DocumentTools.create_docx(tmp_path / "too_large.docx", "Title", ["x" * 50_001])
+    with pytest.raises(ValueError, match="50,000"):
+        DocumentTools.create_pdf(tmp_path / "too_large.pdf", "Title", ["x" * 50_001])
 
 
 def test_document_tools_require_exact_user_supplied_paths(tmp_path):
@@ -84,15 +92,11 @@ def test_document_tools_require_exact_user_supplied_paths(tmp_path):
     document = Document()
     document.add_paragraph("User supplied document")
     document.save(source)
-
     registry = ToolRegistry()
     register_document_tools(registry, user_request=f"Read this file: {source}")
     result = registry.call("documents.read_docx", {"path": str(source)}, autonomy_level=1)
     assert result["status"] == "success"
-
     restricted = ToolRegistry()
     register_document_tools(restricted, user_request="Read my document")
     with pytest.raises(ValueError, match="exactly in the user's request"):
-        restricted.call(
-            "documents.read_docx", {"path": str(source)}, autonomy_level=1,
-        )
+        restricted.call("documents.read_docx", {"path": str(source)}, autonomy_level=1)
