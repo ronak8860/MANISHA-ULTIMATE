@@ -13,7 +13,7 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 | Browser interaction | PARTIALLY IMPLEMENTED | Accessible page inspection, unique visible-link opening and task-relevant form text composed from the active user goal or trusted task data; public HTTP(S) navigation only; no DOM scripting, CAPTCHA or authentication bypass. Payment and credential tasks remain blocked. |
 | Browser dropdown, checkbox and radio controls | IMPLEMENTED / CI PENDING | UIA control-pattern operations discover unique visible controls, require the user's requested option/state, and verify the resulting state. |
 | Local file operations | PARTIALLY IMPLEMENTED | One-level directory listing, bounded UTF-8 text reads, non-overwriting copy, recoverable single-file quarantine, recovery listing and restore; directory deletion and recursive traversal remain unsupported. |
-| Screen understanding | PARTIALLY IMPLEMENTED | User consent, screenshot preview and explicit send to configured vision provider; no continuous screen streaming. |
+| Screen understanding | PARTIALLY IMPLEMENTED | User consent, screenshot preview, optional C++ luminance analysis on a downscaled in-memory RGB sample, and explicit send to configured vision provider; native failure preserves preview; no continuous screen streaming. |
 | Wake word and offline speech | PARTIALLY IMPLEMENTED | Optional local Vosk wake listener and Windows speech output; language model and microphone setup required. |
 | Memory | PARTIALLY IMPLEMENTED | Local SQLite categories, provenance, expiry, search, edit, delete and JSON export; relevant-context retrieval searches matching records across the full global/MANISHA scope, includes provenance, and remains opt-in. |
 | Documents | PARTIALLY IMPLEMENTED | Bounded PDF/DOCX extraction and PDF/DOCX creation; symlink paths are rejected and DOCX ZIP entry count, expanded size, encryption and traversal paths are checked. OCR uses the bundled Tesseract engine with English and Hindi data in packaged Windows builds; development runs can use system Tesseract. Full Word formatting fidelity is not implemented. 
@@ -40,3 +40,12 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - The Rust policy DLL is connected as an additional deny-only classifier in ToolRegistry. A Rust denial can block an action; a Rust allow/unavailable result never grants permission or overrides Python's payment, password, credential, Emergency Stop or task-scope checks.
 - Windows CI stages Tesseract plus English and Hindi traineddata into the one-file application. Packaged builds configure pytesseract to use the bundled executable/data; development installs continue to use the system PATH.
 - Native image processing is analysis-only: it does not capture the screen independently, stream it, store screenshots, or control input devices. Real Windows desktop smoke testing remains a release gate.
+
+## Latest consolidated native screen-processing batch
+
+- Connected the C++ RGB luminance analyzer to the explicit-consent screenshot flow.
+- Native analysis uses a bounded sample no larger than 1920×1080; the original PNG remains full resolution for local preview and optional provider sharing.
+- Screenshot capture rejects malformed dimensions and captures larger than 64 megapixels.
+- Native analysis failures are non-fatal and preserve the existing screenshot preview and explicit send-to-provider choice.
+- Preview displays mean/min/max luminance and sample dimensions when the native DLL is available.
+- Added Python tests for native analysis integration, safe fallback and oversized captures; expanded C++ contract tests for RGB luminance outputs and invalid output pointers.

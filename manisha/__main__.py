@@ -378,6 +378,17 @@ class App:
         image_label = tk.Label(preview, image=photo, bg=PANEL)
         image_label.image = photo
         image_label.pack(fill="both", expand=True, padx=12, pady=8)
+        analysis = captured.get("image_analysis")
+        if analysis:
+            analysis_note = (
+                "C++ native image analysis · "
+                f"mean luminance {analysis['mean_luminance']} / 255 · "
+                f"range {analysis['min_luminance']}–{analysis['max_luminance']} · "
+                f"sample {analysis['sample_width']} × {analysis['sample_height']} px"
+            )
+        else:
+            analysis_note = "Native image analysis unavailable · screenshot preview and sharing remain available."
+        self._label(preview, analysis_note, 9, MUTED).pack(anchor="w", padx=16, pady=(0, 4))
         self._label(preview, "This image stays on this computer unless you choose Send screenshot to AI.", 9, MUTED).pack(anchor="w", padx=16, pady=(0, 8))
         actions = tk.Frame(preview, bg=PANEL)
         actions.pack(fill="x", padx=16, pady=(0, 14))
