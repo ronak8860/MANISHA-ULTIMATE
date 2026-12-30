@@ -157,7 +157,8 @@ def test_task_stop_releases_held_inputs_and_blocks_followup_actions():
     )
     session.stop()
     assert backend.actions == [("release_all_inputs",)]
-    with pytest.raises(DesktopControlError, match="active task"):
+    from manisha.core.task_session import TaskCancelledError
+    with pytest.raises(TaskCancelledError):
         desktop.click(10, 10)
     assert backend.actions == [("release_all_inputs",)]
 
