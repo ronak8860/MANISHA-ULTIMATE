@@ -71,3 +71,54 @@ def capture_screen(*, consent=False, image_grabber=None):
         raise
     except Exception as exc:
         raise RuntimeError("Could not capture the screen.") from exc
+
+
+
+def capture_active_window(*, consent=False, window_provider=None, image_grabber=None):
+    """Capture only the active window after explicit consent.
+
+    The provider returns either a four-item bounds sequence or an object with
+    left/top/right/bottom attributes. The image is still memory-only and follows
+    the same size limits and optional native analysis path as full-screen capture.
+    """
+    if consent is not True:
+        raise PermissionError("Active-window capture requires explicit user consent.")
+    if window_provider is None:
+        try:
+            from pywinauto import Desktop
+        except ImportError as exc:
+            raise RuntimeError("Active-window capture requires Windows UI Automation.") from exc
+
+        def window_provider():
+            return Desktop(backend="uia").get_active().rectangle()
+
+    try:
+        rect = window_provider()
+        if isinstance(rect, (tuple, list)) and len(rect) == 4:
+            bounds = tuple(rect)
+        else:
+            bounds = (rect.left, rect.top, rect.right, rect.bottom)
+        if (any(isinstance(value, bool) or not isinstance(value, int) for value in bounds)
+                or bounds[2] <= bounds[0] or bounds[3] <= bounds[1]):
+            raise RuntimeError("Active window returned invalid screen bounds.")
+        width = bounds[2] - bounds[0]
+        height = bounds[3] - bounds[1]
+        if width * height > MAX_CAPTURE_PIXELS:
+            raise RuntimeError("Active window exceeds the 64-megapixel safety limit.")
+        if image_grabber is None:
+            try:
+                from PIL import ImageGrab
+            except ImportError as exc:
+                raise RuntimeError("Active-window capture requires the Pillow dependency.") from exc
+            image_grabber = lambda **kwargs: ImageGrab.grab(**kwargs)
+        captured = capture_screen(
+            consent=True,
+            image_grabber=lambda: image_grabber(bbox=bounds, all_screens=True),
+        )
+        captured["capture_scope"] = "active_window"
+        captured["window_bounds"] = list(bounds)
+        return captured
+    except (PermissionError, RuntimeError):
+        raise
+    except Exception as exc:
+        raise RuntimeError("Could not capture the active window.") from exc
