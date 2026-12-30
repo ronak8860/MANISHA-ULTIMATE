@@ -260,6 +260,19 @@ class MissionRunner:
                 saved = {item["step_id"]: item for item in self.store.list_step_runs(mission_id)}
                 if saved[step["id"]]["status"] == "COMPLETED":
                     continue
+                unmet = [
+                    dependency for dependency in step.get("depends_on", [])
+                    if saved.get(dependency, {}).get("status") != "COMPLETED"
+                ]
+                if unmet:
+                    self.store.transition(
+                        mission_id, "BLOCKED",
+                        reason=f"Step {step['id']} is waiting for completed dependencies.",
+                    )
+                    return {
+                        "status": "BLOCKED", "blocked_step": step["id"],
+                        "unmet_dependencies": unmet, "mission": self.store.get(mission_id),
+                    }
                 self.store.record_step_started(mission_id, step["id"])
                 try:
                     result = self.specialists.dispatch(step["specialist"], step["capability"], step["input"])
