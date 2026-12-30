@@ -209,8 +209,8 @@ def test_relevant_context_rejects_invalid_or_oversized_queries(tmp_path, query):
     "Google key " + "AIza" + "A" * 35,
     "Stripe live key sk_live_1234567890abcdefghijklmnop",
     "Stripe restricted key rk_test_1234567890abcdefghijklmnop",
-    "-----BEGIN RSA PRIVATE KEY-----\\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\\n-----END RSA PRIVATE KEY-----",
-    "-----BEGIN OPENSSH PRIVATE KEY-----\\nkey-material\\n-----END OPENSSH PRIVATE KEY-----",
+    "-----BEGIN RSA PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END RSA PRIVATE KEY-----",
+    "-----BEGIN OPENSSH PRIVATE KEY-----\nkey-material\n-----END OPENSSH PRIVATE KEY-----",
 ])
 def test_refuses_additional_provider_secrets(tmp_path, secret):
     store = MemoryStore(tmp_path / "memory.sqlite3")
