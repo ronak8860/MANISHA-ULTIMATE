@@ -99,3 +99,12 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Source commit: 323c6476dc3be69d56befe4399c81a254bfdb2ff.
 - Exact-head push run 52779331181 failed before runner allocation: job 163363907743 had runner_id 0, no runner name and zero workflow steps. The tests have not executed; this is not evidence of a code failure or pass.
 - PR #27 remains Draft, open and unmerged. Installer/release verification remains blocked on successful exact-head CI and packaging.
+
+
+## Memory retrieval input bound — 2026-12-30
+
+- `MemoryStore.relevant_context()` now rejects non-text queries and queries longer than 4,000 characters before tokenization, preventing unbounded retrieval-input processing.
+- Blank text queries continue to return an empty context.
+- Added regression tests for oversized and non-string queries.
+- Test and implementation commits: `7e0e274b1a56908ff085b4ccff2ff527fef65aae` and `44259247e12de3ffd7635cd7926e4786a6b87b48`.
+- Exact-head Windows CI and test execution remain pending; do not treat the new regression tests as passed until the workflow runs successfully.
