@@ -236,8 +236,14 @@ def test_specialist_provider_timeout_is_forwarded_unchanged(monkeypatch, timeout
     assert observed["timeout"] == timeout
 
 
-def test_specialist_redacts_additional_secrets_returned_by_provider(monkeypatch):
-    secret = "AKIAIOSFODNN7EXAMPLE"
+@pytest.mark.parametrize("secret", [
+    "AKIAIOSFODNN7EXAMPLE",
+    "AIza" + "A" * 35,
+    "sk_live_1234567890abcdefghijklmnop",
+    "rk_test_1234567890abcdefghijklmnop",
+    "-----BEGIN RSA PRIVATE KEY-----\\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\\n-----END RSA PRIVATE KEY-----",
+])
+def test_specialist_redacts_additional_secrets_returned_by_provider(monkeypatch, secret):
     monkeypatch.setattr(
         "manisha.core.specialists.chat_completion",
         lambda *args, **kwargs: f"Potential credential: {secret}",
@@ -248,3 +254,31 @@ def test_specialist_redacts_additional_secrets_returned_by_provider(monkeypatch)
     assert result["status"] == "success"
     assert secret not in result["result"]["analysis"]
     assert "[REDACTED]" in result["result"]["analysis"]
+
+
+def test_invalid_specialist_timeout_does_not_partially_register_tools():
+    registry = ToolRegistry()
+    with pytest.raises(ValueError, match="timeout"):
+        register_specialist_tools(registry, {"model": "test"}, "provider-key", timeout=0)
+    assert registry.describe() == []
+
+
+def test_team_forwards_the_bounded_timeout_to_every_provider_call(monkeypatch):
+    observed = []
+
+    def fake_chat(settings, key, messages, timeout=45):
+        observed.append(timeout)
+        return "Advisory result."
+    monkeypatch.setattr("manisha.core.specialists.chat_completion", fake_chat)
+    registry = register_specialist_tools(
+        ToolRegistry(), {"model": "test"}, "provider-key", timeout=17.5
+    )
+    result = registry.call(
+        "specialist.team",
+        {"task": "Review a process", "specialists": ["research", "operations"]},
+        autonomy_level=1,
+    )
+
+    assert result["status"] == "success"
+    assert result["result"]["status"] == "completed"
+    assert observed == [17.5, 17.5, 17.5]
