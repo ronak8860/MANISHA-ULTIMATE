@@ -28,7 +28,8 @@ def chat_completion(
     if not api_key:
         raise ProviderError("API key is not configured. Open Settings to add it.")
     if (isinstance(timeout, bool) or not isinstance(timeout, (int, float))
-            or not math.isfinite(timeout) or not 1 <= timeout <= MAX_PROVIDER_TIMEOUT_SECONDS):
+            or (isinstance(timeout, float) and not math.isfinite(timeout))
+            or not 1 <= timeout <= MAX_PROVIDER_TIMEOUT_SECONDS):
         raise ProviderError("Provider timeout must be between 1 and 120 seconds.")
     limits = (
         ("Tool-round limit", max_tool_rounds, 0, MAX_TOOL_ROUNDS),
