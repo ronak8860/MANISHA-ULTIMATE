@@ -36,6 +36,15 @@ class DesktopController:
         self.task_session = task_session
         self.full_control_enabled = bool(full_control_enabled)
         self.emergency_stopped = bool(emergency_stopped)
+        register_stop = getattr(task_session, "add_stop_callback", None)
+        if callable(register_stop):
+            register_stop(self._release_inputs)
+
+    def _release_inputs(self):
+        """Best-effort release of held inputs when the task authorization ends."""
+        release = getattr(self.backend, "release_all_inputs", None)
+        if callable(release):
+            release()
 
     def _authorize(self):
         if self.emergency_stopped:
@@ -166,6 +175,20 @@ class WindowsDesktopBackend:
 
     def scroll(self, amount):
         self._pyautogui.scroll(amount)
+
+    def release_all_inputs(self):
+        """Release common modifiers/keys and mouse buttons after task stop."""
+        for key in ("ctrl", "alt", "shift", "win", "enter", "space",
+                    "left", "right", "up", "down"):
+            try:
+                self._pyautogui.keyUp(key)
+            except Exception:
+                continue
+        for button in ("left", "middle", "right"):
+            try:
+                self._pyautogui.mouseUp(button=button)
+            except Exception:
+                continue
 
     def is_password_field(self):
         """Return None rather than guessing if UI Automation cannot inspect focus."""

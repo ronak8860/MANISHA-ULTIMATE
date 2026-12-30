@@ -27,6 +27,9 @@ class FakeBackend:
     def is_password_field(self):
         return self.password_field
 
+    def release_all_inputs(self):
+        self.actions.append(("release_all_inputs",))
+
 
 class ActiveSession:
     def is_active(self):
@@ -130,3 +133,54 @@ def test_rejects_oversized_text_and_scroll_values():
     with pytest.raises(DesktopControlError):
         desktop.scroll(10001)
     assert backend.actions == []
+
+
+
+def test_task_stop_releases_held_inputs_and_blocks_followup_actions():
+    from manisha.core.task_session import TaskSession
+
+    backend = FakeBackend()
+    session = TaskSession()
+    desktop = DesktopController(
+        backend, task_session=session, full_control_enabled=True
+    )
+    session.stop()
+    assert backend.actions == [("release_all_inputs",)]
+    with pytest.raises(DesktopControlError, match="active task"):
+        desktop.click(10, 10)
+    assert backend.actions == [("release_all_inputs",)]
+
+
+def test_task_stop_callbacks_run_once_even_when_stop_is_repeated():
+    from manisha.core.task_session import TaskSession
+
+    session = TaskSession()
+    calls = []
+    session.add_stop_callback(lambda: calls.append("released"))
+    session.stop()
+    session.stop()
+    assert calls == ["released"]
+
+
+def test_callback_registered_after_stop_runs_immediately():
+    from manisha.core.task_session import TaskSession
+
+    session = TaskSession()
+    session.stop()
+    calls = []
+    session.add_stop_callback(lambda: calls.append("released"))
+    assert calls == ["released"]
+
+
+def test_failing_stop_callback_does_not_prevent_other_cleanup():
+    from manisha.core.task_session import TaskSession
+
+    session = TaskSession()
+    calls = []
+    def fail():
+        raise RuntimeError("device cleanup failed")
+    session.add_stop_callback(fail)
+    session.add_stop_callback(lambda: calls.append("second"))
+    session.stop()
+    assert calls == ["second"]
+    assert session.is_active() is False
