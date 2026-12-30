@@ -523,7 +523,7 @@ def test_windows_backend_control_operation_stops_before_post_action_verification
 
     with pytest.raises(TaskCancelledError, match="emergency_stop"):
         backend.operate_control("Target", operation, value)
-    assert calls == ["action"]
+    assert calls == ["verify", "action"]
 
 
 def test_windows_backend_active_control_scan_checks_stop_after_last_control():
@@ -567,6 +567,10 @@ def test_windows_backend_control_click_propagates_stop_after_click():
     window = SimpleNamespace(descendants=lambda: [control])
     backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
     backend._desktop = lambda backend: SimpleNamespace(get_active=lambda: window)
+    backend._active_controls = lambda: ([{
+        "name": "Save", "visible": True, "enabled": True,
+        "control_type": "Button", "rect": [0, 0, 10, 10],
+    }], [control])
     backend.bind_task_session(session)
 
     with pytest.raises(TaskCancelledError, match="emergency_stop"):
