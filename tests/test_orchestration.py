@@ -443,3 +443,90 @@ def test_mission_tool_converts_task_session_revocation_to_typed_cancellation(tmp
     assert result["result"]["status"] == "PAUSED"
     assert store.list_step_runs(mission_id)[0]["status"] == "INTERRUPTED"
     assert calls == []
+
+
+
+def test_mission_run_pauses_before_start_when_task_session_is_inactive(tmp_path):
+    from manisha.core.tool_registry import ToolRegistry
+    tools = ToolRegistry()
+    calls = []
+    tools.register("research.lookup", "Look up a topic",
+        {"type": "object", "properties": {}, "required": [], "additionalProperties": False},
+        {"kind": "read", "scope": "local"},
+        lambda payload: calls.append("called") or {"ok": True})
+    store = MissionStore(tmp_path / "missions.sqlite")
+    register_mission_tools(
+        tools, store,
+        permission_context=lambda: {"autonomy_level": 1, "task_active": False},
+    )
+    mission_id = store.create("Do not start after task stop", plan={"steps": [{
+        "id": "lookup", "title": "Lookup", "specialist": "research",
+        "capability": "research.lookup", "input": {},
+    }]})
+    result = tools.call("mission.run", {"mission_id": mission_id}, autonomy_level=2)
+    assert result["status"] == "success"
+    assert result["result"]["status"] == "PAUSED"
+    assert store.list_step_runs(mission_id)[0]["status"] == "PENDING"
+    assert calls == []
+
+
+def test_mission_run_pauses_between_steps_when_task_session_is_revoked(tmp_path):
+    from manisha.core.tool_registry import ToolRegistry
+    tools = ToolRegistry()
+    state = {"task_active": True}
+    calls = []
+
+    def finish_first(payload):
+        calls.append("first")
+        state["task_active"] = False
+        return {"ok": True}
+
+    for name in ("first", "second"):
+        tools.register(
+            f"research.{name}", f"Run {name}",
+            {"type": "object", "properties": {}, "required": [], "additionalProperties": False},
+            {"kind": "read", "scope": "local"},
+            finish_first if name == "first" else lambda payload: calls.append("second") or {"ok": True},
+        )
+    store = MissionStore(tmp_path / "missions.sqlite")
+    register_mission_tools(
+        tools, store,
+        permission_context=lambda: {
+            "autonomy_level": 1, "task_active": state["task_active"],
+        },
+    )
+    mission_id = store.create("Pause between actions", plan={"steps": [
+        {"id": "first", "title": "First", "specialist": "research",
+         "capability": "research.first", "input": {}},
+        {"id": "second", "title": "Second", "specialist": "research",
+         "capability": "research.second", "input": {}},
+    ]})
+    result = tools.call("mission.run", {"mission_id": mission_id}, autonomy_level=2)
+    assert result["result"]["status"] == "PAUSED"
+    assert calls == ["first"]
+    assert [item["status"] for item in store.list_step_runs(mission_id)] == [
+        "COMPLETED", "PENDING",
+    ]
+
+
+def test_mission_run_emergency_stop_pauses_before_start_without_interruption(tmp_path):
+    from manisha.core.tool_registry import ToolRegistry
+    tools = ToolRegistry()
+    calls = []
+    tools.register("research.lookup", "Look up a topic",
+        {"type": "object", "properties": {}, "required": [], "additionalProperties": False},
+        {"kind": "read", "scope": "local"},
+        lambda payload: calls.append("called") or {"ok": True})
+    store = MissionStore(tmp_path / "missions.sqlite")
+    register_mission_tools(
+        tools, store,
+        permission_context=lambda: {"autonomy_level": 1, "emergency_stopped": True},
+    )
+    mission_id = store.create("Emergency stop before start", plan={"steps": [{
+        "id": "lookup", "title": "Lookup", "specialist": "research",
+        "capability": "research.lookup", "input": {},
+    }]})
+    result = tools.call("mission.run", {"mission_id": mission_id}, autonomy_level=2)
+    assert result["result"]["status"] == "PAUSED"
+    assert store.list_step_runs(mission_id)[0]["status"] == "PENDING"
+    assert calls == []
