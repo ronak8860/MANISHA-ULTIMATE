@@ -471,9 +471,8 @@ def test_rejects_payload_with_too_many_total_nodes():
                       "required": ["metadata"], "additionalProperties": False},
         action={"kind": "read", "scope": "local"}, handler=lambda payload: "called",
     )
-    metadata = {f"k{i}": i for i in range(128)}
-    payload = {"metadata": {"first": metadata, "second": metadata,
-                            "third": metadata, "fourth": metadata}}
+    metadata = {f"k{i}": list(range(256)) for i in range(17)}
+    payload = {"metadata": metadata}
     with pytest.raises(ToolValidationError, match="too many values"):
         registry.call("records.inspect", payload)
 
