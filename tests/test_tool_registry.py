@@ -509,3 +509,9 @@ def test_schema_rejects_non_finite_numeric_enum_values():
                 "required": [], "additionalProperties": False},
             action={"kind": "read", "scope": "local"}, handler=lambda payload: None,
         )
+
+
+def test_rejects_non_text_top_level_payload_keys_cleanly():
+    registry = registry_with_read_tool()
+    with pytest.raises(ToolValidationError, match="field names"):
+        registry.call("inventory.lookup", {1: "ABC"})
