@@ -471,3 +471,104 @@ def test_windows_backend_control_inspection_propagates_cancellation():
     with pytest.raises(TaskCancelledError, match="user_cancelled"):
         backend.inspect_controls()
 
+
+
+@pytest.mark.parametrize("operation,control_type,value", [
+    ("select_option", "ComboBox", "Monthly"),
+    ("set_checkbox", "CheckBox", True),
+    ("select_radio", "RadioButton", None),
+    ("set_value", "Edit", "invoice 123"),
+])
+def test_windows_backend_control_operation_stops_before_post_action_verification(
+    operation, control_type, value
+):
+    from types import SimpleNamespace
+    from manisha.core.desktop_control import WindowsDesktopBackend
+    from manisha.core.task_session import TaskCancelledError, TaskSession
+
+    session = TaskSession()
+    calls = []
+
+    class FakeControl:
+        element_info = SimpleNamespace(name="Target", control_type=control_type)
+        def is_visible(self): return True
+        def is_enabled(self): return True
+        def is_password(self): return False
+        def select(self, *args):
+            calls.append("action")
+            session.stop("emergency_stop")
+        def toggle(self):
+            calls.append("action")
+            session.stop("emergency_stop")
+        def get_toggle_state(self):
+            calls.append("verify")
+            return 0
+        def selected_text(self):
+            calls.append("verify")
+            return value
+        def is_selected(self):
+            calls.append("verify")
+            return True
+        def set_edit_text(self, text):
+            calls.append("action")
+            session.stop("emergency_stop")
+        def window_text(self):
+            calls.append("verify")
+            return value
+
+    control = FakeControl()
+    backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
+    backend.bind_task_session(session)
+    backend._active_controls = lambda: ([], [control])
+
+    with pytest.raises(TaskCancelledError, match="emergency_stop"):
+        backend.operate_control("Target", operation, value)
+    assert calls == ["action"]
+
+
+def test_windows_backend_active_control_scan_checks_stop_after_last_control():
+    from types import SimpleNamespace
+    from manisha.core.desktop_control import WindowsDesktopBackend
+    from manisha.core.task_session import TaskCancelledError, TaskSession
+
+    session = TaskSession()
+    class FakeControl:
+        element_info = SimpleNamespace(name="Last", control_type="Button")
+        def is_visible(self): return True
+        def rectangle(self): return SimpleNamespace(left=0, top=0, right=10, bottom=10)
+        def is_enabled(self):
+            session.stop("user_cancelled")
+            return True
+    window = FakeControl()
+    window.descendants = lambda: []
+    backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
+    backend._desktop = lambda backend: SimpleNamespace(get_active=lambda: window)
+    backend.bind_task_session(session)
+
+    with pytest.raises(TaskCancelledError, match="user_cancelled"):
+        backend.inspect_controls()
+
+
+def test_windows_backend_control_click_propagates_stop_after_click():
+    from types import SimpleNamespace
+    from manisha.core.desktop_control import WindowsDesktopBackend
+    from manisha.core.task_session import TaskCancelledError, TaskSession
+
+    session = TaskSession()
+    calls = []
+    class FakeControl:
+        element_info = SimpleNamespace(name="Save", control_type="Button")
+        def is_visible(self): return True
+        def is_enabled(self): return True
+        def click_input(self):
+            calls.append("clicked")
+            session.stop("emergency_stop")
+    control = FakeControl()
+    window = SimpleNamespace(descendants=lambda: [control])
+    backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
+    backend._desktop = lambda backend: SimpleNamespace(get_active=lambda: window)
+    backend.bind_task_session(session)
+
+    with pytest.raises(TaskCancelledError, match="emergency_stop"):
+        backend.click_control("Save")
+    assert calls == ["clicked"]

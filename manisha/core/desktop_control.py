@@ -399,6 +399,7 @@ class WindowsDesktopBackend:
                     })
                 except Exception:
                     continue
+            self._raise_if_task_stopped()
             return result, controls
         except TaskCancelledError:
             raise
@@ -410,6 +411,7 @@ class WindowsDesktopBackend:
         if query:
             needle = query.casefold().strip()
             result = [item for item in result if needle in item["name"].casefold()]
+        self._raise_if_task_stopped()
         return result[:limit]
 
     def click_control(self, name):
@@ -423,6 +425,7 @@ class WindowsDesktopBackend:
         item = matches[0]
         if not item["visible"] or not item["enabled"]:
             raise DesktopControlError("Control is not visible and enabled.")
+        self._raise_if_task_stopped()
         try:
             window = self._desktop(backend="uia").get_active()
             live = []
@@ -435,7 +438,9 @@ class WindowsDesktopBackend:
                     continue
             if len(live) != 1:
                 raise DesktopControlError("Control changed or became ambiguous before clicking.")
+            self._raise_if_task_stopped()
             live[0].click_input()
+            self._raise_if_task_stopped()
         except (DesktopControlError, TaskCancelledError):
             raise
         except Exception as exc:
@@ -462,27 +467,38 @@ class WindowsDesktopBackend:
         try:
             if operation == "select_option" and control_type == "combobox":
                 control.select(value)
+                self._raise_if_task_stopped()
                 selected = control.selected_text()
+                self._raise_if_task_stopped()
                 if isinstance(selected, (list, tuple)):
                     selected = selected[0] if len(selected) == 1 else None
                 if selected != value:
                     raise DesktopControlError("The dropdown did not confirm the requested option.")
             elif operation == "set_checkbox" and control_type == "checkbox":
                 current = control.get_toggle_state()
+                self._raise_if_task_stopped()
                 if current not in (0, 1):
                     raise DesktopControlError("This checkbox has an unsupported or indeterminate state.")
                 if bool(current) != value:
                     control.toggle()
-                if control.get_toggle_state() != int(value):
+                    self._raise_if_task_stopped()
+                confirmed_state = control.get_toggle_state()
+                self._raise_if_task_stopped()
+                if confirmed_state != int(value):
                     raise DesktopControlError("The checkbox state could not be verified.")
             elif operation == "select_radio" and control_type == "radiobutton":
                 control.select()
+                self._raise_if_task_stopped()
                 selected = getattr(control, "is_selected", None)
                 if callable(selected):
                     selected = selected()
+                self._raise_if_task_stopped()
                 if selected is not True:
                     try:
                         selected = control.get_toggle_state() == 1
+                        self._raise_if_task_stopped()
+                    except TaskCancelledError:
+                        raise
                     except Exception:
                         selected = False
                 if not selected:
@@ -491,14 +507,18 @@ class WindowsDesktopBackend:
                 password = getattr(control, "is_password", None)
                 if callable(password):
                     password = password()
+                self._raise_if_task_stopped()
                 if password is not False:
                     raise DesktopControlError("MANISHA cannot verify this is a non-password field.")
                 control.set_edit_text(value)
-                if control.window_text() != value:
+                self._raise_if_task_stopped()
+                confirmed_value = control.window_text()
+                self._raise_if_task_stopped()
+                if confirmed_value != value:
                     raise DesktopControlError("The field did not confirm the requested value.")
             else:
                 raise DesktopControlError("The requested operation does not match the UI Automation control type.")
-        except DesktopControlError:
+        except (DesktopControlError, TaskCancelledError):
             raise
         except Exception as exc:
             raise DesktopControlError("Windows UI Automation could not complete and verify the requested control operation.") from exc
