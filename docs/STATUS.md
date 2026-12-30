@@ -158,3 +158,13 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Added regression tests for rejection without state mutation and acceptance of a result at the encoded size boundary.
 - Test-first commit: `954c6695608e7cac0701acdacb3fa4eaa525d5ef`; implementation commit: `61de00615fe91b55e00fa38e00aba24a69fbc801`.
 - Automated execution remains pending because the latest known GitHub Actions failure occurred before runner assignment. These tests are not claimed as passed.
+
+## Mission payload structure bounds — 2026-12-31
+
+- Mission step inputs and stored results are validated iteratively before JSON serialization.
+- Enforces a maximum nesting depth of 8, 4,096 total values, 128 keys per object, 256 items per array, 50,000 characters per string/key, finite numeric values, and string-only object keys.
+- Preserves existing encoded-size ceilings: 16 KB for step inputs and 64 KB for step results.
+- Circular structures and excessive nesting/container sizes fail closed before database state changes.
+- Added regression coverage for deep nesting, excessive node counts, invalid object keys, oversized containers and circular input/result structures.
+- Test execution and Windows packaging remain unverified until GitHub Actions runs on the exact current commit; no test pass is claimed.
+
