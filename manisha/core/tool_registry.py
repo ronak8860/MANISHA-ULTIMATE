@@ -30,7 +30,7 @@ _SENSITIVE_INPUT_FIELD = re.compile(
     re.IGNORECASE,
 )
 _PAYMENT_TOOL_NAME = re.compile(
-    r"(?:^|[._-])(payments?|purchases?|buy|checkout|money_transfer|bank_transfer|wallet_payment)(?:[._-]|$)",
+    r"(?:^|[._-])(payments?|purchases?|buy|checkout|money_transfer|bank_transfer|wallet_payment|passwords?|credentials?|secrets?|otp)(?:[._-]|$)",
     re.IGNORECASE,
 )
 

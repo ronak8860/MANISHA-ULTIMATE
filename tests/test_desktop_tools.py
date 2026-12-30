@@ -155,6 +155,8 @@ def test_non_payment_task_can_click_a_visible_send_button_without_repeat_approva
     "Complete the PayPal checkout.",
     "Enter my password and continue.",
     "Use the OTP to sign in.",
+    "Enter my passphrase to continue.",
+    "Save my credentials.",
 ])
 def test_payment_and_credential_tasks_remain_blocked(user_prompt):
     registry, backend, session = make_registry(user_prompt)
