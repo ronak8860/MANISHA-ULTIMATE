@@ -348,7 +348,7 @@ class App:
             return
         approved = messagebox.askyesno(
             "Share screen with AI?",
-            "MANISHA will capture the active window only. You can review the screenshot before it is sent. "
+            f"MANISHA will capture the {'active window only' if active_window else 'entire desktop'}. You can review the screenshot before it is sent. "
             "Nothing is sent until you press 'Send screenshot to AI'.\n\n"
             f"Provider: {config.get('base_url', '')}\nModel: {config.get('model', '')}\n\n"
             "The screenshot may contain private information. Continue to capture?",
