@@ -108,3 +108,5 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Added regression tests for oversized and non-string queries.
 - Test and implementation commits: `7e0e274b1a56908ff085b4ccff2ff527fef65aae` and `44259247e12de3ffd7635cd7926e4786a6b87b48`.
 - Exact-head Windows CI and test execution remain pending; do not treat the new regression tests as passed until the workflow runs successfully.
+
+- Follow-up CI evidence for implementation commit `44259247e12de3ffd7635cd7926e4786a6b87b48`: push run `52786437918` (job `163388289691`) and PR run `52786451368` (job `163388336229`) both failed before runner allocation (`runner_id: 0`, empty runner name, zero steps). The tests did not execute; this is an Actions runner infrastructure failure, not a test result.
