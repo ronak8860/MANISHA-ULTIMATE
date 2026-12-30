@@ -15,10 +15,16 @@ class DesktopControlError(RuntimeError):
 
 
 _SAFE_KEYS = {
-    "enter", "tab", "esc", "left", "right", "up", "down",
+    "enter", "tab", "shift", "esc", "left", "right", "up", "down",
     "backspace", "delete", "home", "end", "pageup", "pagedown", "space",
+    *{f"f{number}" for number in range(1, 13)},
 }
-_SAFE_SHORTCUTS = {"ctrl+a", "ctrl+c", "ctrl+z", "ctrl+y"}
+_SAFE_SHORTCUTS = {
+    "ctrl+a", "ctrl+c", "ctrl+v", "ctrl+x", "ctrl+z", "ctrl+y",
+    "ctrl+s", "ctrl+f", "ctrl+l", "ctrl+n", "ctrl+o", "ctrl+p",
+    "ctrl+home", "ctrl+end", "ctrl+shift+s", "shift+tab",
+    "alt+left", "alt+right",
+}
 
 
 class DesktopController:

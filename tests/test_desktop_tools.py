@@ -88,11 +88,11 @@ def test_click_requires_coordinates_explicitly_present_in_user_request():
     assert backend.actions == [("click", 120, 240)]
 
 
-def test_click_rejects_coordinates_guessed_by_model():
+def test_full_control_allows_bounded_coordinates_selected_from_screen_context():
     registry, backend, session = make_registry("Click the blue button.")
-    with pytest.raises(DesktopControlError, match="explicitly supplied"):
-        call(registry, "desktop.click", {"x": 120, "y": 240}, session)
-    assert backend.actions == []
+    result = call(registry, "desktop.click", {"x": 120, "y": 240}, session)
+    assert result["status"] == "success"
+    assert backend.actions == [("click", 120, 240)]
 
 
 def test_press_key_uses_controller_allowlist():
@@ -116,11 +116,11 @@ def test_type_text_must_match_text_supplied_by_user():
     assert backend.actions == [("type", "Hello MANISHA")]
 
 
-def test_type_text_rejects_model_invented_content():
+def test_full_control_allows_task_relevant_composed_text():
     registry, backend, session = make_registry("Type the text I provided.")
-    with pytest.raises(DesktopControlError, match="provided by the user"):
-        call(registry, "desktop.type_text", {"text": "invented content"}, session)
-    assert backend.actions == []
+    result = call(registry, "desktop.type_text", {"text": "A task-relevant summary"}, session)
+    assert result["status"] == "success"
+    assert backend.actions == [("type", "A task-relevant summary")]
 
 
 def test_type_text_still_refuses_password_fields():
@@ -239,14 +239,13 @@ def test_browser_navigation_opens_exact_user_supplied_https_url():
 
 
 @pytest.mark.parametrize("url", [
-    "https://evil.example",
     "javascript:alert(1)",
     "file:///C:/Windows/win.ini",
     "http://localhost/admin",
     "http://127.0.0.1/",
     "https://user:pass@example.com/",
 ])
-def test_browser_navigation_rejects_unrequested_or_unsafe_urls(url):
+def test_browser_navigation_rejects_unsafe_urls(url):
     registry, backend, session = make_registry("Open https://example.com/help.")
     with pytest.raises(DesktopControlError):
         call(registry, "desktop.open_url", {"url": url}, session)
@@ -314,13 +313,15 @@ def test_browser_form_fill_uses_exact_user_text_and_named_edit_control():
     ]
 
 
-def test_browser_form_fill_rejects_model_invented_text():
+def test_browser_form_fill_allows_task_relevant_composed_text():
     registry, backend, session = make_registry('Fill the "Email address" field with "ronak@example.com".')
-    with pytest.raises(DesktopControlError, match="exact field text must be supplied"):
-        call(registry, "desktop.fill_browser_field", {
-            "field_name": "Email address", "text": "other@example.com"
-        }, session)
-    assert backend.actions == []
+    result = call(registry, "desktop.fill_browser_field", {
+        "field_name": "Email address", "text": "task-data@example.com"
+    }, session)
+    assert result["status"] == "success"
+    assert backend.actions == [
+        ("click_element", "Email address"), ("type", "task-data@example.com")
+    ]
 
 
 def test_browser_form_fill_refuses_password_field():

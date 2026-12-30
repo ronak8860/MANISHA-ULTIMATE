@@ -86,11 +86,14 @@ def test_emergency_stop_blocks_desktop_actions():
     assert backend.actions == []
 
 
-def test_allows_only_safe_keyboard_shortcuts():
+def test_allows_broader_productivity_shortcuts_but_blocks_system_escape_shortcuts():
     backend = FakeBackend()
     desktop = controller(backend)
     desktop.press_key("ctrl+c")
-    assert backend.actions == [("key", "ctrl+c")]
+    desktop.press_key("ctrl+s")
+    desktop.press_key("ctrl+f")
+    desktop.press_key("f5")
+    assert backend.actions == [("key", "ctrl+c"), ("key", "ctrl+s"), ("key", "ctrl+f"), ("key", "f5")]
     with pytest.raises(DesktopControlError):
         desktop.press_key("alt+f4")
 
