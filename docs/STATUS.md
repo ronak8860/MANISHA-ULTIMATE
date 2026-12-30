@@ -21,7 +21,7 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 | Multi-agent specialist orchestration | PARTIALLY IMPLEMENTED | Eight provider-backed independent specialists are available as tool-less advisory agents. `specialist.team` runs 1–3 selected roles concurrently, then sends bounded combined findings to a separate QA review. Credential-like assignments, bearer tokens, common API token formats and OTP values are redacted from specialist task/context and returned analysis. Partial/failed results are explicit; each specialist has no desktop/file/browser/external-action tools. Mission plans can dispatch the team tool; this is parallel advisory analysis, not autonomous action delegation or cross-agent debate. |
 | Skill Factory and Digital Twin | PARTIALLY IMPLEMENTED | Persistent proposal/review queue plus bounded ZIP staging, Python AST static scan, read-only source mapping and no-network Windows Sandbox review profile with rollback. Static scanning is not a proof of safety; skill execution and installation are intentionally disabled pending a separately trusted signed runner. Read-only digital-twin calculators cover inventory replenishment, workload capacity, delivery-delay projection and process-time improvement. |
 | Uniware, GeM, email and calendar integrations | NEEDS CONFIGURATION / NOT IMPLEMENTED | No verified production connector or credentials; do not assume these workflows can mutate external systems. |
-| Windows installer | IMPLEMENTED / CI VERIFIED | Windows Actions build and installer artifact succeeded for the last verified commit; every new release commit must pass again. |
+| Windows installer | IMPLEMENTED / EXACT-HEAD CI PENDING | The last successful Windows installer artifact is from an older commit; branch head `021bbf5472bee70b33c316e5eb74a17fa56386a4` has not passed CI. Both latest jobs failed before a runner or workflow step was assigned. Do not distribute a new installer until exact-head tests and packaging pass. |
 | Complete 60-skill product | NOT COMPLETE | The skill matrix is a roadmap/status inventory, not evidence that all skills exist. |
 
 ## Release verification
@@ -42,7 +42,7 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Rust's supplemental classifier uses whole identifier segments rather than substring matching.
 - Windows CI verifies both native DLLs and their ABI before packaging. The standalone PyInstaller spec now includes native DLLs and OCR data when available.
 - `pyproject.toml` now exposes a `windows` extra for the desktop automation dependencies.
-- Remaining supply-chain gap: Tesseract package and Hindi language data are not yet pinned to authenticated immutable versions/checksums.
+- Remaining supply-chain gap: the Tesseract Chocolatey package is version-pinned but its package artifact is not independently verified against a committed checksum/signature; Hindi traineddata is pinned to an immutable upstream commit and checked against a Git blob hash.
 
 ## Native and OCR runtime integration
 
@@ -61,3 +61,11 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Added Python tests for native analysis integration, safe fallback and oversized captures; expanded C++ contract tests for RGB luminance outputs and invalid output pointers.
 
 - Specialist agent provider inputs and returned analysis now pass through a conservative secret-redaction layer before leaving the app or being returned to the main agent. This is defense in depth, not a guarantee that every possible secret format is detected.
+
+
+## Latest exact-head CI evidence (2026-12-30)
+
+- Branch: `feature/master-release-browser-controls`; head: `021bbf5472bee70b33c316e5eb74a17fa56386a4`.
+- Push run `52765506478` and pull-request run `52765518084` both ended in failure before a runner was assigned; their build jobs reported `runner_id: 0` and no workflow steps.
+- These failures do not establish an application test failure or a passing build. Re-run both workflows on the exact current head after GitHub Actions runner allocation recovers.
+- PR #27 remains Draft, open and unmerged. A successful exact-head Windows test and installer artifact are still release gates.
