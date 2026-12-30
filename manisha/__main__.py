@@ -6,7 +6,9 @@ from pathlib import Path
 from io import BytesIO
 
 from manisha.core.config import APP_DIR, DB_PATH
-from manisha.core.backup import (\n    create_database_backup, verify_database_integrity, restore_database_backup,\n)
+from manisha.core.backup import (
+    create_database_backup, verify_database_integrity, restore_database_backup,
+)
 from manisha.core.tasks import TaskStore
 from manisha.core.missions import MissionStore, InvalidMissionTransition
 from manisha.core.orchestration import register_mission_tools
