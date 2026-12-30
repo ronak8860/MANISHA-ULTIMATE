@@ -33,3 +33,10 @@
 - A step is dispatched only after every declared prerequisite is COMPLETED. A missing prerequisite blocks the mission rather than allowing dependent work to run.
 - The runner remains sequential in this release. Explicit dependencies are the foundation for future safe scheduling; they do not imply that side-effecting actions run concurrently.
 - Memory retrieval tokenizes Unicode text (including Hindi), ranks exact phrase matches and confidence, filters expired entries, and bounds retrieval to the newest 10,000 global/MANISHA records.
+
+
+## Stop-guard failure behavior
+- The runner rejects a non-callable stop guard before it changes mission state or creates persisted step-run rows.
+- Stop checks run at step boundaries. If the stop-check callback raises or its result cannot be evaluated, the runner fails closed and pauses rather than treating the failure as permission to continue.
+- If the stop check fails after a step has completed, its result remains persisted as COMPLETED and the mission pauses before dispatching another step. The completed action is not replayed.
+- Stop-guard exception details are withheld from mission history and user-facing results.
