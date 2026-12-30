@@ -75,6 +75,7 @@ class DesktopController:
         if not (0 <= x < width and 0 <= y < height):
             raise DesktopControlError("Click coordinates are outside the screen.")
         self.backend.click(x, y)
+        self._authorize()
 
     def _validate_point(self, x, y):
         if (isinstance(x, bool) or not isinstance(x, int)
@@ -88,11 +89,13 @@ class DesktopController:
         self._authorize()
         self._validate_point(x, y)
         self.backend.move_mouse(x, y)
+        self._authorize()
 
     def double_click(self, x, y):
         self._authorize()
         self._validate_point(x, y)
         self.backend.double_click(x, y)
+        self._authorize()
 
     def drag(self, start_x, start_y, end_x, end_y, *, duration=0.5):
         self._authorize()
@@ -102,12 +105,15 @@ class DesktopController:
                 or not 0.05 <= duration <= 2.0):
             raise DesktopControlError("Drag duration must be between 0.05 and 2 seconds.")
         self.backend.drag(start_x, start_y, end_x, end_y, float(duration))
+        self._authorize()
 
     def list_windows(self, limit=30):
         self._authorize()
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 30:
             raise DesktopControlError("Window listing limit must be between 1 and 30.")
-        return self.backend.list_windows(limit)
+        windows = self.backend.list_windows(limit)
+        self._authorize()
+        return windows
 
     def activate_window(self, title):
         self._authorize()
@@ -121,6 +127,7 @@ class DesktopController:
         if len(matches) != 1:
             raise DesktopControlError("Window title must match exactly one visible enabled window.")
         self.backend.activate_window(title.strip())
+        self._authorize()
 
     def press_key(self, key):
         self._authorize()
@@ -130,12 +137,14 @@ class DesktopController:
         if normalized not in _SAFE_KEYS and normalized not in _SAFE_SHORTCUTS:
             raise DesktopControlError("This keyboard key or shortcut is not allowlisted.")
         self.backend.press_key(normalized)
+        self._authorize()
 
     def scroll(self, amount):
         self._authorize()
         if isinstance(amount, bool) or not isinstance(amount, int) or not -1000 <= amount <= 1000:
             raise DesktopControlError("Scroll amount must be an integer between -1000 and 1000.")
         self.backend.scroll(amount)
+        self._authorize()
 
     def type_text(self, value):
         self._authorize()
@@ -151,6 +160,7 @@ class DesktopController:
         for offset in range(0, len(value), 32):
             self._authorize()
             self.backend.type_text(value[offset:offset + 32])
+            self._authorize()
 
     def inspect_controls(self, query=None, limit=40):
         """Read visible UI Automation labels and bounds for the active window."""
@@ -159,7 +169,9 @@ class DesktopController:
             raise DesktopControlError("Control search text must be at most 120 characters.")
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 40:
             raise DesktopControlError("Control inspection limit must be between 1 and 40.")
-        return self.backend.inspect_controls(query=query, limit=limit)
+        controls = self.backend.inspect_controls(query=query, limit=limit)
+        self._authorize()
+        return controls
 
     def click_control(self, name):
         """Click one uniquely named, visible, enabled UI Automation control."""
@@ -167,6 +179,7 @@ class DesktopController:
         if not isinstance(name, str) or not name.strip() or len(name.strip()) > 120:
             raise DesktopControlError("Control name must be non-empty and at most 120 characters.")
         self.backend.click_control(name.strip())
+        self._authorize()
 
     def operate_control(self, name, operation, value=None):
         """Operate one explicitly grounded ComboBox, CheckBox or RadioButton."""
@@ -182,6 +195,7 @@ class DesktopController:
         if operation not in allowed or not allowed[operation]:
             raise DesktopControlError("This UI Automation control operation is not supported or has invalid input.")
         self.backend.operate_control(name.strip(), operation, value)
+        self._authorize()
 
     def open_url(self, url):
         """Open an explicitly supplied public HTTP(S) URL in the default browser."""
@@ -204,6 +218,7 @@ class DesktopController:
         except ValueError as exc:
             raise DesktopControlError("Only public HTTP(S) URLs without embedded credentials are allowed.") from exc
         self.backend.open_url(url)
+        self._authorize()
 
 
 class WindowsDesktopBackend:
@@ -297,6 +312,7 @@ class WindowsDesktopBackend:
                         break
                 except Exception:
                     continue
+            self._raise_if_task_stopped()
             return result
         except TaskCancelledError:
             raise
@@ -317,8 +333,11 @@ class WindowsDesktopBackend:
             self._raise_if_task_stopped()
             if len(matches) != 1:
                 raise DesktopControlError("Window title changed or became ambiguous before activation.")
+            self._raise_if_task_stopped()
             matches[0].set_focus()
+            self._raise_if_task_stopped()
             active = self._desktop(backend="uia").get_active()
+            self._raise_if_task_stopped()
             if (active.window_text() or "").strip().casefold() != title.casefold():
                 raise DesktopControlError("Windows did not confirm the requested active window.")
         except (DesktopControlError, TaskCancelledError):

@@ -577,3 +577,69 @@ def test_windows_backend_control_click_propagates_stop_after_click():
     with pytest.raises(TaskCancelledError, match="emergency_stop"):
         backend.click_control("Save")
     assert calls == ["clicked"]
+
+
+@pytest.mark.parametrize("method,args", [
+    ("click", (10, 20)),
+    ("move_mouse", (10, 20)),
+    ("double_click", (10, 20)),
+    ("drag", (1, 2, 3, 4, 0.5)),
+    ("activate_window", ("Notepad",)),
+    ("press_key", ("enter",)),
+    ("scroll", (-2,)),
+    ("type_text", ("ordinary text",)),
+    ("click_control", ("Save",)),
+    ("operate_control", ("Search", "set_value", "invoice 123")),
+    ("open_url", ("https://example.com",)),
+    ("list_windows", ()),
+    ("inspect_controls", ()),
+])
+def test_controller_reports_cancellation_during_every_desktop_action(method, args):
+    from manisha.core.task_session import TaskCancelledError, TaskSession
+
+    session = TaskSession()
+    backend = FakeBackend()
+    backend.list_windows = lambda limit: [
+        {"title": "Notepad", "visible": True, "enabled": True}
+    ]
+    backend.inspect_controls = lambda query=None, limit=40: []
+    calls = []
+
+    def stop_during_action(*action_args, **action_kwargs):
+        calls.append((action_args, action_kwargs))
+        session.stop("emergency_stop")
+        return [] if method == "list_windows" else None
+
+    setattr(backend, method, stop_during_action)
+    desktop = DesktopController(
+        backend, task_session=session, full_control_enabled=True
+    )
+
+    with pytest.raises(TaskCancelledError, match="emergency_stop"):
+        getattr(desktop, method)(*args)
+
+    assert len(calls) == 1
+
+
+def test_windows_backend_window_listing_checks_stop_after_final_window():
+    from types import SimpleNamespace
+    from manisha.core.desktop_control import WindowsDesktopBackend
+    from manisha.core.task_session import TaskCancelledError, TaskSession
+
+    session = TaskSession()
+
+    class FakeWindow:
+        def window_text(self):
+            return "Notepad"
+        def is_visible(self):
+            return True
+        def is_enabled(self):
+            session.stop("user_cancelled")
+            return True
+
+    backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
+    backend._desktop = lambda backend: SimpleNamespace(windows=lambda: [FakeWindow()])
+    backend.bind_task_session(session)
+
+    with pytest.raises(TaskCancelledError, match="user_cancelled"):
+        backend.list_windows()
