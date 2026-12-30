@@ -202,3 +202,49 @@ def test_relevant_context_rejects_invalid_or_oversized_queries(tmp_path, query):
     with pytest.raises(MemoryValidationError):
         store.relevant_context(query)
 
+
+
+@pytest.mark.parametrize("secret", [
+    "AWS key AKIAIOSFODNN7EXAMPLE",
+    "Google key " + "AIza" + "A" * 35,
+    "Stripe live key sk_live_1234567890abcdefghijklmnop",
+    "Stripe restricted key rk_test_1234567890abcdefghijklmnop",
+    "-----BEGIN RSA PRIVATE KEY-----\\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\\n-----END RSA PRIVATE KEY-----",
+    "-----BEGIN OPENSSH PRIVATE KEY-----\\nkey-material\\n-----END OPENSSH PRIVATE KEY-----",
+])
+def test_refuses_additional_provider_secrets(tmp_path, secret):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    with pytest.raises(MemoryValidationError):
+        store.add("semantic", secret)
+
+
+@pytest.mark.parametrize("confidence", [
+    float("nan"), float("inf"), float("-inf"), True, False, -0.01, 1.01
+])
+def test_memory_confidence_must_be_finite_and_in_range(tmp_path, confidence):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    with pytest.raises(MemoryValidationError, match="Confidence"):
+        store.add("semantic", "A harmless fact", confidence=confidence)
+
+
+@pytest.mark.parametrize("method", ["list", "search"])
+@pytest.mark.parametrize("include_expired", ["false", 0, 1, None])
+def test_expiry_visibility_flag_requires_an_explicit_boolean(tmp_path, method, include_expired):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    with pytest.raises(MemoryValidationError, match="boolean"):
+        if method == "list":
+            store.list(include_expired=include_expired)
+        else:
+            store.search("memory", include_expired=include_expired)
+
+
+def test_update_rejects_non_finite_confidence_without_changing_record(tmp_path):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    item = store.add("semantic", "Keep this fact", confidence=0.75)
+
+    with pytest.raises(MemoryValidationError, match="Confidence"):
+        store.update(item["id"], confidence=float("nan"))
+
+    saved = store.list()[0]
+    assert saved["content"] == "Keep this fact"
+    assert saved["confidence"] == pytest.approx(0.75)
