@@ -26,3 +26,10 @@
 - An interrupted step can be reset for retry only while its mission is PAUSED. The retry action requires the original user request to explicitly name both the exact mission ID and exact step ID, and to request retry/rerun/repeat.
 - Identifier matching uses complete tokens so a number or step name embedded inside a larger identifier does not count as authorization.
 - Mission execution checks both Emergency Stop and task-session revocation at each step boundary. If the session is inactive before a step starts, that step remains PENDING rather than being incorrectly marked as an uncertain in-flight action.
+
+## Dependency-aware planning
+- Each step may include an optional `depends_on` array of step IDs. Dependencies must be unique and refer only to earlier steps, which makes the plan acyclic and deterministic.
+- Dependency metadata is persisted with each step run and compared on resume; changing a dependency after execution history exists is rejected.
+- A step is dispatched only after every declared prerequisite is COMPLETED. A missing prerequisite blocks the mission rather than allowing dependent work to run.
+- The runner remains sequential in this release. Explicit dependencies are the foundation for future safe scheduling; they do not imply that side-effecting actions run concurrently.
+- Memory retrieval tokenizes Unicode text (including Hindi), ranks exact phrase matches and confidence, filters expired entries, and bounds retrieval to the newest 10,000 global/MANISHA records.
