@@ -36,13 +36,14 @@ class FakeBackend:
             {"name": "Email address", "control_type": "Edit", "rect": [10, 60, 190, 90], "visible": True, "enabled": True},
             {"name": "Secret entry", "control_type": "Edit", "rect": [10, 100, 190, 130], "visible": True, "enabled": True},
             {"name": "Send", "control_type": "Button", "rect": [200, 20, 260, 50], "visible": True, "enabled": True},
+            {"name": "Delete", "control_type": "Button", "rect": [270, 20, 330, 50], "visible": True, "enabled": True},
         ]
         if query:
             controls = [item for item in controls if query.casefold() in item["name"].casefold()]
         return controls[:limit]
 
     def click_control(self, name):
-        if name.casefold() not in {"save", "help center", "email address", "password", "secret entry", "send"}:
+        if name.casefold() not in {"save", "help center", "email address", "password", "secret entry", "send", "delete"}:
             raise DesktopControlError("Control name is missing or ambiguous.")
         self.actions.append(("click_element", name))
 
@@ -346,4 +347,19 @@ def test_browser_automation_is_blocked_for_sensitive_tasks():
     ]:
         with pytest.raises(DesktopControlError, match="payment or credential"):
             call(registry, name, payload, session)
+    assert backend.actions == []
+
+
+
+def test_click_element_can_discover_button_for_user_authorized_delete():
+    registry, backend, session = make_registry("Delete the selected file.")
+    result = call(registry, "desktop.click_element", {"target": "Delete"}, session)
+    assert result["status"] == "success"
+    assert backend.actions == [("click_element", "Delete")]
+
+
+def test_click_element_requires_a_user_authorized_action_intent():
+    registry, backend, session = make_registry("Look at this screen.")
+    with pytest.raises(DesktopControlError, match="request an action"):
+        call(registry, "desktop.click_element", {"target": "Save"}, session)
     assert backend.actions == []

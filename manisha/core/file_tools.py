@@ -218,6 +218,8 @@ class FileTools:
         if manifest.is_symlink() or stored.is_symlink() or not manifest.is_file() or not stored.is_file():
             raise FileNotFoundError("Recovery item was not found.")
         record = json.loads(manifest.read_text(encoding="utf-8"))
+        if not isinstance(record, dict):
+            raise ValueError("Recovery metadata is invalid.")
         if (record.get("token") != token or record.get("stored_name") != stored.name
                 or not isinstance(record.get("original_path"), str)):
             raise ValueError("Recovery metadata is invalid.")
