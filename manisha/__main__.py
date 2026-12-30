@@ -37,6 +37,7 @@ from manisha.core.provider_health import check_provider_health
 from manisha.core.screen_capture import capture_screen
 from manisha.core.vision import analyze_image, VisionError
 from manisha.core.document_tools import register_document_tools
+from manisha.core.calculator import register_calculator_tools
 from manisha.core.native_runtime import inspect_native_runtime
 
 BG = "#10141d"
@@ -465,6 +466,7 @@ class App:
             return
         task_session = self._start_task_session()
         registry = self._excel_tool_registry() or ToolRegistry()
+        register_calculator_tools(registry)
         register_document_tools(registry, user_request=message)
         register_specialist_tools(registry, config, key)
         registry.register(
