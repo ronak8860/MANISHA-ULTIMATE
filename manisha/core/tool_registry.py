@@ -155,6 +155,7 @@ class ToolRegistry:
                 expected = value["type"]
                 if any(not ToolRegistry._matches_type(item, expected)
                        or isinstance(item, (dict, list))
+                       or (isinstance(item, float) and not math.isfinite(item))
                        or (isinstance(item, str) and len(item) > 256)
                        for item in enum):
                     raise ValueError(f"Enum for property {key!r} contains an invalid value.")
