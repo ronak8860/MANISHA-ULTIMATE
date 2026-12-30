@@ -196,3 +196,77 @@ def test_restore_rejects_invalid_token_and_tampered_manifest(tmp_path):
     manifest.write_text('{"token":"wrong","original_path":"/tmp/x","original_name":"x","stored_name":"wrong.data"}', encoding="utf-8")
     with pytest.raises(ValueError, match="metadata"):
         FileTools.restore_file(item["token"], recovery)
+
+
+def _make_directory_symlink(link, target):
+    try:
+        link.symlink_to(target, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("Directory symlinks are unavailable in this environment")
+
+
+def test_read_text_file_rejects_symlinked_parent_directory(tmp_path):
+    real = tmp_path / "real"
+    real.mkdir()
+    (real / "notes.txt").write_text("private", encoding="utf-8")
+    linked = tmp_path / "linked"
+    _make_directory_symlink(linked, real)
+
+    with pytest.raises(ValueError, match="symbolic link"):
+        FileTools.read_text_file(linked / "notes.txt")
+
+
+def test_copy_file_rejects_symlinked_destination_parent(tmp_path):
+    source = tmp_path / "source.txt"
+    source.write_text("safe", encoding="utf-8")
+    real = tmp_path / "real"
+    real.mkdir()
+    linked = tmp_path / "linked"
+    _make_directory_symlink(linked, real)
+
+    with pytest.raises(ValueError, match="symbolic link"):
+        FileTools.copy_file(source, linked / "copy.txt")
+    assert not (real / "copy.txt").exists()
+
+
+def test_quarantine_file_rejects_symlinked_source_parent(tmp_path):
+    real = tmp_path / "real"
+    real.mkdir()
+    source = real / "report.txt"
+    source.write_text("safe", encoding="utf-8")
+    linked = tmp_path / "linked"
+    _make_directory_symlink(linked, real)
+
+    with pytest.raises(ValueError, match="symbolic link"):
+        FileTools.quarantine_file(linked / "report.txt", tmp_path / "recovery")
+    assert source.exists()
+
+
+def test_list_recovery_rejects_symlinked_recovery_parent(tmp_path):
+    real = tmp_path / "real-recovery"
+    real.mkdir()
+    linked = tmp_path / "linked-recovery"
+    _make_directory_symlink(linked, real)
+
+    with pytest.raises(ValueError, match="symbolic link"):
+        FileTools.list_recovery(linked)
+
+
+def test_restore_rejects_symlinked_original_parent_from_manifest(tmp_path):
+    source = tmp_path / "report.txt"
+    source.write_text("safe", encoding="utf-8")
+    recovery = tmp_path / "recovery"
+    item = FileTools.quarantine_file(source, recovery)
+
+    real = tmp_path / "real"
+    real.mkdir()
+    linked = tmp_path / "linked"
+    _make_directory_symlink(linked, real)
+    manifest = recovery / f"{item['token']}.json"
+    record = __import__("json").loads(manifest.read_text(encoding="utf-8"))
+    record["original_path"] = str(linked / "report.txt")
+    manifest.write_text(__import__("json").dumps(record), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="symbolic link"):
+        FileTools.restore_file(item["token"], recovery)
+    assert Path(item["quarantine_path"]).exists()

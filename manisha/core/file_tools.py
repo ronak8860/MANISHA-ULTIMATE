@@ -1,6 +1,7 @@
 """Bounded local file helpers with reversible quarantine and no overwrite operation."""
 from pathlib import Path
 import json
+import os
 import re
 import shutil
 import uuid
@@ -11,6 +12,17 @@ SENSITIVE_FILE_NAMES = {
 }
 SENSITIVE_SUFFIXES = {".pem", ".p12", ".pfx", ".key", ".keystore"}
 MAX_COPY_BYTES = 50_000_000
+
+
+def _ensure_no_symlink_components(path):
+    """Reject symlinks anywhere in a path, not only at its final component."""
+    absolute = Path(os.path.abspath(os.fspath(path)))
+    current = Path(absolute.anchor)
+    for component in absolute.parts[1:]:
+        current = current / component
+        if current.is_symlink():
+            raise ValueError("Path contains a symbolic link component.")
+    return absolute
 
 
 def _is_sensitive_file(path):
@@ -30,6 +42,7 @@ class FileTools:
         if isinstance(max_entries, bool) or not isinstance(max_entries, int) or not 1 <= max_entries <= 500:
             raise ValueError("Directory listing limit must be between 1 and 500.")
         directory = Path(path)
+        _ensure_no_symlink_components(directory)
         if directory.is_symlink() or not directory.is_dir():
             raise ValueError("Path must be an existing directory, not a symbolic link.")
         entries = []
@@ -50,6 +63,7 @@ class FileTools:
         if isinstance(max_bytes, bool) or not isinstance(max_bytes, int) or not 1 <= max_bytes <= 5_000_000:
             raise ValueError("Text file size limit must be between 1 and 5,000,000 bytes.")
         source = Path(path)
+        _ensure_no_symlink_components(source)
         if source.is_symlink() or not source.is_file():
             raise ValueError("Path must be an existing regular file, not a symbolic link.")
         if _is_sensitive_file(source):
@@ -83,6 +97,9 @@ class FileTools:
     def copy_file(source, destination, max_bytes=MAX_COPY_BYTES):
         source_path = Path(source)
         destination_path = Path(destination)
+        _ensure_no_symlink_components(source_path)
+        _ensure_no_symlink_components(destination_path.parent)
+        _ensure_no_symlink_components(destination_path)
         if isinstance(max_bytes, bool) or not isinstance(max_bytes, int) or not 1 <= max_bytes <= MAX_COPY_BYTES:
             raise ValueError(f"Copy size limit must be between 1 and {MAX_COPY_BYTES} bytes.")
         if source_path.is_symlink() or not source_path.is_file():
@@ -133,6 +150,8 @@ class FileTools:
         """Move one regular non-secret file into a recoverable local vault."""
         source = Path(path)
         recovery = Path(recovery_dir)
+        _ensure_no_symlink_components(source)
+        _ensure_no_symlink_components(recovery)
         if source.is_symlink() or not source.is_file():
             raise ValueError("Path must be an existing regular file, not a symbolic link.")
         if _is_sensitive_file(source):
@@ -142,6 +161,7 @@ class FileTools:
         if recovery.is_symlink():
             raise ValueError("Recovery folder cannot be a symbolic link.")
         recovery.mkdir(parents=True, exist_ok=True)
+        _ensure_no_symlink_components(recovery)
         if not recovery.is_dir():
             raise ValueError("Recovery path must be a directory.")
         source_resolved = source.resolve()
@@ -180,6 +200,7 @@ class FileTools:
         if isinstance(max_entries, bool) or not isinstance(max_entries, int) or not 1 <= max_entries <= 500:
             raise ValueError("Recovery listing limit must be between 1 and 500.")
         recovery = Path(recovery_dir)
+        _ensure_no_symlink_components(recovery)
         if recovery.is_symlink() or not recovery.is_dir():
             if not recovery.exists():
                 return []
@@ -211,6 +232,7 @@ class FileTools:
         if not isinstance(token, str) or not re.fullmatch(r"[0-9a-f]{32}", token):
             raise ValueError("Recovery token is invalid.")
         recovery = Path(recovery_dir)
+        _ensure_no_symlink_components(recovery)
         if recovery.is_symlink() or not recovery.is_dir():
             raise ValueError("Recovery folder is unavailable or unsafe.")
         manifest = recovery / f"{token}.json"
@@ -224,6 +246,7 @@ class FileTools:
                 or not isinstance(record.get("original_path"), str)):
             raise ValueError("Recovery metadata is invalid.")
         destination = Path(record["original_path"])
+        _ensure_no_symlink_components(destination)
         if not destination.is_absolute() or destination.name != record.get("original_name"):
             raise ValueError("Original destination metadata is invalid.")
         if destination.parent.is_symlink() or not destination.parent.is_dir():
