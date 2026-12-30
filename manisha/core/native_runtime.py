@@ -1,26 +1,19 @@
-"""Optional native-module discovery and ABI diagnostics.
-
-The Python application remains fully functional when native modules are absent.
-This loader only accepts the two expected DLL names from the packaged native/bin
-directory; it never loads a path supplied by a task, model, or user prompt.
-"""
+"""Optional native-module discovery and ABI diagnostics."""
 from __future__ import annotations
-
 import ctypes
-import os
 from pathlib import Path
 import sys
-
 
 EXPECTED_ABI = 1
 MODULE_NAMES = ("manisha_native.dll", "manisha_policy.dll")
 
-
 def _default_native_dir() -> Path:
     if getattr(sys, "frozen", False):
+        extraction_dir = getattr(sys, "_MEIPASS", None)
+        if extraction_dir:
+            return Path(extraction_dir) / "native"
         return Path(sys.executable).resolve().parent / "native"
     return Path(__file__).resolve().parents[2] / "native" / "bin"
-
 
 def inspect_native_runtime(*, native_dir: str | Path | None = None,
                            platform_name: str | None = None, loader=None) -> dict:
@@ -35,11 +28,9 @@ def inspect_native_runtime(*, native_dir: str | Path | None = None,
             raise OSError("native module directory is not a directory")
     except (OSError, RuntimeError):
         return {"status": "not_packaged", "modules": {}, "required": False}
-
     load = loader or getattr(ctypes, "WinDLL", None)
     if load is None:
         return {"status": "loader_unavailable", "modules": {}, "required": False}
-
     modules = {}
     for name in MODULE_NAMES:
         candidate = root / name
@@ -58,7 +49,6 @@ def inspect_native_runtime(*, native_dir: str | Path | None = None,
                              "abi_version": version}
         except (OSError, RuntimeError, ValueError, AttributeError):
             modules[name] = {"status": "unavailable", "abi_version": None}
-
     states = {item["status"] for item in modules.values()}
     if states == {"available"}:
         status = "ready"
