@@ -133,8 +133,15 @@ class DocumentTools:
                             ocr_status = "no_text_found"
                     except ImportError:
                         ocr_status = "unavailable"
-                    except Exception:
-                        ocr_status = "failed"
+                    except Exception as exc:
+                        error_name = exc.__class__.__name__
+                        error_text = str(exc).casefold()
+                        if error_name == "TesseractNotFoundError":
+                            ocr_status = "engine_unavailable"
+                        elif "traineddata" in error_text or "error opening data file" in error_text:
+                            ocr_status = "language_data_unavailable"
+                        else:
+                            ocr_status = "failed"
                 remaining = max_chars - total
                 if remaining <= 0:
                     break

@@ -63,4 +63,29 @@ def register_document_tools(registry, *, user_request):
         handler=lambda payload: DocumentTools.create_pdf(
             exact_path(payload, "destination"), payload["title"], payload["paragraphs"].splitlines()),
     )
+
+    registry.register(
+        name="documents.create_formatted_docx",
+        description="Create a structured Word document with headings, paragraphs, bullet/numbered lists and native tables. Uses a new exact destination path supplied by the user and never overwrites.",
+        input_schema={"type": "object", "properties": {
+            "destination": {"type": "string"},
+            "title": {"type": "string"},
+            "blocks": {"type": "array", "items": {"type": "object"}},
+        }, "required": ["destination", "title", "blocks"], "additionalProperties": False},
+        action={"kind": "write", "scope": "local", "reversible": True},
+        handler=lambda payload: DocumentTools.create_formatted_docx(
+            exact_path(payload, "destination"), payload["title"], payload["blocks"]),
+    )
+    registry.register(
+        name="documents.create_formatted_pdf",
+        description="Create a searchable formatted PDF with headings, paragraphs, lists and tables. Embeds a suitable system Unicode font when available. Uses a new exact user-supplied destination and never overwrites.",
+        input_schema={"type": "object", "properties": {
+            "destination": {"type": "string"},
+            "title": {"type": "string"},
+            "blocks": {"type": "array", "items": {"type": "object"}},
+        }, "required": ["destination", "title", "blocks"], "additionalProperties": False},
+        action={"kind": "write", "scope": "local", "reversible": True},
+        handler=lambda payload: DocumentTools.create_formatted_pdf(
+            exact_path(payload, "destination"), payload["title"], payload["blocks"]),
+    )
     return registry

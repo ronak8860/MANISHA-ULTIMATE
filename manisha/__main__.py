@@ -12,6 +12,7 @@ from manisha.core.backup import (
 from manisha.core.tasks import TaskStore
 from manisha.core.missions import MissionStore, InvalidMissionTransition
 from manisha.core.orchestration import register_mission_tools
+from manisha.core.specialists import register_specialist_tools
 from manisha.core.digital_twin import (
     simulate_inventory_replenishment, simulate_workload_capacity,
     simulate_delivery_delay, simulate_process_improvement,
@@ -28,6 +29,7 @@ from manisha.core.desktop_tools import register_desktop_tools
 from manisha.tools.excel import ExcelTools
 from manisha.core.memory import MemoryStore, MemoryValidationError
 from manisha.core.skill_factory import SkillProposalStore, SkillProposalError
+from manisha.core.skill_sandbox import WindowsSkillSandbox, SkillSandboxError
 from manisha.core.wake_word import VoskWakeWordListener
 from manisha.core.voice_models import download_and_install_model
 from manisha.core.speech import SpeechController
@@ -53,6 +55,7 @@ class App:
         self.missions = MissionStore(DB_PATH)
         self.memory = MemoryStore(DB_PATH)
         self.skill_proposals = SkillProposalStore(APP_DIR / "skill-proposals.sqlite3")
+        self.skill_sandbox = WindowsSkillSandbox(APP_DIR / "skill-sandbox")
         self.settings = SettingsStore(APP_DIR)
         self.root = root
         self.history = []
@@ -451,6 +454,7 @@ class App:
         task_session = self._start_task_session()
         registry = self._excel_tool_registry() or ToolRegistry()
         register_document_tools(registry, user_request=message)
+        register_specialist_tools(registry, config, key)
         registry.register(
             name="files.list_directory",
             description="List one directory level at an exact user-provided local folder path; does not recurse or modify files.",
@@ -1655,8 +1659,8 @@ class App:
             ("Browser accessible-control automation", "PARTIALLY IMPLEMENTED · WINDOWS TEST PENDING", "#e8b86b"),
             ("Read-only inventory replenishment simulation", "PARTIALLY IMPLEMENTED", "#e8b86b"),
             ("Local file list / read / safe copy", "PARTIALLY IMPLEMENTED", "#e8b86b"),
-            ("Specialist orchestration", "PARTIAL · TRUSTED TOOL DISPATCH", "#e8b86b"),
-            ("Skill Factory", "PROPOSAL + REVIEW ONLY", "#e8b86b"),
+            ("Specialist agents · Research/Coding/QA/Excel/Operations/Logistics/Business/Documents", "PARTIAL · INDEPENDENT TOOL-LESS MODEL CALLS", "#e8b86b"),
+            ("Skill Factory", "PARTIAL · STATIC SCAN + WINDOWS SANDBOX REVIEW", "#e8b86b"),
             ("Uniware / GeM integrations", "NOT IMPLEMENTED", MUTED),
             ("Native Excel PivotTables", "NOT IMPLEMENTED", MUTED),
         ]
@@ -1669,7 +1673,7 @@ class App:
         ).pack(anchor="w", pady=(14, 6))
         self._label(
             self.content,
-            "Skill proposals are metadata-only. Approval means eligible for a future isolated sandbox review; it does not install or execute code.",
+            "Approved skill ZIPs can be statically scanned and staged for no-network Windows Sandbox review. Source is read-only; code execution and installation remain disabled until a trusted signed runner exists.",
             9, MUTED,
         ).pack(anchor="w")
 
@@ -1717,8 +1721,62 @@ class App:
         actions.pack(fill="x", padx=18, pady=(0, 14))
         self._button(actions, "Approve for sandbox review", lambda: self._review_skill_proposal(proposals, "APPROVED_FOR_SANDBOX"), True).pack(side="left")
         self._button(actions, "Reject", lambda: self._review_skill_proposal(proposals, "REJECTED")).pack(side="left", padx=8)
+        self._button(actions, "Stage isolated review", lambda: self._stage_skill_review(proposals)).pack(side="left", padx=8)
+        self._button(actions, "Rollback staged review", lambda: self._rollback_skill_review(proposals)).pack(side="left", padx=8)
         self._button(actions, "Refresh", lambda: self._refresh_skill_proposals(proposals)).pack(side="right")
         self._refresh_skill_proposals(proposals)
+
+    def _stage_skill_review(self, table):
+        selected = table.selection()
+        if not selected:
+            messagebox.showinfo("Skill Factory", "Select an approved proposal first.")
+            return
+        proposal_id = int(selected[0])
+        try:
+            proposal = self.skill_proposals.get(proposal_id)
+            if proposal["status"] != "APPROVED_FOR_SANDBOX":
+                raise SkillSandboxError("Only an explicitly approved proposal can be staged.")
+            archive = filedialog.askopenfilename(
+                title="Choose skill source archive for static scan",
+                filetypes=[("Skill source ZIP", "*.zip")],
+                parent=table.winfo_toplevel(),
+            )
+            if not archive:
+                return
+            staged = self.skill_sandbox.prepare(archive, proposal_id=proposal_id)
+            messagebox.showinfo(
+                "Skill Factory · Static scan",
+                "Static scan passed; this is not proof of safety. Source will be mounted read-only in Windows Sandbox with networking, clipboard, printer and audio/video input disabled. Skill execution remains disabled.\n\n"
+                + ("Windows Sandbox is available." if staged["sandbox_available"] else "Windows Sandbox is not available on this computer."),
+                parent=table.winfo_toplevel(),
+            )
+            if staged["sandbox_available"] and messagebox.askyesno(
+                "Open isolated review", "Open staged source in Windows Sandbox now? No code will be executed or installed.",
+                default="no", parent=table.winfo_toplevel(),
+            ):
+                result = self.skill_sandbox.launch_review(proposal_id, confirmed=True)
+                self.status.configure(text="● ISOLATED SKILL REVIEW OPENED", fg=GREEN)
+                messagebox.showinfo("Skill Factory", result["message"], parent=table.winfo_toplevel())
+        except (SkillSandboxError, OSError, ValueError, FileExistsError) as exc:
+            messagebox.showwarning("Skill review not staged", str(exc), parent=table.winfo_toplevel())
+
+    def _rollback_skill_review(self, table):
+        selected = table.selection()
+        if not selected:
+            messagebox.showinfo("Skill Factory", "Select a proposal first.")
+            return
+        proposal_id = int(selected[0])
+        if not messagebox.askyesno(
+            "Rollback skill review", "Remove only this proposal's staged source and review files?",
+            default="no", parent=table.winfo_toplevel(),
+        ):
+            return
+        try:
+            result = self.skill_sandbox.rollback(proposal_id)
+            self.status.configure(text="● SKILL REVIEW WORKSPACE ROLLED BACK", fg=GREEN)
+            messagebox.showinfo("Skill Factory", result["status"], parent=table.winfo_toplevel())
+        except (SkillSandboxError, OSError) as exc:
+            messagebox.showwarning("Rollback failed", str(exc), parent=table.winfo_toplevel())
 
     def _refresh_skill_proposals(self, table):
         if not table.winfo_exists():

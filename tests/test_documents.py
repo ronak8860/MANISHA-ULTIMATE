@@ -213,3 +213,47 @@ def test_read_docx_rejects_too_many_archive_entries(tmp_path, monkeypatch):
     monkeypatch.setattr(documents_module, "MAX_DOCX_ARCHIVE_ENTRIES", 1)
     with pytest.raises(ValueError, match="too many files"):
         DocumentTools.read_docx(source)
+
+
+def test_read_pdf_reports_missing_tesseract_binary(tmp_path, monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    source = tmp_path / "engine_missing.pdf"
+    image_path = tmp_path / "engine_missing.png"
+    Image.new("RGB", (40, 40), "white").save(image_path)
+    pdf = canvas.Canvas(str(source))
+    pdf.drawImage(str(image_path), 40, 700, width=40, height=40)
+    pdf.save()
+
+    class TesseractNotFoundError(RuntimeError):
+        pass
+
+    fake = SimpleNamespace(
+        image_to_string=lambda image, lang: (_ for _ in ()).throw(TesseractNotFoundError("binary missing")),
+        TesseractNotFoundError=TesseractNotFoundError,
+    )
+    monkeypatch.setitem(sys.modules, "pytesseract", fake)
+    result = DocumentTools.read_pdf(source, ocr=True)
+    assert result["ocr_status"] == "engine_unavailable"
+    assert result["ocr_required"] is True
+
+
+def test_read_pdf_reports_missing_hindi_language_data(tmp_path, monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    source = tmp_path / "hindi_data_missing.pdf"
+    image_path = tmp_path / "hindi_data_missing.png"
+    Image.new("RGB", (40, 40), "white").save(image_path)
+    pdf = canvas.Canvas(str(source))
+    pdf.drawImage(str(image_path), 40, 700, width=40, height=40)
+    pdf.save()
+    fake = SimpleNamespace(
+        image_to_string=lambda image, lang: (_ for _ in ()).throw(
+            RuntimeError("Error opening data file /tessdata/hin.traineddata")
+        )
+    )
+    monkeypatch.setitem(sys.modules, "pytesseract", fake)
+    result = DocumentTools.read_pdf(source, ocr=True, ocr_language="hin")
+    assert result["ocr_status"] == "language_data_unavailable"
