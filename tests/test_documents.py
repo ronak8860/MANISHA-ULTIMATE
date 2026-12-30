@@ -1,6 +1,7 @@
 import pytest
 from docx import Document
 from reportlab.pdfgen import canvas
+from PIL import Image
 from pypdf import PdfReader
 
 from manisha.core.documents import DocumentTools
@@ -30,7 +31,11 @@ def test_read_pdf_extracts_text_and_reports_page_bounds(tmp_path):
 
 def test_read_pdf_marks_image_only_scans_as_needing_ocr(tmp_path):
     source = tmp_path / "scan.pdf"
-    _make_pdf(source, [])
+    image_path = tmp_path / "scan.png"
+    Image.new("RGB", (40, 40), "white").save(image_path)
+    pdf = canvas.Canvas(str(source))
+    pdf.drawImage(str(image_path), 40, 700, width=40, height=40)
+    pdf.save()
     result = DocumentTools.read_pdf(source)
     assert result["ocr_required"] is True
     assert result["pages"][0]["text"] == ""

@@ -128,7 +128,7 @@ def test_mission_tools_run_only_existing_registered_tools(tmp_path):
     register_mission_tools(tools, store)
     created = tools.call("mission.create", {"title": "Research dispatch", "plan": {"steps": [
         {"id": "lookup", "title": "Look up topic", "specialist": "research",
-         "capability": "research.lookup", "input": {"topic": "dispatch"}}]}})
+         "capability": "research.lookup", "input": {"topic": "dispatch"}}]}}, autonomy_level=2)
     mission_id = created["result"]["mission_id"]
     result = tools.call("mission.run", {"mission_id": mission_id})
     assert result["status"] == "success"
@@ -150,6 +150,7 @@ def test_mission_runner_blocks_when_registered_tool_permission_denies(tmp_path):
         {"id": "copy", "title": "Copy", "specialist": "files",
          "capability": "files.copy", "input": {"source": "report.txt"}}]})
     result = tools.call("mission.run", {"mission_id": mission_id})
+    assert result["status"] == "success"
     assert result["result"]["status"] == "BLOCKED"
     assert store.list_step_runs(mission_id)[0]["status"] == "FAILED"
 
@@ -178,7 +179,8 @@ def test_mission_tool_propagates_emergency_stop_between_steps(tmp_path):
          "capability": "research.first", "input": {}},
         {"id": "second", "title": "Second", "specialist": "research",
          "capability": "research.second", "input": {}}]})
-    result = tools.call("mission.run", {"mission_id": mission_id})
+    result = tools.call("mission.run", {"mission_id": mission_id}, autonomy_level=2)
+    assert result["status"] == "success"
     assert result["result"]["status"] == "PAUSED"
     assert calls == ["first"]
     assert store.get(mission_id)["status"] == "PAUSED"
