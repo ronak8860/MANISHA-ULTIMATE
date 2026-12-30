@@ -137,3 +137,40 @@ def test_relevant_context_is_bounded_and_empty_for_unrelated_query(tmp_path):
     store.add("project", "MANISHA " + ("important context " * 100), scope="global")
     assert len(store.relevant_context("MANISHA important context", max_chars=256)) <= 256
     assert store.relevant_context("zebra quantum telescope") == ""
+
+
+def test_relevant_context_finds_old_matching_memory_beyond_recent_500(tmp_path):
+    import sqlite3
+
+    database = tmp_path / "memory.sqlite3"
+    store = MemoryStore(database)
+    store.add("project", "MANISHA legacy release migration checklist", scope="global")
+    with sqlite3.connect(database) as connection:
+        connection.executemany(
+            """INSERT INTO memories
+               (category,content,source,confidence,scope,created_at,expires_at)
+               VALUES(?,?,?,?,?,?,NULL)""",
+            [("working", f"unrelated temporary note {index}", "user", 1.0,
+              "global", "2026-01-01T00:00:00+00:00") for index in range(501)],
+        )
+
+    context = store.relevant_context("MANISHA legacy release migration")
+
+    assert "legacy release migration checklist" in context
+
+
+def test_memory_rejects_api_keys_and_authorization_headers(tmp_path):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    for value in ("api_key=plain-secret-value", "Authorization: Bearer abc.def.ghi"):
+        with pytest.raises(MemoryValidationError):
+            store.add("semantic", value)
+
+
+def test_relevant_context_includes_memory_provenance(tmp_path):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    item = store.add("project", "MANISHA mission runner architecture",
+                     source="user correction", confidence=0.85, scope="global")
+    context = store.relevant_context("MANISHA mission runner architecture")
+    assert "user correction" in context
+    assert "0.85" in context
+    assert item["created_at"][:10] in context

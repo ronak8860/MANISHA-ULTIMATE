@@ -201,3 +201,50 @@ def test_mission_runner_redacts_and_bounds_successful_results(tmp_path):
     assert "TOP-SECRET-123" not in str(stored)
     assert "[REDACTED]" in str(stored)
     assert len(str(stored)) < 20_000
+
+
+def test_mission_plan_rejects_oversized_or_deep_step_input():
+    huge = "x" * 20_000
+    too_large = plan([{"id": "large", "title": "Large input", "specialist": "research",
+                       "capability": "research.summarize", "input": {"text": huge}}])
+    with pytest.raises(MissionPlanError, match="16 KB"):
+        validate_mission_plan(too_large)
+
+    nested = {"value": "x"}
+    for _ in range(10):
+        nested = {"child": nested}
+    too_deep = plan([{"id": "deep", "title": "Deep input", "specialist": "research",
+                      "capability": "research.summarize", "input": nested}])
+    with pytest.raises(MissionPlanError, match="nesting"):
+        validate_mission_plan(too_deep)
+
+
+def test_mission_create_tool_rejects_invalid_plan_before_persisting(tmp_path):
+    from manisha.core.tool_registry import ToolRegistry
+
+    registry = ToolRegistry()
+    store = MissionStore(tmp_path / "missions.sqlite")
+    register_mission_tools(registry, store)
+    invalid_plan = {"steps": [{"id": "run", "title": "Run shell", "specialist": "shell",
+                               "capability": "shell.exec", "command": "whoami"}]}
+    with pytest.raises(MissionPlanError):
+        registry.call("mission.create", {"title": "Invalid plan", "plan": invalid_plan},
+                      autonomy_level=2)
+    assert store.list() == []
+
+
+def test_specialist_result_redacts_credentials_and_authorization_fields(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Redact all credentials", plan={"steps": [
+        {"id": "result", "title": "Return credentials", "specialist": "research",
+         "capability": "research.summarize", "input": {}}]})
+    registry = SpecialistRegistry()
+    registry.register("research", {"research.summarize"}, lambda capability, payload: {
+        "credential": "hidden-one", "authorization": "Bearer hidden-two",
+        "nested": {"client_secret": "hidden-three"}})
+    MissionRunner(store, registry).run(mission_id)
+    stored = store.list_step_runs(mission_id)[0]["result"]
+    assert "hidden-one" not in str(stored)
+    assert "hidden-two" not in str(stored)
+    assert "hidden-three" not in str(stored)
+    assert "[REDACTED]" in str(stored)

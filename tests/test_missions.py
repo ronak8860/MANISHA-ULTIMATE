@@ -184,3 +184,28 @@ def test_paused_mission_cannot_update_progress_until_resumed(tmp_path):
     store.transition(mission_id, "PAUSED")
     with pytest.raises(InvalidMissionTransition):
         store.update_progress(mission_id, 30)
+
+
+def test_step_cannot_be_marked_complete_before_it_starts(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Track step lifecycle")
+    store.initialize_step_runs(mission_id, [{
+        "id": "one", "title": "One", "specialist": "research",
+        "capability": "research.summarize", "input": {},
+    }])
+    with pytest.raises(ValueError, match="RUNNING"):
+        store.record_step_finished(mission_id, "one", result={"ok": True})
+
+
+def test_step_cannot_be_completed_twice_or_changed_after_completion(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Track step lifecycle")
+    store.initialize_step_runs(mission_id, [{
+        "id": "one", "title": "One", "specialist": "research",
+        "capability": "research.summarize", "input": {},
+    }])
+    store.record_step_started(mission_id, "one")
+    store.record_step_finished(mission_id, "one", result={"ok": True})
+    with pytest.raises(ValueError, match="RUNNING"):
+        store.record_step_finished(mission_id, "one", error="late failure")
+    assert store.list_step_runs(mission_id)[0]["status"] == "COMPLETED"
