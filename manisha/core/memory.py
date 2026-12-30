@@ -14,6 +14,7 @@ from pathlib import Path
 
 MEMORY_CATEGORIES = {
     "working", "episodic", "semantic", "procedural", "project", "preference"
+}
 _UNSET = object()
 
 
@@ -266,7 +267,6 @@ class MemoryStore:
         terms = {
             token for token in _memory_tokens(query)
             if token not in stop_words
-        }
         }
         if not terms:
             return ""
