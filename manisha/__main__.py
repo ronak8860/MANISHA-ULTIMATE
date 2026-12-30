@@ -37,6 +37,7 @@ from manisha.core.provider_health import check_provider_health
 from manisha.core.screen_capture import capture_screen
 from manisha.core.vision import analyze_image, VisionError
 from manisha.core.document_tools import register_document_tools
+from manisha.core.native_runtime import inspect_native_runtime
 
 BG = "#10141d"
 PANEL = "#171e2b"
@@ -1842,6 +1843,11 @@ class App:
             ("Provider model", self.settings.load()["model"] or "Not configured"),
             ("Credential store", "Available" if self.settings.secret_backend else "Unavailable"),
         ]
+        native = inspect_native_runtime()
+        native_detail = native["status"].replace("_", " ").title()
+        for module_name, module_status in native.get("modules", {}).items():
+            native_detail += f" · {module_name}: {module_status['status']}"
+        checks.append(("Native C++ / Rust runtime", native_detail))
         for label, value in checks:
             card = tk.Frame(self.content, bg=PANEL, padx=16, pady=14); card.pack(fill="x", pady=5)
             self._label(card, label.upper(), 8, MUTED, True).pack(anchor="w")
