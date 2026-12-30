@@ -368,3 +368,45 @@ def test_click_element_requires_a_user_authorized_action_intent():
     with pytest.raises(DesktopControlError, match="request an action"):
         call(registry, "desktop.click_element", {"target": "Save"}, session)
     assert backend.actions == []
+
+
+def test_registers_extended_desktop_tools():
+    registry, _, session = make_registry("Open Notepad and fill the search field.")
+    names = {item["name"] for item in registry.describe()}
+    assert {
+        "desktop.move_mouse", "desktop.double_click", "desktop.drag",
+        "desktop.list_windows", "desktop.activate_window",
+        "desktop.set_control_value",
+    } <= names
+
+
+def test_extended_desktop_tools_dispatch_bounded_actions_without_repeat_approval():
+    registry, backend, session = make_registry("Open Notepad and fill the search field.")
+    backend.move_mouse = lambda x, y: backend.actions.append(("move", x, y))
+    backend.double_click = lambda x, y: backend.actions.append(("double_click", x, y))
+    backend.drag = lambda x1, y1, x2, y2, duration: backend.actions.append(
+        ("drag", x1, y1, x2, y2, duration)
+    )
+    backend.list_windows = lambda limit: [{"title": "Notepad", "visible": True, "enabled": True}][:limit]
+    backend.activate_window = lambda title: backend.actions.append(("activate_window", title))
+    backend.operate_control = lambda name, operation, value=None: backend.actions.append(
+        ("operate", name, operation, value)
+    )
+    assert call(registry, "desktop.move_mouse", {"x": 10, "y": 20}, session)["status"] == "success"
+    assert call(registry, "desktop.double_click", {"x": 30, "y": 40}, session)["status"] == "success"
+    assert call(registry, "desktop.drag", {
+        "start_x": 1, "start_y": 2, "end_x": 3, "end_y": 4, "duration": 0.5
+    }, session)["status"] == "success"
+    assert call(registry, "desktop.list_windows", {}, session)["result"]["windows"][0]["title"] == "Notepad"
+    assert call(registry, "desktop.activate_window", {"title": "Notepad"}, session)["status"] == "success"
+    assert call(registry, "desktop.set_control_value", {
+        "control_name": "Search", "value": "invoice 123"
+    }, session)["status"] == "success"
+
+
+def test_extended_desktop_tools_remain_blocked_for_payment_and_password_tasks():
+    registry, backend, session = make_registry("Complete the payment and fill the search field.")
+    backend.move_mouse = lambda *args: backend.actions.append(("move", *args))
+    with pytest.raises(DesktopControlError, match="payment or credential"):
+        call(registry, "desktop.move_mouse", {"x": 10, "y": 20}, session)
+    assert backend.actions == []
