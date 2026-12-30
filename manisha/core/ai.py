@@ -1,11 +1,18 @@
 """OpenAI-compatible chat client with bounded, registered tool execution."""
 import json
+import math
 
 from manisha.core.task_session import TaskCancelledError
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
 APP_VERSION = "0.3.0"
+MAX_PROVIDER_RESPONSE_BYTES = 2_000_000
+MAX_PROVIDER_TIMEOUT_SECONDS = 120
+MAX_TOOL_ROUNDS = 8
+MAX_TOOL_CALLS_PER_ROUND = 8
+MAX_TOOL_ARGUMENT_BYTES = 65_536
+MAX_TOOL_RESULT_CHARS = 64_000
 
 
 class ProviderError(RuntimeError):
@@ -20,12 +27,21 @@ def chat_completion(
 ):
     if not api_key:
         raise ProviderError("API key is not configured. Open Settings to add it.")
+    if (isinstance(timeout, bool) or not isinstance(timeout, (int, float))
+            or not math.isfinite(timeout) or not 1 <= timeout <= MAX_PROVIDER_TIMEOUT_SECONDS):
+        raise ProviderError("Provider timeout must be between 1 and 120 seconds.")
+    limits = (
+        ("Tool-round limit", max_tool_rounds, 0, MAX_TOOL_ROUNDS),
+        ("Tool-call limit", max_tool_calls_per_round, 1, MAX_TOOL_CALLS_PER_ROUND),
+        ("Tool-argument size limit", max_tool_argument_bytes, 1, MAX_TOOL_ARGUMENT_BYTES),
+        ("Tool-result size limit", max_tool_result_chars, 1, MAX_TOOL_RESULT_CHARS),
+    )
+    for label, value, minimum, maximum in limits:
+        if (isinstance(value, bool) or not isinstance(value, int)
+                or not minimum <= value <= maximum):
+            raise ProviderError(f"{label} must be between {minimum} and {maximum}.")
     if tools and not callable(tool_executor):
         raise ProviderError("A trusted tool executor is required when tools are enabled.")
-    if (isinstance(max_tool_calls_per_round, bool)
-            or not isinstance(max_tool_calls_per_round, int)
-            or max_tool_calls_per_round < 1):
-        raise ProviderError("Tool-call limit must be a positive integer.")
 
     url = settings["base_url"].rstrip("/") + "/chat/completions"
     conversation = [dict(message) for message in messages]
@@ -44,12 +60,14 @@ def chat_completion(
         }, method="POST")
         try:
             with opener(request, timeout=timeout) as response:
-                data = json.loads(response.read().decode("utf-8"))
+                raw_response = response.read(MAX_PROVIDER_RESPONSE_BYTES + 1)
+                if len(raw_response) > MAX_PROVIDER_RESPONSE_BYTES:
+                    raise ProviderError("Provider response exceeded the safe 2,000,000-byte limit.")
+                data = json.loads(raw_response.decode("utf-8"))
         except HTTPError as exc:
-            detail = exc.read(2048).decode("utf-8", errors="replace")
-            raise ProviderError(f"Provider returned HTTP {exc.code}: {detail}") from exc
+            raise ProviderError(f"Provider returned HTTP {exc.code}. Response details were withheld for privacy.") from exc
         except (URLError, TimeoutError, OSError) as exc:
-            raise ProviderError(f"Could not reach the AI provider: {exc}") from exc
+            raise ProviderError("Could not reach the AI provider. Check the connection and provider settings.") from exc
         except (ValueError, KeyError, TypeError) as exc:
             raise ProviderError("Provider returned an invalid response.") from exc
 
