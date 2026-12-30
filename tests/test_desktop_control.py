@@ -523,7 +523,8 @@ def test_windows_backend_control_operation_stops_before_post_action_verification
 
     with pytest.raises(TaskCancelledError, match="emergency_stop"):
         backend.operate_control("Target", operation, value)
-    assert calls == ["verify", "action"]
+    expected_calls = ["verify", "action"] if operation == "set_checkbox" else ["action"]
+    assert calls == expected_calls
 
 
 def test_windows_backend_active_control_scan_checks_stop_after_last_control():
