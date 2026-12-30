@@ -196,11 +196,16 @@ def test_recovery_tool_rejects_negated_intent(tmp_path, user_request_text):
 
 
 def test_recovery_tool_requires_exact_mission_id_not_numeric_substring(tmp_path):
-    store, mission_id, registry = _mission_tool(tmp_path, f"Recover mission {mission_id}abc.")
+    store, mission_id = running_mission(tmp_path)
+    store.record_step_started(mission_id, "first")
+    registry = ToolRegistry()
+    register_mission_tools(
+        registry, store, user_request=f"Recover mission {mission_id}abc."
+    )
     with pytest.raises(MissionPlanError, match="exact mission ID"):
         registry.call("mission.recover_interrupted", {"mission_id": mission_id},
                       autonomy_level=2)
-    assert store.get(mission_id)["status"] == "PAUSED"
+    assert store.get(mission_id)["status"] == "RUNNING"
 
 
 def test_recovery_tool_accepts_explicit_exact_mission_id(tmp_path):
@@ -236,8 +241,10 @@ def test_retry_tool_requires_exact_mission_id_in_original_request(tmp_path):
 
 
 def test_retry_tool_rejects_mission_id_embedded_in_identifier(tmp_path):
-    store, mission_id, registry = _mission_tool(
-        tmp_path, f"Retry first for mission {mission_id}abc."
+    store, mission_id = _interrupted_mission(tmp_path)
+    registry = ToolRegistry()
+    register_mission_tools(
+        registry, store, user_request=f"Retry first for mission {mission_id}abc."
     )
     with pytest.raises(MissionPlanError, match="exact mission ID"):
         registry.call("mission.retry_interrupted_step",
@@ -247,8 +254,10 @@ def test_retry_tool_rejects_mission_id_embedded_in_identifier(tmp_path):
 
 
 def test_retry_tool_requires_payload_mission_id_to_match_user_request(tmp_path):
-    store, mission_id, registry = _mission_tool(
-        tmp_path, f"Retry first for mission {mission_id}."
+    store, mission_id = _interrupted_mission(tmp_path)
+    registry = ToolRegistry()
+    register_mission_tools(
+        registry, store, user_request=f"Retry first for mission {mission_id}."
     )
     with pytest.raises(MissionPlanError, match="exact mission ID"):
         registry.call("mission.retry_interrupted_step",
