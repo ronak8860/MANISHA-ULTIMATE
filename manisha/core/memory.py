@@ -259,7 +259,9 @@ class MemoryStore:
         self._validate_limit(limit)
         if not isinstance(max_chars, int) or isinstance(max_chars, bool) or not 256 <= max_chars <= 12000:
             raise MemoryValidationError("Memory context size must be between 256 and 12000 characters.")
-        if not isinstance(query, str) or not query.strip():
+        if not isinstance(query, str) or len(query) > 4000:
+            raise MemoryValidationError("Memory context query must be text of at most 4000 characters.")
+        if not query.strip():
             return ""
         stop_words = {
             "the", "and", "for", "with", "from", "this", "that", "what",
