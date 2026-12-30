@@ -6,6 +6,7 @@ cannot provide Python, shell commands, module paths or executable source.
 from dataclasses import dataclass
 import json
 import re
+from manisha.core.task_session import TaskCancelledError
 
 
 class SpecialistError(ValueError):
@@ -191,6 +192,16 @@ class MissionRunner:
             return {"status": "COMPLETED", "mission": mission}
         steps = validate_mission_plan(mission["plan"])
         self.store.initialize_step_runs(mission_id, steps)
+        interrupted = [
+            item["step_id"] for item in self.store.list_step_runs(mission_id)
+            if item["status"] == "INTERRUPTED"
+        ]
+        if interrupted:
+            return {
+                "status": "PAUSED", "interrupted_steps": interrupted,
+                "reason": "An interrupted step has an uncertain outcome. Review it and explicitly request retry before continuing.",
+                "mission": self.store.get(mission_id),
+            }
         status = self.store.get(mission_id)["status"]
         if status == "QUEUED":
             self.store.transition(mission_id, "PLANNED")
@@ -214,6 +225,17 @@ class MissionRunner:
                     self.store.record_step_finished(
                         mission_id, step["id"], result=_bounded_result(result)
                     )
+                except TaskCancelledError:
+                    self.store.record_step_interrupted(mission_id, step["id"])
+                    self.store.transition(
+                        mission_id, "PAUSED",
+                        reason=f"Step {step['id']} was interrupted; review its outcome before retrying.",
+                    )
+                    return {
+                        "status": "PAUSED", "interrupted_step": step["id"],
+                        "reason": "The step may have partially completed. Review its outcome and explicitly retry if appropriate.",
+                        "mission": self.store.get(mission_id),
+                    }
                 except Exception:
                     safe_error = "Step execution failed; details were withheld."
                     self.store.record_step_finished(mission_id, step["id"], error=safe_error)
@@ -229,6 +251,11 @@ class MissionRunner:
                     mission_id, int(completed * 100 / total),
                     detail=f"Completed {completed} of {total} mission steps.",
                 )
+                if should_stop():
+                    self.store.transition(
+                        mission_id, "PAUSED", reason="Execution paused after the current step."
+                    )
+                    return {"status": "PAUSED", "mission": self.store.get(mission_id)}
             self.store.transition(mission_id, "COMPLETED", reason="All mission steps completed.")
             return {"status": "COMPLETED", "mission": self.store.get(mission_id)}
         except Exception:
@@ -237,8 +264,12 @@ class MissionRunner:
                 self.store.transition(mission_id, "FAILED", reason="Mission runner stopped unexpectedly.")
             raise
 
+    def retry_interrupted_step(self, mission_id, step_id):
+        """Reset exactly one interrupted step after an explicit user-authorized retry."""
+        return self.store.reset_interrupted_step(mission_id, step_id)
 
-def register_mission_tools(tool_registry, mission_store, permission_context=None):
+
+def register_mission_tools(tool_registry, mission_store, permission_context=None, user_request=""):
     """Expose mission planning/execution through the existing guarded tool registry."""
     permission_context = permission_context or (lambda: {})
     capabilities_by_specialist = {}
@@ -273,6 +304,25 @@ def register_mission_tools(tool_registry, mission_store, permission_context=None
         action={"kind": "write", "scope": "local", "reversible": True},
         handler=create_mission,
     )
+    def retry_interrupted_step(payload):
+        step_id = payload["step_id"]
+        if not re.search(r"\b(retry|rerun|re-run|repeat)\b", user_request, re.IGNORECASE):
+            raise MissionPlanError("The user must explicitly request retrying an interrupted step.")
+        if step_id.casefold() not in user_request.casefold():
+            raise MissionPlanError("The exact interrupted step ID must be named in the user's request.")
+        runner.retry_interrupted_step(payload["mission_id"], step_id)
+        return {"mission_id": payload["mission_id"], "step_id": step_id, "status": "PENDING"}
+
+    tool_registry.register(
+        name="mission.retry_interrupted_step",
+        description="Reset one uncertain interrupted mission step only when the user explicitly requests retry and names its exact step ID. Review possible external side effects before retrying.",
+        input_schema={"type": "object", "properties": {
+            "mission_id": {"type": "integer"}, "step_id": {"type": "string"},
+        }, "required": ["mission_id", "step_id"], "additionalProperties": False},
+        action={"kind": "write", "scope": "local", "reversible": True},
+        handler=retry_interrupted_step,
+    )
+
     tool_registry.register(
         name="mission.run", description="Run or resume a bounded mission through registered, permission-checked tools.",
         input_schema={"type": "object", "properties": {

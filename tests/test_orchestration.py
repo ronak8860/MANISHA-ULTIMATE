@@ -248,3 +248,113 @@ def test_specialist_result_redacts_credentials_and_authorization_fields(tmp_path
     assert "hidden-two" not in str(stored)
     assert "hidden-three" not in str(stored)
     assert "[REDACTED]" in str(stored)
+
+
+def test_task_cancellation_marks_step_interrupted_and_pauses_mission(tmp_path):
+    from manisha.core.task_session import TaskCancelledError, TaskSession
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Stop during tool")
+    session = TaskSession()
+    registry = SpecialistRegistry()
+    def stop_during_action(capability, payload):
+        session.stop("emergency_stop")
+        raise TaskCancelledError("emergency_stop")
+    registry.register("desktop", {"desktop.perform"}, stop_during_action)
+    result = MissionRunner(store, registry).run(
+        mission_id,
+        should_stop=lambda: not session.is_active(),
+    )
+    assert result["status"] == "PAUSED"
+    assert result["interrupted_step"] == "research"
+    assert store.get(mission_id)["status"] == "PAUSED"
+    step = store.list_step_runs(mission_id)[0]
+    assert step["status"] == "INTERRUPTED"
+    assert step["attempts"] == 1
+
+
+def test_mission_run_never_retries_interrupted_step_automatically(tmp_path):
+    from manisha.core.task_session import TaskCancelledError
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("No automatic duplicate")
+    calls = []
+    registry = SpecialistRegistry()
+    def uncertain_action(capability, payload):
+        calls.append("attempt")
+        raise TaskCancelledError("emergency_stop")
+    registry.register("research", {"research.upload"}, uncertain_action)
+    runner = MissionRunner(store, registry)
+    assert runner.run(mission_id)["status"] == "PAUSED"
+    result = runner.run(mission_id)
+    assert result["status"] == "PAUSED"
+    assert "explicit retry" in result["reason"].casefold()
+    assert calls == ["attempt"]
+    assert store.list_step_runs(mission_id)[0]["attempts"] == 1
+
+
+def test_explicit_retry_resets_only_the_named_interrupted_step(tmp_path):
+    from manisha.core.task_session import TaskCancelledError
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Explicitly retry")
+    calls = []
+    registry = SpecialistRegistry()
+    def one_cancel(capability, payload):
+        calls.append("attempt")
+        if len(calls) == 1:
+            raise TaskCancelledError("user_cancelled")
+        return {"ok": True}
+    registry.register("research", {"research.lookup"}, one_cancel)
+    runner = MissionRunner(store, registry)
+    assert runner.run(mission_id)["status"] == "PAUSED"
+    assert runner.retry_interrupted_step(mission_id, "research") is True
+    assert runner.run(mission_id)["status"] == "COMPLETED"
+    assert calls == ["attempt", "attempt"]
+
+
+def test_stop_after_last_successful_step_pauses_before_completion(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Stop after final action", plan={"steps": [
+        {"id": "only", "title": "Only step", "specialist": "research",
+         "capability": "research.lookup", "input": {}}
+    ]})
+    calls = []
+    runner = MissionRunner(store, specialists(calls))
+    result = runner.run(mission_id, should_stop=lambda: bool(calls))
+    assert result["status"] == "PAUSED"
+    assert store.get(mission_id)["progress"] == 100
+    assert store.get(mission_id)["status"] == "PAUSED"
+    assert runner.run(mission_id)["status"] == "COMPLETED"
+    assert len(calls) == 1
+
+
+def test_retry_tool_requires_user_request_to_name_retry_and_exact_step_id(tmp_path):
+    from manisha.core.tool_registry import ToolRegistry
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Guard retry tool")
+    store.initialize_step_runs(mission_id, [{
+        "id": "upload_report", "title": "Upload report", "specialist": "files",
+        "capability": "files.upload", "input": {},
+    }])
+    store.record_step_started(mission_id, "upload_report")
+    store.record_step_interrupted(mission_id, "upload_report")
+
+    registry = ToolRegistry()
+    register_mission_tools(registry, store, user_request="Please continue the mission.")
+    with pytest.raises(MissionPlanError, match="explicitly request"):
+        registry.call("mission.retry_interrupted_step",
+                      {"mission_id": mission_id, "step_id": "upload_report"},
+                      autonomy_level=2)
+
+    registry2 = ToolRegistry()
+    register_mission_tools(registry2, store, user_request="Retry upload_report.")
+    result = registry2.call("mission.retry_interrupted_step",
+                            {"mission_id": mission_id, "step_id": "upload_report"},
+                            autonomy_level=2)
+    assert result["status"] == "success"
+    assert store.list_step_runs(mission_id)[0]["status"] == "PENDING"
+
+
+@pytest.mark.parametrize("bad_id", [0, -1, True, "1"])
+def test_retry_interrupted_step_rejects_invalid_mission_ids(tmp_path, bad_id):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    with pytest.raises((KeyError, ValueError, TypeError)):
+        store.reset_interrupted_step(bad_id, "step")

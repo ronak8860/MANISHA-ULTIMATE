@@ -209,3 +209,55 @@ def test_step_cannot_be_completed_twice_or_changed_after_completion(tmp_path):
     with pytest.raises(ValueError, match="RUNNING"):
         store.record_step_finished(mission_id, "one", error="late failure")
     assert store.list_step_runs(mission_id)[0]["status"] == "COMPLETED"
+
+
+def test_interrupted_step_is_persisted_and_can_only_be_explicitly_reset(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Recover interrupted work")
+    store.initialize_step_runs(mission_id, [{
+        "id": "upload", "title": "Upload report", "specialist": "files",
+        "capability": "files.upload", "input": {},
+    }])
+    store.record_step_started(mission_id, "upload")
+    store.record_step_interrupted(mission_id, "upload")
+    step = store.list_step_runs(mission_id)[0]
+    assert step["status"] == "INTERRUPTED"
+    assert "outcome" in step["error"].casefold()
+    assert store.list_events(mission_id)[-1]["event_type"] == "step_interrupted"
+    with pytest.raises(ValueError, match="interrupted"):
+        store.record_step_interrupted(mission_id, "upload")
+    assert store.reset_interrupted_step(mission_id, "upload") is True
+    step = store.list_step_runs(mission_id)[0]
+    assert step["status"] == "PENDING"
+    assert step["error"] is None
+    assert step["attempts"] == 1
+    assert store.list_events(mission_id)[-1]["event_type"] == "step_retry_authorized"
+
+
+def test_only_interrupted_steps_can_be_reset(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("No blind retry")
+    store.initialize_step_runs(mission_id, [{
+        "id": "step", "title": "Step", "specialist": "research",
+        "capability": "research.lookup", "input": {},
+    }])
+    with pytest.raises(ValueError, match="interrupted"):
+        store.reset_interrupted_step(mission_id, "step")
+    with pytest.raises(KeyError):
+        store.reset_interrupted_step(mission_id, "missing")
+
+
+def test_interrupted_step_state_survives_reopening_store(tmp_path):
+    path = tmp_path / "missions.sqlite"
+    store = MissionStore(path)
+    mission_id = store.create("Persist interruption")
+    store.initialize_step_runs(mission_id, [{
+        "id": "step", "title": "Step", "specialist": "research",
+        "capability": "research.lookup", "input": {},
+    }])
+    store.record_step_started(mission_id, "step")
+    store.record_step_interrupted(mission_id, "step")
+    store.close()
+    reopened = MissionStore(path)
+    assert reopened.list_step_runs(mission_id)[0]["status"] == "INTERRUPTED"
+    assert reopened.list_events(mission_id)[-1]["event_type"] == "step_interrupted"

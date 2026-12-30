@@ -203,6 +203,63 @@ class MissionStore:
             result.append(item)
         return result
 
+    def record_step_interrupted(self, mission_id, step_id):
+        """Persist an uncertain in-flight outcome; never silently retry it."""
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            row = self.db.execute(
+                "SELECT status FROM mission_step_runs WHERE mission_id=? AND step_id=?",
+                (mission_id, step_id),
+            ).fetchone()
+            if row is None:
+                raise KeyError(step_id)
+            if row["status"] != "RUNNING":
+                raise ValueError("Only a RUNNING mission step can be marked interrupted.")
+            safe_error = "Execution was interrupted; the external outcome is uncertain."
+            self.db.execute(
+                """UPDATE mission_step_runs SET status='INTERRUPTED',result_json=NULL,
+                   error=?,updated_at=? WHERE mission_id=? AND step_id=?""",
+                (safe_error, _now(), mission_id, step_id),
+            )
+            self._record_event(
+                mission_id, "step_interrupted", detail=f"{step_id}: {safe_error}"
+            )
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+
+    def reset_interrupted_step(self, mission_id, step_id):
+        """Authorize a user-requested retry after an interrupted result is reviewed."""
+        if isinstance(mission_id, bool) or not isinstance(mission_id, int) or mission_id <= 0:
+            raise ValueError("Mission ID must be a positive integer.")
+        if not isinstance(step_id, str) or not step_id.strip():
+            raise ValueError("A step ID is required.")
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            row = self.db.execute(
+                "SELECT status FROM mission_step_runs WHERE mission_id=? AND step_id=?",
+                (mission_id, step_id),
+            ).fetchone()
+            if row is None:
+                raise KeyError(step_id)
+            if row["status"] != "INTERRUPTED":
+                raise ValueError("Only an interrupted step can be explicitly retried.")
+            self.db.execute(
+                """UPDATE mission_step_runs SET status='PENDING',result_json=NULL,error=NULL,
+                   updated_at=? WHERE mission_id=? AND step_id=?""",
+                (_now(), mission_id, step_id),
+            )
+            self._record_event(
+                mission_id, "step_retry_authorized",
+                detail=f"User explicitly authorized retry of {step_id}.",
+            )
+            self.db.commit()
+            return True
+        except Exception:
+            self.db.rollback()
+            raise
+
     def record_step_started(self, mission_id, step_id):
         self.db.execute("BEGIN IMMEDIATE")
         try:

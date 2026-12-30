@@ -661,6 +661,7 @@ class App:
                     task_session and task_session.is_active()
                 ),
             },
+            user_request=message,
         )
         tools = registry.openai_tools() if registry.describe() else None
         request_history = list(self.history)
