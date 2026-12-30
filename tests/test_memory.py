@@ -174,3 +174,24 @@ def test_relevant_context_includes_memory_provenance(tmp_path):
     assert "user correction" in context
     assert "0.85" in context
     assert item["created_at"][:10] in context
+
+
+@pytest.mark.parametrize("query, expected", [
+    ("100% ready", ["The shipment is 100% ready"]),
+    ("file_name", ["Use file_name for the export"]),
+    (r"C:\\temp", [r"Store output under C:\\temp"]),
+])
+def test_search_treats_sql_like_metacharacters_as_literal_text(tmp_path, query, expected):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    store.add("semantic", "The shipment is 100% ready")
+    store.add("semantic", "Use file_name for the export")
+    store.add("semantic", r"Store output under C:\\temp")
+    store.add("semantic", "Unrelated ordinary note")
+
+    assert [item["content"] for item in store.search(query)] == expected
+
+
+def test_search_rejects_queries_over_the_memory_content_limit(tmp_path):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    with pytest.raises(MemoryValidationError):
+        store.search("x" * 4001)
