@@ -78,3 +78,14 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Push run `52775770997` (job `163351790471`) and pull-request run `52775782864` (job `163351825689`) on that exact commit both failed before runner assignment (`runner_id: 0`, empty runner name, zero workflow steps).
 - These results do not indicate whether the new tests or Windows packaging pass; no workflow step ran. Exact-head CI and the clean Windows install/microphone/Excel smoke tests remain pending.
 - PR #27 remains Draft, open and unmerged. Do not distribute a new installer until exact-head tests and packaging pass.
+
+
+## Mission stop-guard hardening — 2026-12-30
+
+- MissionRunner now rejects a non-callable stop guard before changing mission state or initializing step history.
+- Stop-guard exceptions fail closed: the mission is paused at the current step boundary rather than continuing or being marked FAILED.
+- If the guard fails after a step has completed, that completed result remains persisted and the mission pauses before the next step; no completed work is replayed.
+- Three regression tests cover invalid guards, guard failure before dispatch, and guard failure after a completed step.
+- Source commit: `c33f2b465a303883015bbb7eb9812d4dc3cf8d05`.
+- Exact-head push workflow run `52778058282` failed before runner assignment (`runner_id: 0`, empty runner name, zero steps). This is infrastructure evidence only; the new tests have not executed on GitHub Actions.
+- PR #27 remains Draft, open and unmerged. No new installer is verified by this batch.
