@@ -221,7 +221,17 @@ class MissionRunner:
         self.specialists = specialists
 
     def run(self, mission_id, should_stop=None):
-        should_stop = should_stop or (lambda: False)
+        if should_stop is not None and not callable(should_stop):
+            raise MissionPlanError("Mission stop guard must be callable.")
+        stop_guard = should_stop if should_stop is not None else (lambda: False)
+
+        def stop_requested():
+            try:
+                return bool(stop_guard()), False
+            except Exception:
+                # A failed safety check must never be interpreted as permission to continue.
+                return True, True
+
         mission = self.store.get(mission_id)
         if mission["status"] == "RUNNING":
             return {
@@ -254,8 +264,13 @@ class MissionRunner:
         total = len(steps)
         try:
             for step in steps:
-                if should_stop():
-                    self.store.transition(mission_id, "PAUSED", reason="Execution paused by user.")
+                stop, guard_failed = stop_requested()
+                if stop:
+                    reason = (
+                        "Execution paused because the stop status could not be verified."
+                        if guard_failed else "Execution paused by user."
+                    )
+                    self.store.transition(mission_id, "PAUSED", reason=reason)
                     return {"status": "PAUSED", "mission": self.store.get(mission_id)}
                 saved = {item["step_id"]: item for item in self.store.list_step_runs(mission_id)}
                 if saved[step["id"]]["status"] == "COMPLETED":
@@ -308,10 +323,14 @@ class MissionRunner:
                     mission_id, int(completed * 100 / total),
                     detail=f"Completed {completed} of {total} mission steps.",
                 )
-                if should_stop():
-                    self.store.transition(
-                        mission_id, "PAUSED", reason="Execution paused after the current step."
+                stop, guard_failed = stop_requested()
+                if stop:
+                    reason = (
+                        "Execution paused after the current step because the stop status "
+                        "could not be verified."
+                        if guard_failed else "Execution paused after the current step."
                     )
+                    self.store.transition(mission_id, "PAUSED", reason=reason)
                     return {"status": "PAUSED", "mission": self.store.get(mission_id)}
             self.store.transition(mission_id, "COMPLETED", reason="All mission steps completed.")
             return {"status": "COMPLETED", "mission": self.store.get(mission_id)}
