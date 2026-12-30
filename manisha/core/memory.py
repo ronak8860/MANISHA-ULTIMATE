@@ -225,10 +225,12 @@ class MemoryStore:
 
     def search(self, query, category=None, scope=None, *, include_expired=False, limit=100):
         self._validate_limit(limit)
-        if not isinstance(query, str) or not query.strip():
-            raise MemoryValidationError("Search text is required.")
-        clauses = ["content LIKE ?"]
-        values = ["%" + query.strip() + "%"]
+        if not isinstance(query, str) or not query.strip() or len(query) > 4000:
+            raise MemoryValidationError("Search text must contain 1–4000 characters.")
+        # Treat LIKE metacharacters as ordinary user text, not wildcard syntax.
+        escaped_query = query.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        clauses = ["content LIKE ? ESCAPE ?"]
+        values = ["%" + escaped_query + "%", "\\"]
         if category is not None:
             if not isinstance(category, str) or category not in MEMORY_CATEGORIES:
                 raise MemoryValidationError("Unsupported memory category.")
