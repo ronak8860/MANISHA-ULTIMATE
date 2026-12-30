@@ -30,6 +30,15 @@ def test_non_payment_task_actions_do_not_require_repeat_approval(kind):
     assert result["decision"] == "allow"
 
 
+@pytest.mark.parametrize("kind", ["external_send", "install_software", "admin_change",
+                                  "share_data", "permanent_delete", "scheduled"])
+def test_known_task_action_kinds_remain_supported(kind):
+    result = evaluate_full_control_action(
+        {"kind": kind, "scope": "external"}, enabled=True, task_active=True
+    )
+    assert result["decision"] == "allow"
+
+
 def test_full_control_requires_user_enabled_mode():
     result = evaluate_full_control_action(
         {"kind": "read", "scope": "local"}, enabled=False, task_active=True
@@ -51,11 +60,11 @@ def test_emergency_stop_blocks_even_routine_actions():
     assert result["decision"] == "deny"
 
 
-def test_unknown_task_actions_are_allowed_but_platform_escape_hatches_are_denied():
+def test_unknown_task_actions_are_denied_until_explicitly_reviewed():
     result = evaluate_full_control_action(
         {"kind": "future_tool_action", "scope": "local"}, enabled=True, task_active=True
     )
-    assert result["decision"] == "allow"
+    assert result["decision"] == "deny"
     for kind in ("execute_arbitrary_code", "disable_security"):
         result = evaluate_full_control_action(
             {"kind": kind, "scope": "local"}, enabled=True, task_active=True, approved=True

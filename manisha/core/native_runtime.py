@@ -94,15 +94,26 @@ def analyze_rgb_buffer(pixels, width, height, channels=3, *,
     """Return native luminance statistics, or None when the optional DLL is absent."""
     if not isinstance(pixels, (bytes, bytearray, memoryview)):
         raise ValueError("Image pixels must be a bytes-like buffer.")
-    pixels = bytes(pixels)
+    try:
+        pixel_view = memoryview(pixels)
+    except TypeError as exc:
+        raise ValueError("Image pixels must expose a byte buffer.") from exc
     if any(isinstance(value, bool) or not isinstance(value, int)
            for value in (width, height, channels)):
         raise ValueError("Image dimensions and channels must be integers.")
     if width < 1 or height < 1 or channels not in (3, 4):
         raise ValueError("RGB image dimensions or channel count are invalid.")
     count = width * height
-    if count > 64 * 1024 * 1024 or len(pixels) != count * channels:
+    expected_bytes = count * channels
+    max_bytes = 64 * 1024 * 1024 * 4
+    if (count > 64 * 1024 * 1024 or expected_bytes > max_bytes
+            or pixel_view.nbytes != expected_bytes):
         raise ValueError("Image buffer size is invalid or exceeds the safety bound.")
+    # Copy only after dimensions and the view's actual byte count are bounded.
+    try:
+        pixels = pixel_view.tobytes()
+    except (TypeError, ValueError, BufferError) as exc:
+        raise ValueError("Image pixel buffer could not be read safely.") from exc
     library = _load_packaged_module(
         "manisha_native.dll", native_dir=native_dir,
         platform_name=platform_name, loader=loader)

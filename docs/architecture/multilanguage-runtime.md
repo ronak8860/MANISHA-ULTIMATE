@@ -49,6 +49,20 @@ The native C++ image path validates buffer dimensions and computes luminance sta
 - A callback registered after stop runs immediately and is also isolated from cleanup exceptions.
 - The Windows backend attempts best-effort release of left/right keyboard modifiers, common navigation keys and all mouse buttons. OS-level cleanup is not guaranteed if Windows, the input driver or the process is unresponsive; the Emergency Stop remains a separate authorization gate.
 
+## Action-policy hardening
+
+- Full Control accepts only a reviewed set of action kinds. Unknown kinds are denied until explicitly added to the policy and covered by tests.
+- Tool registration validates action kind, scope and boolean policy flags before a handler can be registered.
+- Sensitive input names are normalized across snake_case and camelCase and checked recursively in nested dictionaries/lists. Pathological payload depth/size is denied.
+- Rust's supplemental classifier matches complete identifier segments to avoid substring false positives such as `banking.dashboard`; Python remains the enforcement authority.
+- Native RGB buffers are checked using the memoryview byte count before copying them into a ctypes buffer.
+
+## Packaging and dependency contract
+
+- Install Windows desktop automation dependencies with the `windows` optional extra; voice and build/test dependencies remain separate extras.
+- The Windows CI verifies that both native DLLs exist and load with the expected ABI before packaging. The standalone PyInstaller spec now includes optional native DLLs and bundled Tesseract data when present.
+- Tesseract and the Hindi traineddata are still fetched from mutable upstream package/branch references; pinning authenticated upstream versions/checksums remains a supply-chain hardening item.
+
 ## Migration gates
 
 1. Keep Python fallback behavior operational.

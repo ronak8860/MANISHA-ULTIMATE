@@ -34,6 +34,16 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Do not mark a feature TESTED solely because a UI entry, tool schema, mock or documentation page exists.
 
 
+## Action policy and packaging audit update
+
+- Full Control now denies unknown action kinds by default; supported action kinds are explicit and covered by tests.
+- Tool registration validates action metadata. Credential/payment field screening normalizes camelCase and checks nested payload objects/lists. This remains defense in depth and does not replace per-tool schema validation.
+- Native image buffer byte counts are checked before a copy is made.
+- Rust's supplemental classifier uses whole identifier segments rather than substring matching.
+- Windows CI verifies both native DLLs and their ABI before packaging. The standalone PyInstaller spec now includes native DLLs and OCR data when available.
+- `pyproject.toml` now exposes a `windows` extra for the desktop automation dependencies.
+- Remaining supply-chain gap: Tesseract package and Hindi language data are not yet pinned to authenticated immutable versions/checksums.
+
 ## Native and OCR runtime integration
 
 - The C++ ABI now computes bounded RGB/RGBA luminance statistics over an in-memory screenshot buffer. Python invokes it only after explicit screen-capture consent; missing native DLLs preserve the Pillow-only fallback.

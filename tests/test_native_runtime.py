@@ -112,3 +112,20 @@ def test_rust_policy_classifier_is_fail_safe_when_optional_dll_is_missing(tmp_pa
         "inventory.lookup", native_dir=tmp_path, platform_name="win32",
         loader=lambda path: None) is None
     assert classify_protected_action("", native_dir=tmp_path, platform_name="win32") is True
+
+
+def test_analyze_rgb_buffer_checks_memoryview_byte_count_before_native_call():
+    import pytest
+    from manisha.core.native_runtime import analyze_rgb_buffer
+
+    non_contiguous = memoryview(bytearray(range(12)))[::2]
+    with pytest.raises(ValueError, match="buffer size"):
+        analyze_rgb_buffer(non_contiguous, 2, 2, 3)
+
+
+def test_analyze_rgb_buffer_rejects_boolean_channels():
+    import pytest
+    from manisha.core.native_runtime import analyze_rgb_buffer
+
+    with pytest.raises(ValueError, match="integers"):
+        analyze_rgb_buffer(b"abc", 1, 1, True)

@@ -11,6 +11,10 @@ ALWAYS_DENIED = {
     "disable_security",
 }
 ROUTINE_ACTIONS = {"read", "launch_app"}
+ALLOWED_ACTION_KINDS = {
+    "read", "launch_app", "write", "scheduled", "external_send",
+    "install_software", "admin_change", "share_data", "permanent_delete",
+}
 
 
 def evaluate_full_control_action(
@@ -34,11 +38,15 @@ def evaluate_full_control_action(
     scope = action.get("scope", "local")
     if kind in ALWAYS_DENIED:
         return _decision("deny", "Payments and passwords/credentials are never automated.")
+    if not isinstance(kind, str) or kind not in ALLOWED_ACTION_KINDS:
+        return _decision("deny", "Unknown action kinds are denied until explicitly reviewed.")
+    if scope not in {"local", "external"}:
+        return _decision("deny", "Action scope must be local or external.")
     if kind in ROUTINE_ACTIONS and scope == "local":
         return _decision("allow", "Routine task action is allowed in Full Control Mode.")
     if kind == "write" and scope == "local" and action.get("reversible") is True:
         return _decision("allow", "Reversible local change is allowed in Full Control Mode.")
-    if isinstance(kind, str) and kind.strip() and scope in {"local", "external"}:
+    if kind in ALLOWED_ACTION_KINDS and scope in {"local", "external"}:
         return _decision("allow", "User-authorized task action is allowed without repeat approval.")
     return _decision("deny", "Action description is invalid or outside the supported scope.")
 

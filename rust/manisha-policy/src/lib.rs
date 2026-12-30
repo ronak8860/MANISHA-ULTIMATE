@@ -29,8 +29,13 @@ pub unsafe extern "C" fn manisha_rust_is_protected_action(action: *const c_char)
     let protected_terms = [
         "payment", "checkout", "purchase", "transfer", "password",
         "credential", "api_key", "secret", "otp", "cvv", "bank",
+        "wallet", "card", "pin", "token", "auth",
     ];
-    if protected_terms.iter().any(|term| value.contains(term)) { 1 } else { 0 }
+    // Match complete identifier segments; "banking.dashboard" is not a bank transfer.
+    let segments: Vec<&str> = value
+        .split(|character: char| !(character.is_ascii_alphanumeric() || character == '_'))
+        .collect();
+    if protected_terms.iter().any(|term| segments.contains(term)) { 1 } else { 0 }
 }
 
 #[cfg(test)]
@@ -50,6 +55,18 @@ mod tests {
             assert_eq!(manisha_rust_is_protected_action(protected.as_ptr()), 1);
             assert_eq!(manisha_rust_is_protected_action(ordinary.as_ptr()), 0);
             assert_eq!(manisha_rust_is_protected_action(std::ptr::null()), 1);
+        }
+    }
+
+    #[test]
+    fn matches_protected_segments_without_blocking_substrings() {
+        let bank_transfer = std::ffi::CString::new("bank_transfer.create").unwrap();
+        let banking_dashboard = std::ffi::CString::new("banking.dashboard").unwrap();
+        let wallet = std::ffi::CString::new("wallet.send").unwrap();
+        unsafe {
+            assert_eq!(manisha_rust_is_protected_action(bank_transfer.as_ptr()), 1);
+            assert_eq!(manisha_rust_is_protected_action(wallet.as_ptr()), 1);
+            assert_eq!(manisha_rust_is_protected_action(banking_dashboard.as_ptr()), 0);
         }
     }
 

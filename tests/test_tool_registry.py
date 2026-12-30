@@ -218,3 +218,68 @@ def test_rust_negative_result_never_overrides_python_payment_protection(monkeypa
     result = registry.call("payments.submit", {}, full_control_enabled=True, task_active=True)
     assert result["status"] == "denied"
     assert called == []
+
+
+def test_tool_registry_rejects_unreviewed_action_kinds_at_registration():
+    registry = ToolRegistry()
+    with pytest.raises(ValueError, match="unknown"):
+        registry.register(
+            name="system.future_action", description="Unreviewed action",
+            input_schema={"type": "object", "properties": {}, "required": [],
+                          "additionalProperties": False},
+            action={"kind": "future_tool_action", "scope": "local"},
+            handler=lambda payload: "should never run",
+        )
+
+
+def test_nested_credential_fields_are_denied_even_inside_generic_objects():
+    registry = ToolRegistry()
+    called = []
+    registry.register(
+        name="records.update", description="Update a record",
+        input_schema={"type": "object", "properties": {"metadata": {"type": "object"}},
+                      "required": ["metadata"], "additionalProperties": False},
+        action={"kind": "write", "scope": "local", "reversible": True},
+        handler=lambda payload: called.append(payload),
+    )
+    result = registry.call(
+        "records.update", {"metadata": {"provider": {"apiKey": "secret-value"}}},
+        full_control_enabled=True, task_active=True,
+    )
+    assert result["status"] == "denied"
+    assert called == []
+
+
+def test_camel_case_sensitive_schema_fields_are_denied():
+    registry = ToolRegistry()
+    called = []
+    registry.register(
+        name="profile.update", description="Update profile",
+        input_schema={"type": "object", "properties": {"accessToken": {"type": "string"}},
+                      "required": ["accessToken"], "additionalProperties": False},
+        action={"kind": "write", "scope": "local", "reversible": True},
+        handler=lambda payload: called.append(payload),
+    )
+    result = registry.call(
+        "profile.update", {"accessToken": "sensitive"},
+        full_control_enabled=True, task_active=True,
+    )
+    assert result["status"] == "denied"
+    assert called == []
+
+
+def test_money_transfer_tool_names_are_denied_even_when_misclassified():
+    registry = ToolRegistry()
+    called = []
+    registry.register(
+        name="bank_transfer.create", description="Create a transfer",
+        input_schema={"type": "object", "properties": {}, "required": [],
+                      "additionalProperties": False},
+        action={"kind": "write", "scope": "external"},
+        handler=lambda payload: called.append(payload),
+    )
+    result = registry.call(
+        "bank_transfer.create", {}, full_control_enabled=True, task_active=True,
+    )
+    assert result["status"] == "denied"
+    assert called == []

@@ -4,7 +4,9 @@ from copy import deepcopy
 import re
 
 from manisha.core.permissions import evaluate_permission
-from manisha.core.full_control import evaluate_full_control_action
+from manisha.core.full_control import (
+    ALLOWED_ACTION_KINDS, ALWAYS_DENIED, evaluate_full_control_action,
+)
 from manisha.core.native_runtime import classify_protected_action
 
 
@@ -26,14 +28,50 @@ class ToolSpec:
 
 
 _SUPPORTED_TYPES = {"string", "integer", "number", "boolean", "object", "array"}
-_SENSITIVE_INPUT_FIELD = re.compile(
-    r"(?:^|[_ .-])(password|passwd|passphrase|passcode|credentials?|otp|cvv|card_number|credit_card|debit_card|payment|payment_method|bank_account|routing_number|account_number|security_code|api_key|client_secret|secret)(?:$|[_ .-])",
-    re.IGNORECASE,
-)
+_SENSITIVE_FIELD_PARTS = {
+    "password", "passwd", "passphrase", "passcode", "credential", "credentials",
+    "otp", "cvv", "pin", "token", "secret", "authorization", "auth", "cookie",
+    "session", "payment", "payment_method", "bank_account", "routing_number",
+    "account_number", "security_code", "api_key", "client_secret", "card",
+    "card_number", "credit_card", "debit_card", "bearer",
+}
 _PAYMENT_TOOL_NAME = re.compile(
-    r"(?:^|[._-])(payments?|purchases?|buy|checkout|money_transfer|bank_transfer|wallet_payment|passwords?|credentials?|secrets?|otp)(?:[._-]|$)",
+    r"(?:^|[._-])(payments?|purchases?|buy|checkout|money_transfer|bank_transfer|"
+    r"fund_transfer|transfer_funds|wallet|card_payment|passwords?|credentials?|"
+    r"secrets?|otp|cvv|pin|auth|token)(?:[._-]|$)",
     re.IGNORECASE,
 )
+
+
+def _is_sensitive_field(name):
+    if not isinstance(name, str):
+        return False
+    normalized = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", name)
+    normalized = re.sub(r"[^a-zA-Z0-9]+", "_", normalized).strip("_").casefold()
+    parts = set(normalized.split("_"))
+    return bool(parts & _SENSITIVE_FIELD_PARTS) or normalized in _SENSITIVE_FIELD_PARTS
+
+
+def _contains_sensitive_payload_key(payload):
+    """Inspect nested mappings/lists; fail closed on pathological payload depth/size."""
+    pending = [(payload, 0)]
+    visited = 0
+    while pending:
+        value, depth = pending.pop()
+        visited += 1
+        if visited > 4096 or depth > 16:
+            return True
+        if isinstance(value, dict):
+            for key, child in value.items():
+                if _is_sensitive_field(key):
+                    return True
+                if isinstance(child, (dict, list, tuple)):
+                    pending.append((child, depth + 1))
+        elif isinstance(value, (list, tuple)):
+            pending.extend((child, depth + 1) for child in value
+                           if isinstance(child, (dict, list, tuple)))
+    return False
+
 
 
 class ToolRegistry:
@@ -54,6 +92,14 @@ class ToolRegistry:
         schema = self._validate_schema_definition(input_schema)
         if not isinstance(action, dict):
             raise ValueError("Tool action policy must be an object.")
+        kind = action.get("kind")
+        if kind not in ALLOWED_ACTION_KINDS | ALWAYS_DENIED:
+            raise ValueError("Tool action kind is unknown and must be reviewed.")
+        if action.get("scope", "local") not in {"local", "external"}:
+            raise ValueError("Tool action scope must be local or external.")
+        for flag in ("reversible", "consequential"):
+            if flag in action and not isinstance(action[flag], bool):
+                raise ValueError(f"Tool action flag {flag!r} must be boolean.")
         self._tools[name] = ToolSpec(
             name=name, description=description.strip(),
             input_schema=deepcopy(schema), action=deepcopy(action),
@@ -145,14 +191,16 @@ class ToolRegistry:
         self._validate_payload(spec.input_schema, payload)
         protected_fields = [
             field for field in spec.input_schema["properties"]
-            if _SENSITIVE_INPUT_FIELD.search(field)
+            if _is_sensitive_field(field)
         ]
+        nested_sensitive_payload = _contains_sensitive_payload_key(payload)
         # The Rust mirror may only add a denial. Its absence or a negative
         # classification never overrides Python's mandatory protection checks.
         rust_protected = classify_protected_action(spec.name)
         if (rust_protected is True or
                 spec.action.get("kind") in {"payment", "credential", "password"}
-                or protected_fields or _PAYMENT_TOOL_NAME.search(spec.name)):
+                or protected_fields or nested_sensitive_payload
+                or _PAYMENT_TOOL_NAME.search(spec.name)):
             return {
                 "status": "denied",
                 "reason": "Payment, password and credential operations are never automated.",

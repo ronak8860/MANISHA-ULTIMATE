@@ -26,7 +26,11 @@ jobs:
           cargo build --release --manifest-path rust/manisha-policy/Cargo.toml --locked
           New-Item -ItemType Directory -Force native/bin | Out-Null
           Copy-Item rust/manisha-policy/target/release/manisha_policy.dll native/bin/manisha_policy.dll
+          if (!(Test-Path 'native/bin/manisha_native.dll')) { throw "C++ native DLL was not produced." }
+          if (!(Test-Path 'native/bin/manisha_policy.dll')) { throw "Rust policy DLL was not produced." }
         shell: pwsh
+      - name: Verify packaged native ABI contracts
+        run: python -c "from manisha.core.native_runtime import inspect_native_runtime; result = inspect_native_runtime(native_dir='native/bin'); print(result); assert result['status'] == 'ready', result"
       - name: Install and stage bundled Tesseract OCR
         shell: pwsh
         run: |
@@ -38,6 +42,7 @@ jobs:
           $tessdata = 'release/tesseract/tessdata'
           if (!(Test-Path "$tessdata/eng.traineddata")) { throw "English Tesseract language data is missing." }
           Invoke-WebRequest 'https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/main/hin.traineddata' -OutFile "$tessdata/hin.traineddata"
+          if (!(Test-Path "$tessdata/hin.traineddata") -or (Get-Item "$tessdata/hin.traineddata").Length -lt 1000000) { throw "Hindi Tesseract language data is missing or truncated." }
       - run: python -m pip install --upgrade pip pytest pyinstaller openpyxl keyring vosk sounddevice pyttsx3 pillow pyautogui pywinauto pypdf python-docx reportlab pytesseract
       - run: python -m pytest -q
       - name: Package Python app with native modules
