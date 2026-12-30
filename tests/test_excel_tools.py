@@ -263,3 +263,20 @@ def test_native_pivot_rejects_existing_pivot_sheet(tmp_path):
             source, "Orders", "A1:B2", "SKU", "Quantity:sum",
             excel_factory=lambda name: pytest.fail("Excel must not launch"),
         )
+
+
+
+def test_native_pivot_removes_partial_output_when_excel_automation_fails(tmp_path):
+    source = workbook_file(tmp_path)
+
+    def unavailable_excel(name):
+        raise OSError("Excel is not installed")
+
+    with pytest.raises(RuntimeError, match="Native PivotTable creation failed"):
+        ExcelTools.create_native_pivot_table(
+            source, "Orders", "A1:C2", "Qty", "Rate:sum",
+            excel_factory=unavailable_excel,
+        )
+
+    assert source.exists()
+    assert not (tmp_path / "source_MANISHA.xlsx").exists()

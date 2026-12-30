@@ -208,15 +208,18 @@ class ExcelTools:
         finally:
             workbook.close()
 
+        pythoncom_module = None
         if excel_factory is None:
             if os.name != "nt":
                 raise RuntimeError("Native PivotTables require Microsoft Excel on Windows.")
             try:
+                import pythoncom
                 from win32com.client import DispatchEx
             except ImportError as exc:
                 raise RuntimeError(
                     "Native PivotTables require the Windows COM automation component."
                 ) from exc
+            pythoncom_module = pythoncom
             excel_factory = DispatchEx
 
         output = ExcelTools.safe_output_path(source)
@@ -237,14 +240,20 @@ class ExcelTools:
         application = None
         edited_workbook = None
         saved = False
+        com_initialized = False
         aggregation_codes = {
             "sum": -4157, "count": -4112, "average": -4106,
             "min": -4139, "max": -4136,
         }
         try:
+            if pythoncom_module is not None:
+                pythoncom_module.CoInitialize()
+                com_initialized = True
             application = excel_factory("Excel.Application")
             application.Visible = False
             application.DisplayAlerts = False
+            application.EnableEvents = False
+            application.AutomationSecurity = 3
             edited_workbook = application.Workbooks.Open(
                 str(output), UpdateLinks=0, ReadOnly=False,
             )
@@ -302,6 +311,11 @@ class ExcelTools:
                 try:
                     output.unlink(missing_ok=True)
                 except OSError:
+                    pass
+            if com_initialized:
+                try:
+                    pythoncom_module.CoUninitialize()
+                except Exception:
                     pass
 
     @staticmethod
