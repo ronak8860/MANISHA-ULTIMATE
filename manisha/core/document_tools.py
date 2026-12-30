@@ -59,7 +59,7 @@ def register_document_tools(registry, *, user_request):
             "properties": {
                 "destination": {"type": "string"},
                 "title": {"type": "string"},
-                "paragraphs": {"type": "array", "items": {"type": "string"}},
+                "paragraphs": {"type": "string", "description": "Document body text; separate paragraphs with new lines."},
             },
             "required": ["destination", "title", "paragraphs"],
             "additionalProperties": False,
@@ -68,7 +68,7 @@ def register_document_tools(registry, *, user_request):
         handler=lambda payload: DocumentTools.create_docx(
             exact_path(payload, "destination"),
             payload["title"],
-            payload["paragraphs"],
+            payload["paragraphs"].splitlines(),
         ),
     )
     return registry
