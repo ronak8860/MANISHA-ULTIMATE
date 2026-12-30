@@ -2,6 +2,7 @@
 from pathlib import Path
 from xml.sax.saxutils import escape
 from io import BytesIO
+import zipfile
 
 MAX_OCR_IMAGES = 20
 MAX_OCR_IMAGE_BYTES = 10 * 1024 * 1024
@@ -9,13 +10,28 @@ MAX_OCR_PIXELS = 20_000_000
 
 MAX_SOURCE_BYTES = 20 * 1024 * 1024
 MAX_TEXT_CHARS = 50_000
+MAX_DOCX_ARCHIVE_ENTRIES = 2_000
+MAX_DOCX_UNCOMPRESSED_BYTES = 100 * 1024 * 1024
 
 
 class DocumentTools:
     """Read local office documents and create new reports without overwrites."""
 
     @staticmethod
+    def _reject_symlink_components(path):
+        """Reject symlinks in every existing path component before resolving."""
+        candidate = Path(path).expanduser()
+        if not candidate.is_absolute():
+            candidate = Path.cwd() / candidate
+        current = Path(candidate.anchor)
+        for part in candidate.parts[1:]:
+            current = current / part
+            if current.is_symlink():
+                raise ValueError("Document paths cannot contain a symbolic link.")
+
+    @staticmethod
     def _source(path, suffix):
+        DocumentTools._reject_symlink_components(path)
         source = Path(path).expanduser().resolve()
         if not source.is_file():
             raise FileNotFoundError("The selected document does not exist.")
@@ -24,6 +40,38 @@ class DocumentTools:
         if source.stat().st_size > MAX_SOURCE_BYTES:
             raise ValueError("The selected document exceeds the 20 MB safety limit.")
         return source
+
+    @staticmethod
+    def _output_path(path, suffix):
+        DocumentTools._reject_symlink_components(path)
+        target = Path(path).expanduser().resolve()
+        if target.suffix.casefold() != suffix:
+            raise ValueError(f"The output filename must end in {suffix}.")
+        if not target.parent.is_dir():
+            raise ValueError("The destination folder must already exist.")
+        return target
+
+    @staticmethod
+    def _validate_docx_archive(source):
+        """Reject oversized, encrypted, malformed or path-traversal DOCX packages."""
+        try:
+            with zipfile.ZipFile(source) as archive:
+                entries = archive.infolist()
+                if len(entries) > MAX_DOCX_ARCHIVE_ENTRIES:
+                    raise ValueError("The Word document contains too many files.")
+                expanded = 0
+                for entry in entries:
+                    name = entry.filename.replace(chr(92), "/")
+                    parts = name.split("/")
+                    if name.startswith("/") or ".." in parts or (parts and ":" in parts[0]):
+                        raise ValueError("The Word document contains an unsafe archive path.")
+                    if entry.flag_bits & 0x1:
+                        raise ValueError("Encrypted Word documents are not supported.")
+                    expanded += entry.file_size
+                    if expanded > MAX_DOCX_UNCOMPRESSED_BYTES:
+                        raise ValueError("The Word document exceeds the uncompressed archive safety limit.")
+        except zipfile.BadZipFile as exc:
+            raise ValueError("The Word document archive is invalid or damaged.") from exc
 
     @staticmethod
     def _text_limit(max_chars):
@@ -114,6 +162,7 @@ class DocumentTools:
         """Extract paragraphs and table text from a bounded-size DOCX file."""
         source = DocumentTools._source(path, ".docx")
         max_chars = DocumentTools._text_limit(max_chars)
+        DocumentTools._validate_docx_archive(source)
         try:
             from docx import Document
             document = Document(str(source))
@@ -146,17 +195,15 @@ class DocumentTools:
                 "file_name": source.name, "blocks": blocks,
                 "characters_read": total, "truncated": total >= max_chars,
             }
+        except ValueError:
+            raise
         except Exception as exc:
             raise ValueError("The Word document could not be read or is damaged.") from exc
 
     @staticmethod
     def create_pdf(destination, title, paragraphs):
         """Create a simple searchable PDF report at a new exact path."""
-        target = Path(destination).expanduser().resolve()
-        if target.suffix.casefold() != ".pdf":
-            raise ValueError("The output filename must end in .pdf.")
-        if not target.parent.is_dir():
-            raise ValueError("The destination folder must already exist.")
+        target = DocumentTools._output_path(destination, ".pdf")
         if not isinstance(title, str) or len(title) > 300:
             raise ValueError("Document title must be text of at most 300 characters.")
         if not isinstance(paragraphs, list) or len(paragraphs) > 200:
@@ -194,11 +241,7 @@ class DocumentTools:
     @staticmethod
     def create_docx(destination, title, paragraphs):
         """Create a new DOCX at an exact destination; never overwrite an existing file."""
-        target = Path(destination).expanduser().resolve()
-        if target.suffix.casefold() != ".docx":
-            raise ValueError("The output filename must end in .docx.")
-        if not target.parent.is_dir():
-            raise ValueError("The destination folder must already exist.")
+        target = DocumentTools._output_path(destination, ".docx")
         if not isinstance(title, str) or len(title) > 300:
             raise ValueError("Document title must be text of at most 300 characters.")
         if not isinstance(paragraphs, list) or len(paragraphs) > 200:
