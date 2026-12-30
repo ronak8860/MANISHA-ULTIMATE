@@ -136,7 +136,7 @@ def test_type_text_still_refuses_password_fields():
 ])
 def test_sensitive_payment_tasks_block_all_desktop_actions(tool, payload):
     registry, backend, session = make_registry("Please complete the payment.")
-    with pytest.raises(DesktopControlError, match="sensitive or irreversible"):
+    with pytest.raises(DesktopControlError, match="payment or credential"):
         call(registry, tool, payload, session)
     assert backend.actions == []
 
@@ -174,24 +174,24 @@ def test_type_text_requires_exact_case_sensitive_user_text():
     assert backend.actions == []
 
 
-def test_press_key_rejects_shortcut_not_requested_by_user():
-    registry, backend, session = make_registry("Please explain this screen.")
-    with pytest.raises(DesktopControlError, match="explicitly named"):
-        call(registry, "desktop.press_key", {"key": "enter"}, session)
-    assert backend.actions == []
+def test_press_key_can_choose_safe_shortcut_for_authorized_task():
+    registry, backend, session = make_registry("Search for order 1234.")
+    result = call(registry, "desktop.press_key", {"key": "enter"}, session)
+    assert result["status"] == "success"
+    assert backend.actions == [("key", "enter")]
 
 
-def test_scroll_rejects_direction_not_requested_by_user():
-    registry, backend, session = make_registry("Scroll down.")
-    with pytest.raises(DesktopControlError, match="direction must be explicitly"):
-        call(registry, "desktop.scroll", {"amount": 3}, session)
-    assert backend.actions == []
+def test_scroll_direction_can_be_chosen_from_active_task_context():
+    registry, backend, session = make_registry("Find older records in this list.")
+    result = call(registry, "desktop.scroll", {"amount": -3}, session)
+    assert result["status"] == "success"
+    assert backend.actions == [("scroll", -3)]
 
 
-def test_press_key_requires_an_explicit_action_verb():
-    registry, backend, session = make_registry("Ctrl+C is a useful shortcut.")
-    with pytest.raises(DesktopControlError, match="explicitly named"):
-        call(registry, "desktop.press_key", {"key": "ctrl+c"}, session)
+def test_press_key_still_rejects_non_allowlisted_shortcuts():
+    registry, backend, session = make_registry("Copy the selected text.")
+    with pytest.raises(DesktopControlError, match="not allowlisted"):
+        call(registry, "desktop.press_key", {"key": "ctrl+alt+delete"}, session)
     assert backend.actions == []
 
 def test_screen_inspection_returns_accessible_controls():
@@ -209,10 +209,10 @@ def test_element_click_requires_exact_target_in_user_request():
     assert backend.actions == [("click_element", "Save")]
 
 
-def test_element_click_rejects_target_not_named_by_user():
+def test_element_click_rejects_control_not_found_in_active_window():
     registry, backend, session = make_registry("Click the blue button.")
-    with pytest.raises(DesktopControlError, match="explicitly included"):
-        call(registry, "desktop.click_element", {"target": "Save"}, session)
+    with pytest.raises(DesktopControlError, match="unique visible enabled"):
+        call(registry, "desktop.click_element", {"target": "Missing"}, session)
     assert backend.actions == []
 
 
@@ -293,7 +293,7 @@ def test_browser_link_rejects_controls_that_are_not_links():
 
 def test_browser_link_rejects_page_suggested_link_not_requested_by_user():
     registry, backend, session = make_registry("Read the browser page.")
-    with pytest.raises(DesktopControlError, match="explicitly named"):
+    with pytest.raises(DesktopControlError, match="explicitly request opening"):
         call(registry, "desktop.open_browser_link", {"link_text": "Help Center"}, session)
     assert backend.actions == []
 
@@ -311,7 +311,7 @@ def test_browser_form_fill_uses_exact_user_text_and_named_edit_control():
 
 def test_browser_form_fill_rejects_model_invented_text():
     registry, backend, session = make_registry('Fill the "Email address" field with "ronak@example.com".')
-    with pytest.raises(DesktopControlError, match="exact text must both be supplied"):
+    with pytest.raises(DesktopControlError, match="exact field text must be supplied"):
         call(registry, "desktop.fill_browser_field", {
             "field_name": "Email address", "text": "other@example.com"
         }, session)

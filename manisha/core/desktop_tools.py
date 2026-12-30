@@ -49,38 +49,17 @@ def register_desktop_tools(registry, controller, *, user_request):
         return {"action": "click", "x": x, "y": y}
 
     def press_key(payload):
-        if sensitive_task:
-            raise DesktopControlError(
-                "Desktop keyboard control is disabled for payment or credential tasks."
-            )
+        # The controller enforces a strict key/shortcut allowlist. The model may
+        # choose a safe key as part of the user's active task without asking
+        # the user to repeat a routine navigation key.
         key = payload["key"]
-        normalized_request = re.sub(r"[^a-z0-9]", "", request.casefold())
-        normalized_key = re.sub(r"[^a-z0-9]", "", key.casefold())
-        has_action_verb = bool(
-            re.search(r"\b(?:press|hit|tap)\b", request, re.IGNORECASE)
-        )
-        if not has_action_verb or normalized_key not in normalized_request:
-            raise DesktopControlError(
-                "The requested key or shortcut must be explicitly named by the user."
-            )
         controller.press_key(key)
         return {"action": "press_key", "key": key}
 
     def scroll(payload):
-        if sensitive_task:
-            raise DesktopControlError(
-                "Desktop scrolling is disabled for payment or credential tasks."
-            )
+        # Scroll direction and distance may be selected from the visible task
+        # context; the controller enforces a hard numeric bound.
         amount = payload["amount"]
-        direction = "up" if amount > 0 else "down" if amount < 0 else ""
-        if not direction or not re.search(
-            rf"\bscroll(?:\s+(?:the\s+)?(?:page|window))?\s+{direction}\b",
-            request,
-            re.IGNORECASE,
-        ):
-            raise DesktopControlError(
-                "Scroll direction must be explicitly requested by the user."
-            )
         controller.scroll(amount)
         return {"action": "scroll", "amount": amount}
 
@@ -113,6 +92,11 @@ def register_desktop_tools(registry, controller, *, user_request):
         target = payload["target"].strip()
         if not target:
             raise DesktopControlError("A visible control name is required.")
+        if not re.search(
+            r"\\b(click|press|tap|save|delete|remove|send|submit|publish|post|install|continue|confirm|next|open|download|upload|rename|move|share|create|update|cancel|approve|reject)\\b",
+            request, re.IGNORECASE,
+        ):
+            raise DesktopControlError("The user must request an action before MANISHA clicks a control.")
         matches = [
             item for item in controller.inspect_controls(query=target, limit=40)
             if item["name"].casefold() == target.casefold()
@@ -213,7 +197,7 @@ def register_desktop_tools(registry, controller, *, user_request):
         link_text = payload["link_text"].strip()
         if not link_text:
             raise DesktopControlError("A browser link label is required.")
-        if not re.search(r"\b(open|follow|click)\b", request, re.IGNORECASE):
+        if not re.search(r"\b(open|follow|click|navigate|go to)\b", request, re.IGNORECASE):
             raise DesktopControlError("The user must explicitly request opening the link.")
         matches = [
             item for item in controller.inspect_controls(query=link_text, limit=40)

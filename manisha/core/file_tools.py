@@ -234,7 +234,15 @@ class FileTools:
         try:
             with stored.open("rb") as source_stream, destination.open("xb") as target_stream:
                 created = True
-                shutil.copyfileobj(source_stream, target_stream, length=1024 * 1024)
+                copied = 0
+                while True:
+                    chunk = source_stream.read(min(1024 * 1024, MAX_COPY_BYTES - copied + 1))
+                    if not chunk:
+                        break
+                    copied += len(chunk)
+                    if copied > MAX_COPY_BYTES:
+                        raise ValueError(f"Recovery file exceeds the {MAX_COPY_BYTES}-byte restore limit.")
+                    target_stream.write(chunk)
                 target_stream.flush()
             shutil.copystat(stored, destination, follow_symlinks=False)
             stored.unlink()

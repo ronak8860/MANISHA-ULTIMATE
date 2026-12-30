@@ -53,7 +53,7 @@ def test_registers_combo_checkbox_and_radio_tools():
     } <= names
 
 
-def test_select_dropdown_requires_exact_user_supplied_control_and_option():
+def test_select_dropdown_can_discover_control_but_requires_exact_user_supplied_option():
     request = "Select English in the Language dropdown."
     registry, backend, session = make_registry(request)
     result = call(registry, "desktop.select_browser_option",

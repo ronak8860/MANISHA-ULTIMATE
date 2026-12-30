@@ -168,3 +168,31 @@ def test_quarantine_refuses_symlink_files(tmp_path):
     with pytest.raises(ValueError, match="symbolic link"):
         FileTools.quarantine_file(link, tmp_path / "recovery")
     assert source.exists()
+
+
+
+def test_list_recovery_returns_only_metadata_for_valid_recovery_entries(tmp_path):
+    source = tmp_path / "report.txt"
+    source.write_text("private report contents", encoding="utf-8")
+    recovery = tmp_path / "recovery"
+    item = FileTools.quarantine_file(source, recovery)
+
+    listed = FileTools.list_recovery(recovery)
+    assert len(listed) == 1
+    assert listed[0]["token"] == item["token"]
+    assert listed[0]["original_name"] == "report.txt"
+    assert "private report contents" not in str(listed)
+
+
+def test_restore_rejects_invalid_token_and_tampered_manifest(tmp_path):
+    recovery = tmp_path / "recovery"
+    with pytest.raises(ValueError, match="token"):
+        FileTools.restore_file("../outside", recovery)
+
+    source = tmp_path / "report.txt"
+    source.write_text("data", encoding="utf-8")
+    item = FileTools.quarantine_file(source, recovery)
+    manifest = recovery / f"{item['token']}.json"
+    manifest.write_text('{"token":"wrong","original_path":"/tmp/x","original_name":"x","stored_name":"wrong.data"}', encoding="utf-8")
+    with pytest.raises(ValueError, match="metadata"):
+        FileTools.restore_file(item["token"], recovery)
