@@ -106,9 +106,10 @@ class ToolRegistry:
                 or set(action) - {"kind", "scope", "reversible", "consequential"}):
             raise ValueError("Tool action metadata contains unsupported fields.")
         kind = action.get("kind")
-        if kind not in ALLOWED_ACTION_KINDS | ALWAYS_DENIED:
+        scope = action.get("scope", "local")
+        if not isinstance(kind, str) or kind not in ALLOWED_ACTION_KINDS | ALWAYS_DENIED:
             raise ValueError("Tool action kind is unknown and must be reviewed.")
-        if action.get("scope", "local") not in {"local", "external"}:
+        if not isinstance(scope, str) or scope not in {"local", "external"}:
             raise ValueError("Tool action scope must be local or external.")
         for flag in ("reversible", "consequential"):
             if flag in action and not isinstance(action[flag], bool):
@@ -131,6 +132,8 @@ class ToolRegistry:
                 or len(properties) > _MAX_SCHEMA_FIELDS
                 or len(required) > _MAX_SCHEMA_FIELDS):
             raise ValueError("Tool schema properties and required fields must be bounded.")
+        if any(not isinstance(key, str) for key in required):
+            raise ValueError("Required fields must be text names.")
         if len(required) != len(set(required)):
             raise ValueError("Tool schema required fields contain duplicate entries.")
         if schema.get("additionalProperties", False) is not False:
