@@ -253,13 +253,13 @@ def test_specialist_result_redacts_credentials_and_authorization_fields(tmp_path
 def test_task_cancellation_marks_step_interrupted_and_pauses_mission(tmp_path):
     from manisha.core.task_session import TaskCancelledError, TaskSession
     store = MissionStore(tmp_path / "missions.sqlite")
-    mission_id = store.create("Stop during tool")
+    mission_id = store.create("Stop during tool", plan=plan())
     session = TaskSession()
     registry = SpecialistRegistry()
     def stop_during_action(capability, payload):
         session.stop("emergency_stop")
         raise TaskCancelledError("emergency_stop")
-    registry.register("desktop", {"desktop.perform"}, stop_during_action)
+    registry.register("research", {"research.summarize"}, stop_during_action)
     result = MissionRunner(store, registry).run(
         mission_id,
         should_stop=lambda: not session.is_active(),
@@ -275,7 +275,10 @@ def test_task_cancellation_marks_step_interrupted_and_pauses_mission(tmp_path):
 def test_mission_run_never_retries_interrupted_step_automatically(tmp_path):
     from manisha.core.task_session import TaskCancelledError
     store = MissionStore(tmp_path / "missions.sqlite")
-    mission_id = store.create("No automatic duplicate")
+    mission_id = store.create("No automatic duplicate", plan=plan([{
+        "id": "upload", "title": "Upload report", "specialist": "research",
+        "capability": "research.upload", "input": {},
+    }]))
     calls = []
     registry = SpecialistRegistry()
     def uncertain_action(capability, payload):
@@ -294,7 +297,10 @@ def test_mission_run_never_retries_interrupted_step_automatically(tmp_path):
 def test_explicit_retry_resets_only_the_named_interrupted_step(tmp_path):
     from manisha.core.task_session import TaskCancelledError
     store = MissionStore(tmp_path / "missions.sqlite")
-    mission_id = store.create("Explicitly retry")
+    mission_id = store.create("Explicitly retry", plan=plan([{
+        "id": "lookup", "title": "Look up", "specialist": "research",
+        "capability": "research.lookup", "input": {},
+    }]))
     calls = []
     registry = SpecialistRegistry()
     def one_cancel(capability, payload):
@@ -305,7 +311,7 @@ def test_explicit_retry_resets_only_the_named_interrupted_step(tmp_path):
     registry.register("research", {"research.lookup"}, one_cancel)
     runner = MissionRunner(store, registry)
     assert runner.run(mission_id)["status"] == "PAUSED"
-    assert runner.retry_interrupted_step(mission_id, "research") is True
+    assert runner.retry_interrupted_step(mission_id, "lookup") is True
     assert runner.run(mission_id)["status"] == "COMPLETED"
     assert calls == ["attempt", "attempt"]
 
