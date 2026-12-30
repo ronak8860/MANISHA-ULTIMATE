@@ -1,3 +1,4 @@
+import pytest
 import time
 
 from manisha.core.wake_word import (
@@ -58,3 +59,67 @@ def test_command_callback_failure_is_recorded_without_crashing_listener():
     listener._process_transcript("MANISHA open Excel")
 
     assert listener.last_error == "Wake listener callback failed: RuntimeError"
+
+
+@pytest.mark.parametrize("duration", [float("nan"), float("inf"), float("-inf"), 0, -1, True, "5"])
+def test_wake_session_rejects_invalid_active_durations(duration):
+    import pytest
+    with pytest.raises(ValueError):
+        WakeWordSession(active_seconds=duration)
+
+
+def test_wake_session_rejects_excessive_active_duration():
+    import pytest
+    with pytest.raises(ValueError):
+        WakeWordSession(active_seconds=3601)
+
+
+@pytest.mark.parametrize("now", [float("nan"), float("inf"), float("-inf"), "now", True])
+def test_wake_session_rejects_invalid_clock_values(now):
+    import pytest
+    session = WakeWordSession()
+    with pytest.raises(ValueError):
+        session.is_awake(now=now)
+
+
+@pytest.mark.parametrize("wake_word", ["", "   ", "x" * 129, None, 42])
+def test_wake_session_rejects_invalid_wake_word(wake_word):
+    import pytest
+    with pytest.raises(ValueError):
+        WakeWordSession(wake_word=wake_word)
+
+
+def test_wake_session_rejects_oversized_transcripts_without_activating():
+    import pytest
+    session = WakeWordSession()
+    with pytest.raises(ValueError):
+        session.process_transcript("MANISHA " + ("x" * 16384), now=1)
+    assert not session.is_awake(now=1)
+
+
+@pytest.mark.parametrize("sample_rate", [True, False, 0, -1, 7999, 48001, 16000.5, "16000", float("nan")])
+def test_listener_rejects_invalid_sample_rates(sample_rate):
+    import pytest
+    with pytest.raises(ValueError):
+        VoskWakeWordListener("unused-model", lambda: None, sample_rate=sample_rate)
+
+
+@pytest.mark.parametrize("callback", [None, "not-callable", 3])
+def test_listener_requires_callable_wake_callback(callback):
+    import pytest
+    with pytest.raises(ValueError):
+        VoskWakeWordListener("unused-model", callback)
+
+
+@pytest.mark.parametrize("callback", ["not-callable", 3])
+def test_listener_requires_callable_command_callback(callback):
+    import pytest
+    with pytest.raises(ValueError):
+        VoskWakeWordListener("unused-model", lambda: None, on_command=callback)
+
+
+@pytest.mark.parametrize("device", [True, -1, "", "x" * 257, 1.5])
+def test_listener_rejects_invalid_audio_device_selector(device):
+    import pytest
+    with pytest.raises(ValueError):
+        VoskWakeWordListener("unused-model", lambda: None, device=device)
