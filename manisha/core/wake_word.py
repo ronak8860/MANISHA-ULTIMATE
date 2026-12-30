@@ -291,16 +291,19 @@ class VoskWakeWordListener:
                     stream.close()
                 except Exception as exc:
                     self.last_error = f"Audio stream close failed: {exc.__class__.__name__}"
-            if thread is not None and thread is not threading.current_thread():
-                thread.join(timeout=2)
-                if thread.is_alive():
-                    self.last_error = "Wake listener thread did not stop within 2 seconds."
-                else:
-                    self._thread = None
-            elif thread is threading.current_thread():
-                self._thread = thread
             while True:
                 try:
                     self._audio.get_nowait()
                 except queue.Empty:
                     break
+
+        # Never hold the lifecycle lock while joining: user callbacks run on
+        # the consumer thread and may themselves request stop().
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=2)
+            if thread.is_alive():
+                self.last_error = "Wake listener thread did not stop within 2 seconds."
+            else:
+                with self._lifecycle_lock:
+                    if self._thread is thread:
+                        self._thread = None
