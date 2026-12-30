@@ -42,8 +42,8 @@ def test_specialist_context_is_marked_untrusted(monkeypatch):
 def test_specialist_tools_reject_invalid_or_oversized_input(monkeypatch, payload):
     monkeypatch.setattr("manisha.core.specialists.chat_completion", lambda *a, **k: "ok")
     registry = register_specialist_tools(ToolRegistry(), {"model": "test"}, "key")
-    result = registry.call("specialist.qa", payload, autonomy_level=1)
-    assert result["status"] == "error"
+    with pytest.raises(ValueError):
+        registry.call("specialist.qa", payload, autonomy_level=1)
 
 
 def test_specialists_are_not_registered_without_provider_credentials():

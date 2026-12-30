@@ -70,7 +70,7 @@ def register_document_tools(registry, *, user_request):
         input_schema={"type": "object", "properties": {
             "destination": {"type": "string"},
             "title": {"type": "string"},
-            "blocks": {"type": "array", "items": {"type": "object"}},
+            "blocks": {"type": "array", "description": "Structured blocks; each block has type and text or table rows."},
         }, "required": ["destination", "title", "blocks"], "additionalProperties": False},
         action={"kind": "write", "scope": "local", "reversible": True},
         handler=lambda payload: DocumentTools.create_formatted_docx(
@@ -82,7 +82,7 @@ def register_document_tools(registry, *, user_request):
         input_schema={"type": "object", "properties": {
             "destination": {"type": "string"},
             "title": {"type": "string"},
-            "blocks": {"type": "array", "items": {"type": "object"}},
+            "blocks": {"type": "array", "description": "Structured blocks; each block has type and text or table rows."},
         }, "required": ["destination", "title", "blocks"], "additionalProperties": False},
         action={"kind": "write", "scope": "local", "reversible": True},
         handler=lambda payload: DocumentTools.create_formatted_pdf(
