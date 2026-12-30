@@ -101,27 +101,19 @@ def test_copy_file_enforces_a_hard_size_limit_and_cleans_partial_output(tmp_path
 
 
 def test_read_text_file_does_not_trust_a_stale_size_check(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
     path = tmp_path / "growing.txt"
-    path.write_text("small", encoding="utf-8")
-    original_open = Path.open
+    path.write_text("larger than limit", encoding="utf-8")
+    original_stat = Path.stat
 
-    class GrowingReader:
-        def __init__(self, stream):
-            self.stream = stream
-        def __enter__(self):
-            return self
-        def __exit__(self, *args):
-            self.stream.close()
-        def read(self, size=-1):
-            return self.stream.read(size)
+    def stale_stat(self, *args, **kwargs):
+        result = original_stat(self, *args, **kwargs)
+        if self == path:
+            return SimpleNamespace(st_size=1, st_mode=result.st_mode)
+        return result
 
-    def growing_open(self, *args, **kwargs):
-        stream = original_open(self, *args, **kwargs)
-        if self == path and args and args[0] == "rb":
-            return GrowingReader(stream)
-        return stream
-
-    monkeypatch.setattr(Path, "open", growing_open)
+    monkeypatch.setattr(Path, "stat", stale_stat)
     # The bounded read must still stop at max_bytes + 1, regardless of stat().
     with pytest.raises(ValueError, match="size limit"):
         FileTools.read_text_file(path, max_bytes=3)

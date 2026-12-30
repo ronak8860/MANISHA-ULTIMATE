@@ -1,3 +1,4 @@
+import pytest
 from manisha.core.settings import SettingsStore
 
 class FakeCredentialStore:
