@@ -83,3 +83,16 @@ def test_full_control_mode_setting_normalizes_false_values(tmp_path):
         "full_control_enabled": "anything",
     })
     assert saved["full_control_enabled"] == "false"
+
+
+def test_memory_context_sharing_is_off_by_default_and_persists_opt_in(tmp_path):
+    store = SettingsStore(tmp_path, secret_backend=None)
+    assert store.load()["memory_context_enabled"] == "false"
+    saved = store.save({
+        "provider": "openai-compatible",
+        "base_url": "https://api.openai.com/v1",
+        "model": "demo",
+        "memory_context_enabled": "true",
+    })
+    assert saved["memory_context_enabled"] == "true"
+    assert store.load()["memory_context_enabled"] == "true"
