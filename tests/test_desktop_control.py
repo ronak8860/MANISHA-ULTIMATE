@@ -184,3 +184,28 @@ def test_failing_stop_callback_does_not_prevent_other_cleanup():
     session.stop()
     assert calls == ["second"]
     assert session.is_active() is False
+
+
+def test_windows_backend_cleanup_attempts_extended_keys_and_all_mouse_buttons():
+    from manisha.core.desktop_control import WindowsDesktopBackend
+
+    class FakePyAutoGUI:
+        def __init__(self):
+            self.keys = []
+            self.buttons = []
+
+        def keyUp(self, key):
+            self.keys.append(key)
+            if key == "ctrlleft":
+                raise RuntimeError("key already released")
+
+        def mouseUp(self, button):
+            self.buttons.append(button)
+
+    backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
+    backend._pyautogui = FakePyAutoGUI()
+    backend.release_all_inputs()
+    assert {"ctrlleft", "ctrlright", "altleft", "altright",
+            "shiftleft", "shiftright", "winleft", "winright",
+            "esc", "tab", "backspace", "delete"} <= set(backend._pyautogui.keys)
+    assert backend._pyautogui.buttons == ["left", "middle", "right"]
