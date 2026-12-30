@@ -242,20 +242,28 @@ class WindowsDesktopBackend:
         return int(size.width), int(size.height)
 
     def click(self, x, y):
+        self._raise_if_task_stopped()
         self._pyautogui.click(x=x, y=y)
+        self._raise_if_task_stopped()
 
     def press_key(self, key):
+        self._raise_if_task_stopped()
         if "+" in key:
             modifiers, final_key = key.split("+", 1)
             self._pyautogui.hotkey(modifiers, final_key)
         else:
             self._pyautogui.press(key)
+        self._raise_if_task_stopped()
 
     def move_mouse(self, x, y):
+        self._raise_if_task_stopped()
         self._pyautogui.moveTo(x=x, y=y)
+        self._raise_if_task_stopped()
 
     def double_click(self, x, y):
+        self._raise_if_task_stopped()
         self._pyautogui.doubleClick(x=x, y=y, interval=0.08)
+        self._raise_if_task_stopped()
 
     def bind_task_session(self, task_session):
         """Attach the task's cancellation signal to interruptible backend work."""
@@ -275,10 +283,13 @@ class WindowsDesktopBackend:
 
         steps = max(1, min(100, int(duration / 0.02) + 1))
         self._raise_if_task_stopped()
-        self._pyautogui.moveTo(x=start_x, y=start_y)
-        self._pyautogui.mouseDown(button="left")
         started = time.monotonic()
         try:
+            self._raise_if_task_stopped()
+            self._pyautogui.moveTo(x=start_x, y=start_y)
+            self._raise_if_task_stopped()
+            self._pyautogui.mouseDown(button="left")
+            self._raise_if_task_stopped()
             for step in range(1, steps + 1):
                 self._raise_if_task_stopped()
                 session = getattr(self, "_task_session", None)
@@ -295,7 +306,12 @@ class WindowsDesktopBackend:
                     time.sleep(min(0.02, remaining))
             self._raise_if_task_stopped()
         finally:
-            self._pyautogui.mouseUp(button="left")
+            # Cleanup must not mask the cancellation or device error that
+            # caused the drag to stop; always make a best-effort mouse release.
+            try:
+                self._pyautogui.mouseUp(button="left")
+            except Exception:
+                pass
 
     def list_windows(self, limit=30):
         try:
@@ -390,7 +406,9 @@ class WindowsDesktopBackend:
             return None
 
     def type_text(self, value):
+        self._raise_if_task_stopped()
         self._pyautogui.write(value, interval=0.01)
+        self._raise_if_task_stopped()
 
     def _active_controls(self):
         """Return active-window controls with UIA labels and safe geometry only."""
@@ -543,9 +561,11 @@ class WindowsDesktopBackend:
             raise DesktopControlError("Windows UI Automation could not complete and verify the requested control operation.") from exc
 
     def open_url(self, url):
+        self._raise_if_task_stopped()
         try:
             opened = webbrowser.open(url, new=2, autoraise=True)
         except Exception as exc:
             raise DesktopControlError("Could not open the URL in the default browser.") from exc
         if not opened:
             raise DesktopControlError("The default browser did not accept the URL.")
+        self._raise_if_task_stopped()

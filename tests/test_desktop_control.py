@@ -643,3 +643,127 @@ def test_windows_backend_window_listing_checks_stop_after_final_window():
 
     with pytest.raises(TaskCancelledError, match="user_cancelled"):
         backend.list_windows()
+
+
+@pytest.mark.parametrize("method,args", [
+    ("click", (10, 20)),
+    ("press_key", ("enter",)),
+    ("move_mouse", (10, 20)),
+    ("double_click", (10, 20)),
+    ("type_text", ("ordinary text",)),
+    ("open_url", ("https://example.com",)),
+])
+def test_windows_backend_discrete_action_checks_stop_after_device_action(
+    method, args, monkeypatch
+):
+    from manisha.core.desktop_control import WindowsDesktopBackend
+    from manisha.core.task_session import TaskCancelledError, TaskSession
+
+    session = TaskSession()
+    calls = []
+
+    class FakePyAutoGUI:
+        def click(self, **kwargs): calls.append(("click", kwargs)); session.stop("emergency_stop")
+        def press(self, key): calls.append(("press", key)); session.stop("emergency_stop")
+        def moveTo(self, **kwargs): calls.append(("moveTo", kwargs)); session.stop("emergency_stop")
+        def doubleClick(self, **kwargs): calls.append(("doubleClick", kwargs)); session.stop("emergency_stop")
+        def write(self, value, **kwargs): calls.append(("write", value)); session.stop("emergency_stop")
+
+    backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
+    backend._pyautogui = FakePyAutoGUI()
+    backend.bind_task_session(session)
+    if method == "open_url":
+        def open_browser(*args, **kwargs):
+            calls.append(("open_url", args[0]))
+            session.stop("emergency_stop")
+            return True
+        monkeypatch.setattr("manisha.core.desktop_control.webbrowser.open", open_browser)
+
+    with pytest.raises(TaskCancelledError, match="emergency_stop"):
+        getattr(backend, method)(*args)
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("method,args", [
+    ("click", (10, 20)),
+    ("press_key", ("enter",)),
+    ("move_mouse", (10, 20)),
+    ("double_click", (10, 20)),
+    ("type_text", ("ordinary text",)),
+    ("open_url", ("https://example.com",)),
+])
+def test_windows_backend_discrete_action_checks_stop_before_device_action(
+    method, args, monkeypatch
+):
+    from manisha.core.desktop_control import WindowsDesktopBackend
+    from manisha.core.task_session import TaskCancelledError, TaskSession
+
+    session = TaskSession()
+    session.stop("user_cancelled")
+    calls = []
+
+    class FakePyAutoGUI:
+        def __getattr__(self, name):
+            def record(*args, **kwargs):
+                calls.append((name, args, kwargs))
+            return record
+
+    backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
+    backend._pyautogui = FakePyAutoGUI()
+    backend.bind_task_session(session)
+    if method == "open_url":
+        monkeypatch.setattr(
+            "manisha.core.desktop_control.webbrowser.open",
+            lambda *args, **kwargs: calls.append(("open_url", args, kwargs)) or True,
+        )
+
+    with pytest.raises(TaskCancelledError, match="user_cancelled"):
+        getattr(backend, method)(*args)
+    assert calls == []
+
+
+def test_windows_backend_drag_releases_mouse_when_mouse_down_raises():
+    from manisha.core.desktop_control import WindowsDesktopBackend
+
+    class FakePyAutoGUI:
+        def __init__(self):
+            self.calls = []
+        def moveTo(self, **kwargs):
+            self.calls.append(("move", kwargs))
+        def mouseDown(self, button):
+            self.calls.append(("down", button))
+            raise RuntimeError("mouse device failed")
+        def mouseUp(self, button):
+            self.calls.append(("up", button))
+
+    backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
+    backend._pyautogui = FakePyAutoGUI()
+
+    with pytest.raises(RuntimeError, match="mouse device failed"):
+        backend.drag(0, 0, 100, 100, 0.1)
+    assert backend._pyautogui.calls == [
+        ("move", {"x": 0, "y": 0}),
+        ("down", "left"),
+        ("up", "left"),
+    ]
+
+
+def test_windows_backend_drag_cleanup_does_not_mask_emergency_stop():
+    from manisha.core.desktop_control import WindowsDesktopBackend
+    from manisha.core.task_session import TaskCancelledError, TaskSession
+
+    class FakePyAutoGUI:
+        def moveTo(self, **kwargs):
+            pass
+        def mouseDown(self, button):
+            session.stop("emergency_stop")
+        def mouseUp(self, button):
+            raise RuntimeError("mouse release device error")
+
+    session = TaskSession()
+    backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
+    backend._pyautogui = FakePyAutoGUI()
+    backend.bind_task_session(session)
+
+    with pytest.raises(TaskCancelledError, match="emergency_stop"):
+        backend.drag(0, 0, 100, 100, 0.1)
