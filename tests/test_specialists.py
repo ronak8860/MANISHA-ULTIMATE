@@ -95,7 +95,7 @@ def test_team_runs_independent_specialists_in_parallel_then_requests_qa_review(m
 
 
 @pytest.mark.parametrize("roles", [
-    [], ["qa"], ["research", "research"], ["shell"], ["research", "coding", "excel", "business"],
+    [], ["qa"], ["research", "research"], ["shell"], [["research"]], ["research", "coding", "excel", "business"],
 ])
 def test_team_rejects_empty_duplicate_qa_unknown_or_excess_roles(monkeypatch, roles):
     monkeypatch.setattr("manisha.core.specialists.chat_completion", lambda *a, **k: "ok")
@@ -132,3 +132,19 @@ def test_team_rejects_unbounded_context_and_task(monkeypatch):
     with pytest.raises(ValueError):
         registry.call("specialist.team", {"task": "valid", "context": "x" * 12001,
                                           "specialists": ["research"]}, autonomy_level=1)
+
+
+
+def test_team_marks_output_partial_when_final_qa_fails(monkeypatch):
+    def fake_chat(settings, key, messages, timeout=45):
+        if "Quality Engineer" in messages[0]["content"]:
+            raise RuntimeError("review service unavailable")
+        return "Agent result."
+    monkeypatch.setattr("manisha.core.specialists.chat_completion", fake_chat)
+    registry = register_specialist_tools(ToolRegistry(), {"model": "test"}, "key")
+    result = registry.call("specialist.team", {
+        "task": "Review a release", "specialists": ["coding"],
+    }, autonomy_level=1)
+    assert result["status"] == "success"
+    assert result["result"]["status"] == "partial"
+    assert result["result"]["qa_review"]["status"] == "failed"
