@@ -35,3 +35,12 @@ AI Chat exposes four deterministic scenario tools:
 - `operations.simulate_process_improvement`: baseline/proposed processing time and time saved.
 
 All calculations use explicit user-supplied assumptions. They do not read or modify production inventory, staff schedules, shipments, carrier status or warehouse systems. They are planning estimates, not forecasts calibrated against live operational data.
+
+## Additional verified implementation scope
+
+- A deterministic Decimal calculator is available to AI chat through the normal permission-gated tool registry. Its AST evaluator allows bounded arithmetic and selected math functions only; it never executes Python source.
+- Specialist task/context and returned analysis text pass through conservative secret-pattern redaction before provider transmission or return to the main agent.
+- The optional C++ native library computes bounded RGB luminance statistics from a downscaled sample of an explicitly consented screenshot. Native failure preserves the original Python/Pillow preview path.
+- Packaged Windows builds include Tesseract with English and Hindi language data; actual OCR quality must still be smoke-tested on a clean Windows device.
+
+These features remain subject to the exact-head Windows CI and clean-device release gates. External services such as Uniware, GeM, email and calendar require separately configured supported integrations and credentials.

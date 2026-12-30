@@ -1667,7 +1667,10 @@ class App:
         self._heading("Skill Library", "Capability status is shown honestly; unavailable skills are not simulated.")
         items = [
             ("Task management", "IMPLEMENTED", GREEN),
+            ("Math calculator · bounded Decimal arithmetic", "IMPLEMENTED", GREEN),
             ("Excel read / exact-cell formula / fill / chart", "IMPLEMENTED · OUTPUT COPY", GREEN),
+            ("Native C++ screen analysis", "PARTIAL · CI VERIFYING", "#e8b86b"),
+            ("English / Hindi OCR", "PARTIAL · WINDOWS BUNDLE", "#e8b86b"),
             ("Cloud AI chat", "NEEDS CONFIGURATION", "#e8b86b"),
             ("Wake word and offline speech", "PARTIALLY IMPLEMENTED", "#e8b86b"),
             ("Browser accessible-control automation", "PARTIALLY IMPLEMENTED · WINDOWS TEST PENDING", "#e8b86b"),
