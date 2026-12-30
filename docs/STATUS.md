@@ -132,3 +132,11 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Added regression tests for timeout edge cases, unsafe limits, bounded response reads, and private HTTP error payload suppression. Test commits: `4f19547d9969e9259a98243325cd324a79088e11`, `d677f9da6df0fadeba9bc7a1446318e014ce0391`, `452db4454139d4385e4aa0e81e5fa08196f2d030`, `a9f53f20c4976298d67b5388b766845fce8cef47`.
 - Implementation commits: `31ac3b853a4d3e831f2a38214bfca0ee56f194e6`, `452db4454139d4385e4aa0e81e5fa08196f2d030`.
 - Automated test execution is pending: recent GitHub Actions jobs fail with runner ID 0 and no executed steps. These tests are not yet claimed as passed.
+
+
+## File-to-model secret scrubbing — 2026-12-30
+
+- Extended FileTools.read_text_file() redaction to cover AWS access-key IDs, Google API keys, Stripe live/test secret and restricted keys, and PEM private-key blocks, complementing existing assignment, bearer, GitHub, Slack, and OTP filters.
+- Added parametrized regression tests confirming these credential families are removed before file text can enter assistant context.
+- Test commit: 13e375f7a28abc1c9d0ecccd9450f07928694a1e; implementation commit: 9b87a3c691f60b8c5cbfc0019fb12861f1a11e73.
+- Verification remains pending while GitHub Actions jobs fail before runner allocation; no new test result is claimed.
