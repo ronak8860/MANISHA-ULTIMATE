@@ -92,3 +92,18 @@ def test_existing_valid_model_skips_network(tmp_path, monkeypatch):
         lambda *args, **kwargs: pytest.fail("network should not be used"),
     )
     assert download_and_install_model("english", tmp_path) == model_dir
+
+
+def test_invalid_existing_model_directory_is_preserved_and_not_replaced(tmp_path, monkeypatch):
+    model_id = MODEL_CATALOG["hindi"]["model_id"]
+    target = tmp_path / model_id
+    target.mkdir()
+    marker = target / "user-data.txt"
+    marker.write_text("preserve", encoding="utf-8")
+    monkeypatch.setattr(
+        "urllib.request.urlopen",
+        lambda *args, **kwargs: pytest.fail("must not download over an existing directory"),
+    )
+    with pytest.raises(FileExistsError, match="already exists"):
+        download_and_install_model("hindi", tmp_path)
+    assert marker.read_text(encoding="utf-8") == "preserve"

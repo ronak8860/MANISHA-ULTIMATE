@@ -66,6 +66,11 @@ def download_and_install_model(language, destination, progress=None):
     target = root / spec["model_id"]
     if is_valid_model(target):
         return target
+    if target.exists():
+        raise FileExistsError(
+            "An incomplete voice model folder already exists. Rename or move it "
+            "manually before downloading a fresh model; MANISHA will not delete it."
+        )
 
     request = urllib.request.Request(
         spec["url"], headers={"User-Agent": "MANISHA-Voice-Model-Setup/1.0"}
@@ -123,7 +128,6 @@ def download_and_install_model(language, destination, progress=None):
         staged_model = staging / spec["model_id"]
         if not is_valid_model(staged_model):
             raise ValueError("Downloaded archive is missing required Vosk model files.")
-        if target.exists():
-            shutil.rmtree(target)
+        # Never delete or replace a pre-existing folder.
         os.replace(staged_model, target)
     return target
