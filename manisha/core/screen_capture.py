@@ -113,7 +113,7 @@ def capture_active_window(*, consent=False, window_provider=None, image_grabber=
             image_grabber = lambda **kwargs: ImageGrab.grab(**kwargs)
         captured = capture_screen(
             consent=True,
-            image_grabber=lambda: image_grabber(bbox=bounds, all_screens=True),
+            image_grabber=lambda: image_grabber(bbox=bounds),
         )
         captured["capture_scope"] = "active_window"
         captured["window_bounds"] = list(bounds)
