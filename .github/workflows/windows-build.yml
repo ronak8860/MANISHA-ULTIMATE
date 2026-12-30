@@ -28,4 +28,9 @@ jobs:
           $hash = (Get-FileHash release/MANISHA_Setup.exe -Algorithm SHA256).Hash.ToLower()
           Set-Content -Path release/MANISHA_Setup.exe.sha256 -Value "$hash  MANISHA_Setup.exe" -Encoding ascii
       - uses: actions/upload-artifact@v4
-        with:\n          name: MANISHA-Windows-Installer\n          path: |\n            release/MANISHA_Setup.exe\n            release/MANISHA-SBOM.json\n            release/MANISHA_Setup.exe.sha256
+        with:
+          name: MANISHA-Windows-Installer
+          path: |
+            release/MANISHA_Setup.exe
+            release/MANISHA-SBOM.json
+            release/MANISHA_Setup.exe.sha256
