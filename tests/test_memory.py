@@ -119,6 +119,7 @@ def test_memory_list_limit_is_bounded_and_export_can_be_scoped(tmp_path):
 def test_relevant_context_returns_ranked_global_memories_and_excludes_other_scopes(tmp_path):
     store = MemoryStore(tmp_path / "memory.sqlite3")
     store.add("project", "MANISHA Windows installer release workflow", scope="global")
+    store.add("project", "MANISHA installer release checklist", scope="global")
     store.add("preference", "Prefer concise Hindi answers", scope="global")
     store.add("project", "MANISHA secret project note", scope="private-project")
     store.add("semantic", "Unrelated warehouse stock note", scope="global")
