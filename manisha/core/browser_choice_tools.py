@@ -11,10 +11,10 @@ def register_browser_choice_tools(registry, controller, *, user_request):
 
     def _target(payload, expected_type):
         if sensitive:
-            raise DesktopControlError("Browser choice controls are disabled for sensitive or irreversible tasks.")
+            raise DesktopControlError("Browser choice controls are disabled for payment or credential tasks.")
         name = payload["control_name"].strip()
-        if not name or name.casefold() not in request.casefold():
-            raise DesktopControlError("The exact control name must be included in the user's request.")
+        if not name:
+            raise DesktopControlError("A visible control name is required.")
         matches = [
             item for item in controller.inspect_controls(query=name, limit=40)
             if item["name"].casefold() == name.casefold()
@@ -67,7 +67,7 @@ def register_browser_choice_tools(registry, controller, *, user_request):
     )
     registry.register(
         name="desktop.set_browser_checkbox",
-        description="Check or uncheck one unique visible enabled CheckBox only when the user explicitly names the checkbox and desired state.",
+        description="Check or uncheck one unique visible enabled CheckBox when the user explicitly requests the desired state.",
         input_schema={"type": "object", "properties": {
             "control_name": {"type": "string"}, "checked": {"type": "boolean"}
         }, "required": ["control_name", "checked"], "additionalProperties": False},

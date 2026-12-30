@@ -96,7 +96,7 @@ def test_radio_selection_requires_exact_named_option():
 
 def test_non_payment_task_can_use_visible_choice_controls_without_repeat_approval():
     registry, backend, session = make_registry(
-        "Delete the old draft and select English in the Language dropdown."
+        "Delete the old draft and choose English."
     )
     result = call(registry, "desktop.select_browser_option",
                   {"control_name": "Language", "option": "English"}, session)

@@ -1,7 +1,9 @@
-"""Bounded local file helpers with no delete or overwrite operation."""
+"""Bounded local file helpers with reversible quarantine and no overwrite operation."""
 from pathlib import Path
+import json
 import re
 import shutil
+import uuid
 
 SENSITIVE_FILE_NAMES = {
     ".env", ".env.local", ".env.production", "credentials",
@@ -124,3 +126,121 @@ class FileTools:
                     pass
             raise
         return str(destination_path)
+
+
+    @staticmethod
+    def quarantine_file(path, recovery_dir):
+        """Move one regular non-secret file into a recoverable local vault."""
+        source = Path(path)
+        recovery = Path(recovery_dir)
+        if source.is_symlink() or not source.is_file():
+            raise ValueError("Path must be an existing regular file, not a symbolic link.")
+        if _is_sensitive_file(source):
+            raise PermissionError("Credential and private-key files cannot be quarantined by MANISHA.")
+        if source.stat().st_size > MAX_COPY_BYTES:
+            raise ValueError(f"File exceeds the {MAX_COPY_BYTES}-byte recovery limit.")
+        if recovery.is_symlink():
+            raise ValueError("Recovery folder cannot be a symbolic link.")
+        recovery.mkdir(parents=True, exist_ok=True)
+        if not recovery.is_dir():
+            raise ValueError("Recovery path must be a directory.")
+        source_resolved = source.resolve()
+        recovery_resolved = recovery.resolve()
+        if source_resolved == recovery_resolved or recovery_resolved in source_resolved.parents:
+            raise ValueError("A file already inside the recovery folder cannot be quarantined again.")
+
+        token = uuid.uuid4().hex
+        stored = recovery / f"{token}.data"
+        manifest = recovery / f"{token}.json"
+        original = str(source_resolved)
+        shutil.move(str(source), str(stored))
+        try:
+            with manifest.open("x", encoding="utf-8") as stream:
+                json.dump({
+                    "token": token,
+                    "original_path": original,
+                    "original_name": source.name,
+                    "stored_name": stored.name,
+                }, stream, ensure_ascii=False)
+        except Exception:
+            try:
+                shutil.move(str(stored), str(source))
+            finally:
+                manifest.unlink(missing_ok=True)
+            raise
+        return {
+            "token": token,
+            "original_path": original,
+            "quarantine_path": str(stored),
+        }
+
+    @staticmethod
+    def list_recovery(recovery_dir, max_entries=200):
+        """List recoverable file metadata without reading file contents."""
+        if isinstance(max_entries, bool) or not isinstance(max_entries, int) or not 1 <= max_entries <= 500:
+            raise ValueError("Recovery listing limit must be between 1 and 500.")
+        recovery = Path(recovery_dir)
+        if recovery.is_symlink() or not recovery.is_dir():
+            if not recovery.exists():
+                return []
+            raise ValueError("Recovery folder must be a directory, not a symbolic link.")
+        entries = []
+        for manifest in sorted(recovery.glob("*.json"), key=lambda item: item.name)[:max_entries]:
+            if manifest.is_symlink() or not manifest.is_file():
+                continue
+            try:
+                record = json.loads(manifest.read_text(encoding="utf-8"))
+                token = record.get("token")
+                stored = recovery / record.get("stored_name", "")
+                if (not isinstance(token, str) or not re.fullmatch(r"[0-9a-f]{32}", token)
+                        or stored.name != f"{token}.data" or stored.is_symlink() or not stored.is_file()):
+                    continue
+                entries.append({
+                    "token": token,
+                    "original_name": str(record.get("original_name", ""))[:255],
+                    "original_path": str(record.get("original_path", ""))[:1024],
+                    "size_bytes": stored.stat().st_size,
+                })
+            except (OSError, ValueError, TypeError):
+                continue
+        return entries
+
+    @staticmethod
+    def restore_file(token, recovery_dir):
+        """Restore a quarantined file to its original path without overwriting."""
+        if not isinstance(token, str) or not re.fullmatch(r"[0-9a-f]{32}", token):
+            raise ValueError("Recovery token is invalid.")
+        recovery = Path(recovery_dir)
+        if recovery.is_symlink() or not recovery.is_dir():
+            raise ValueError("Recovery folder is unavailable or unsafe.")
+        manifest = recovery / f"{token}.json"
+        stored = recovery / f"{token}.data"
+        if manifest.is_symlink() or stored.is_symlink() or not manifest.is_file() or not stored.is_file():
+            raise FileNotFoundError("Recovery item was not found.")
+        record = json.loads(manifest.read_text(encoding="utf-8"))
+        if (record.get("token") != token or record.get("stored_name") != stored.name
+                or not isinstance(record.get("original_path"), str)):
+            raise ValueError("Recovery metadata is invalid.")
+        destination = Path(record["original_path"])
+        if not destination.is_absolute() or destination.name != record.get("original_name"):
+            raise ValueError("Original destination metadata is invalid.")
+        if destination.parent.is_symlink() or not destination.parent.is_dir():
+            raise ValueError("Original parent folder is unavailable or unsafe.")
+        if destination.exists() or destination.is_symlink():
+            raise FileExistsError("Original destination already exists; MANISHA will not overwrite it.")
+        if stored.stat().st_size > MAX_COPY_BYTES:
+            raise ValueError(f"Recovery file exceeds the {MAX_COPY_BYTES}-byte restore limit.")
+        created = False
+        try:
+            with stored.open("rb") as source_stream, destination.open("xb") as target_stream:
+                created = True
+                shutil.copyfileobj(source_stream, target_stream, length=1024 * 1024)
+                target_stream.flush()
+            shutil.copystat(stored, destination, follow_symlinks=False)
+            stored.unlink()
+            manifest.unlink()
+        except Exception:
+            if created:
+                destination.unlink(missing_ok=True)
+            raise
+        return str(destination)

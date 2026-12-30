@@ -491,6 +491,37 @@ class App:
             handler=lambda payload: FileTools.copy_file(payload["source"], payload["destination"]),
         )
         registry.register(
+            name="files.quarantine",
+            description="Move one regular non-secret file to MANISHA's local recovery vault. This is a reversible delete; directories and credentials are never touched.",
+            input_schema={
+                "type": "object",
+                "properties": {"path": {"type": "string", "description": "Exact file path explicitly supplied by the user."}},
+                "required": ["path"],
+                "additionalProperties": False,
+            },
+            action={"kind": "write", "scope": "local", "reversible": True},
+            handler=lambda payload: FileTools.quarantine_file(payload["path"], APP_DIR / "recovery"),
+        )
+        registry.register(
+            name="files.list_recovery",
+            description="List recoverable files in MANISHA's local recovery vault without reading their contents.",
+            input_schema={"type": "object", "properties": {}, "required": [], "additionalProperties": False},
+            action={"kind": "read", "scope": "local"},
+            handler=lambda payload: FileTools.list_recovery(APP_DIR / "recovery"),
+        )
+        registry.register(
+            name="files.restore",
+            description="Restore one file from MANISHA's recovery vault to its original path. Never overwrites an existing destination.",
+            input_schema={
+                "type": "object",
+                "properties": {"token": {"type": "string", "description": "Exact recovery token returned by files.quarantine or files.list_recovery."}},
+                "required": ["token"],
+                "additionalProperties": False,
+            },
+            action={"kind": "write", "scope": "local", "reversible": True},
+            handler=lambda payload: FileTools.restore_file(payload["token"], APP_DIR / "recovery"),
+        )
+        registry.register(
             name="inventory.simulate_replenishment",
             description="Run a read-only inventory replenishment scenario using supplied stock, daily demand, lead time, safety stock and review period. Never changes production data.",
             input_schema={
