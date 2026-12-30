@@ -178,3 +178,26 @@ def test_listener_stop_is_idempotent_and_reports_stream_cleanup_errors():
     assert listener.last_error == "Audio stream close failed: RuntimeError"
     listener.stop()
     assert listener.last_error == "Audio stream close failed: RuntimeError"
+
+
+def test_audio_queue_rejects_oversized_chunks_before_copying():
+    listener = VoskWakeWordListener("unused-model", lambda: None)
+    assert listener._enqueue_audio(b"x" * 65537) is False
+    assert listener._audio.qsize() == 0
+    assert listener.last_error == "Audio chunk exceeded the supported size."
+
+
+def test_audio_queue_drops_oldest_chunk_when_full_without_growing():
+    listener = VoskWakeWordListener("unused-model", lambda: None)
+    for index in range(20):
+        assert listener._enqueue_audio(bytes([index])) is True
+    assert listener._enqueue_audio(b"newest") is True
+    assert listener._audio.qsize() == 20
+    assert listener._audio.get_nowait() == bytes([1])
+
+
+def test_audio_queue_ignores_chunks_after_stop():
+    listener = VoskWakeWordListener("unused-model", lambda: None)
+    listener._stop.set()
+    assert listener._enqueue_audio(b"audio") is False
+    assert listener._audio.empty()
