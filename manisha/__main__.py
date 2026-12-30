@@ -6,7 +6,7 @@ from pathlib import Path
 from io import BytesIO
 
 from manisha.core.config import APP_DIR, DB_PATH
-from manisha.core.backup import create_database_backup, verify_database_integrity
+from manisha.core.backup import (\n    create_database_backup, verify_database_integrity, restore_database_backup,\n)
 from manisha.core.tasks import TaskStore
 from manisha.core.missions import MissionStore, InvalidMissionTransition
 from manisha.core.orchestration import register_mission_tools
@@ -182,7 +182,7 @@ class App:
         self.workbook_label = self._label(panel, self.active_workbook or "No workbook selected", 10, TEXT)
         self.workbook_label.pack(anchor="w", pady=(8, 14))
         self._button(panel, "Choose Excel workbook", self.choose_workbook, True).pack(anchor="w")
-        self._label(self.content, "In AI Chat: read sheets/ranges, write formulas to the exact cell you name, fill formulas into an exact range, and create charts. Edits require Full Control Mode and are saved to a new _MANISHA copy; the original stays unchanged. Native Excel PivotTables are not yet implemented.", 9, MUTED).pack(anchor="w", pady=16)
+        self._label(self.content, "In AI Chat: inspect ranges, write formulas, create charts and native PivotTables. Native PivotTables require Microsoft Excel desktop on Windows. Edits are saved to a new _MANISHA copy; the original stays unchanged.", 9, MUTED).pack(anchor="w", pady=16)
 
     def choose_workbook(self):
         selected = filedialog.askopenfilename(
@@ -1272,6 +1272,48 @@ class App:
         self._button(
             backup_actions, "Verify existing backup", self._verify_database_backup
         ).pack(side="left", padx=(8, 0))
+        self._button(
+            backup_actions, "Restore to new file", self._restore_database_backup
+        ).pack(side="left", padx=(8, 0))
+
+    def _restore_database_backup(self):
+        selected = filedialog.askopenfilename(
+            title="Select a MANISHA SQLite backup to restore",
+            filetypes=[("SQLite database", "*.sqlite3 *.db"), ("All files", "*.*")],
+        )
+        if not selected:
+            return
+        destination = filedialog.asksaveasfilename(
+            title="Restore backup to a NEW database file",
+            defaultextension=".sqlite3",
+            filetypes=[("SQLite database", "*.sqlite3"), ("All files", "*.*")],
+        )
+        if not destination:
+            return
+        if Path(destination).resolve() == DB_PATH.resolve():
+            messagebox.showerror(
+                "Restore blocked",
+                "Recovery cannot overwrite the active MANISHA database. Choose a new filename.",
+            )
+            return
+        if not messagebox.askyesno(
+            "Restore to a new file",
+            "MANISHA will verify the backup and create a separate recovered database file. "
+            "The active database and existing files will not be changed. Continue?",
+            default="no",
+        ):
+            return
+        try:
+            result = restore_database_backup(selected, destination)
+            messagebox.showinfo(
+                "Recovery copy created",
+                f"Verified recovery copy created:\\n{result['path']}\\n"
+                f"Size: {result['size_bytes']} bytes\\nIntegrity: {result['integrity']}\\n\\n"
+                "The active database was not replaced.",
+            )
+            self.status.configure(text="● BACKUP RECOVERY COPY VERIFIED", fg=GREEN)
+        except (OSError, ValueError, RuntimeError) as exc:
+            messagebox.showerror("Backup restore", str(exc))
 
     def _verify_database_backup(self):
         selected = filedialog.askopenfilename(
