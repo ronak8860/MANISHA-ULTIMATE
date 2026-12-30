@@ -150,3 +150,11 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Added 22 parametrized/regression cases across provider-secret rejection, finite confidence validation, expiry-visibility flag typing, and update atomicity. PEM fixtures include actual multiline key blocks.
 - Test commits: d3b1b4660e67b64ea27321e64ee7444deee81f0e and 83f70dacf093004c8d73a34cf0cd35bc6a291548. Implementation commits: e02f52f01e5a87a1029a974b01d23296b69d752c, ca66bbb9d71f9020aef7ec1f93e2a3bd65d2a18c, ab93572656c3cd3755a92e944eec92666e21d56e.
 - Automated execution is pending because the latest GitHub Actions runner allocation issue remains unresolved. These new tests have not been reported as passing.
+
+## Mission result storage bounds — 2026-12-31
+
+- MissionStore now caps serialized step results at 64 KiB before opening a database transaction. This prevents direct store callers from persisting unbounded result payloads even when they bypass the MissionRunner's existing 16 KiB result sanitizer.
+- Oversized results are rejected before changing the step from RUNNING, preserving the original execution state for safe handling.
+- Added regression tests for rejection without state mutation and acceptance of a result at the encoded size boundary.
+- Test-first commit: `954c6695608e7cac0701acdacb3fa4eaa525d5ef`; implementation commit: `61de00615fe91b55e00fa38e00aba24a69fbc801`.
+- Automated execution remains pending because the latest known GitHub Actions failure occurred before runner assignment. These tests are not claimed as passed.
