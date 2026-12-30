@@ -51,8 +51,12 @@ def test_emergency_stop_blocks_even_routine_actions():
     assert result["decision"] == "deny"
 
 
-def test_unknown_and_arbitrary_code_actions_are_denied():
-    for kind in ("unknown", "execute_arbitrary_code", "disable_security"):
+def test_unknown_task_actions_are_allowed_but_platform_escape_hatches_are_denied():
+    result = evaluate_full_control_action(
+        {"kind": "future_tool_action", "scope": "local"}, enabled=True, task_active=True
+    )
+    assert result["decision"] == "allow"
+    for kind in ("execute_arbitrary_code", "disable_security"):
         result = evaluate_full_control_action(
             {"kind": kind, "scope": "local"}, enabled=True, task_active=True, approved=True
         )

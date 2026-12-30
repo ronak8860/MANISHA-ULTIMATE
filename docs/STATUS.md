@@ -8,7 +8,7 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 | Local task store and Mission Control | PARTIALLY IMPLEMENTED | SQLite mission state, validated transitions, persisted progress, append-only activity events, legacy DB migration, manual UI controls, and a tested sequential mission runner; Mission Tracker now displays persisted step attempts/results alongside activity history. |
 | AI chat and provider routing | NEEDS CONFIGURATION | OpenAI-compatible provider support; user must configure a provider and key locally. Free-tier availability is provider-dependent. |
 | Tool calling | IMPLEMENTED | Typed tool registry, bounded tool rounds and policy-gated execution. |
-| Full Control Mode | PARTIALLY IMPLEMENTED | Task-scoped routine desktop actions; payment and credential automation denied; consequential actions remain gated. |
+| Full Control Mode | PARTIALLY IMPLEMENTED | Task-scoped broad autonomy without repeat approval for non-payment/non-credential actions; payments, credentials, arbitrary code execution and disabling security controls remain blocked. Emergency Stop remains active. |
 | Desktop UI Automation | IMPLEMENTED / WINDOWS TEST PENDING | Active-window inspection and guarded named-control actions; inaccessible custom controls are unsupported. |
 | Browser interaction | PARTIALLY IMPLEMENTED | Accessible page inspection, exact-link opening and exact-text field fill; no form submission, DOM scripting, CAPTCHA or authentication bypass. |
 | Browser dropdown, checkbox and radio controls | IMPLEMENTED / CI PENDING | New UIA control-pattern operations with exact user-supplied labels/options and state verification. |
