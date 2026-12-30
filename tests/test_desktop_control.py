@@ -389,3 +389,85 @@ def test_windows_backend_drag_stops_promptly_when_task_is_cancelled():
 
     assert len(backend._pyautogui.moves) < 26
     assert backend._pyautogui.buttons == [("down", "left"), ("up", "left")]
+
+def test_windows_backend_scroll_checks_emergency_stop_between_bounded_batches():
+    from manisha.core.desktop_control import WindowsDesktopBackend
+    from manisha.core.task_session import TaskCancelledError, TaskSession
+
+    class FakePyAutoGUI:
+        def __init__(self):
+            self.scrolls = []
+        def scroll(self, amount):
+            self.scrolls.append(amount)
+
+    backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
+    backend._pyautogui = FakePyAutoGUI()
+    session = TaskSession()
+    backend.bind_task_session(session)
+    waits = []
+    def stop_after_first_batch(timeout=None):
+        waits.append(timeout)
+        session.stop("emergency_stop")
+        return True
+    session.wait_for_stop = stop_after_first_batch
+
+    with pytest.raises(TaskCancelledError, match="emergency_stop"):
+        backend.scroll(35)
+
+    assert backend._pyautogui.scrolls == [10]
+    assert all(-10 <= value <= 10 for value in backend._pyautogui.scrolls)
+
+
+def test_windows_backend_window_enumeration_stops_when_task_is_cancelled():
+    from types import SimpleNamespace
+    from manisha.core.desktop_control import WindowsDesktopBackend
+    from manisha.core.task_session import TaskCancelledError, TaskSession
+
+    session = TaskSession()
+    class FakeWindow:
+        def __init__(self, title):
+            self.title = title
+            self.reads = 0
+        def window_text(self):
+            self.reads += 1
+            if self.title == "First":
+                session.stop("emergency_stop")
+            return self.title
+        def is_visible(self):
+            return True
+        def is_enabled(self):
+            return True
+
+    first, second = FakeWindow("First"), FakeWindow("Second")
+    backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
+    backend._desktop = lambda backend: SimpleNamespace(windows=lambda: [first, second])
+    backend.bind_task_session(session)
+
+    with pytest.raises(TaskCancelledError, match="emergency_stop"):
+        backend.list_windows()
+
+    assert first.reads == 1
+    assert second.reads == 0
+
+
+def test_windows_backend_control_inspection_propagates_cancellation():
+    from types import SimpleNamespace
+    from manisha.core.desktop_control import WindowsDesktopBackend
+    from manisha.core.task_session import TaskCancelledError, TaskSession
+
+    session = TaskSession()
+    class FakeControl:
+        element_info = SimpleNamespace(name="First", control_type="Button")
+        def is_visible(self):
+            session.stop("user_cancelled")
+            return True
+    window = FakeControl()
+    window.get_focus = lambda: None
+    window.descendants = lambda: [FakeControl()]
+    backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
+    backend._desktop = lambda backend: SimpleNamespace(get_active=lambda: window)
+    backend.bind_task_session(session)
+
+    with pytest.raises(TaskCancelledError, match="user_cancelled"):
+        backend.inspect_controls()
+

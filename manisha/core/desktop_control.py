@@ -9,6 +9,8 @@ import ipaddress
 import webbrowser
 from urllib.parse import urlsplit
 
+from manisha.core.task_session import TaskCancelledError
+
 
 class DesktopControlError(RuntimeError):
     """Raised when a desktop action is unsafe or unavailable."""
@@ -284,6 +286,7 @@ class WindowsDesktopBackend:
         try:
             result = []
             for window in self._desktop(backend="uia").windows():
+                self._raise_if_task_stopped()
                 try:
                     title = (window.window_text() or "").strip()
                     if not title or not window.is_visible():
@@ -295,6 +298,8 @@ class WindowsDesktopBackend:
                 except Exception:
                     continue
             return result
+        except TaskCancelledError:
+            raise
         except Exception as exc:
             raise DesktopControlError("Could not list visible Windows applications.") from exc
 
@@ -302,25 +307,39 @@ class WindowsDesktopBackend:
         try:
             matches = []
             for window in self._desktop(backend="uia").windows():
+                self._raise_if_task_stopped()
                 try:
                     if ((window.window_text() or "").strip().casefold() == title.casefold()
                             and window.is_visible() and window.is_enabled()):
                         matches.append(window)
                 except Exception:
                     continue
+            self._raise_if_task_stopped()
             if len(matches) != 1:
                 raise DesktopControlError("Window title changed or became ambiguous before activation.")
             matches[0].set_focus()
             active = self._desktop(backend="uia").get_active()
             if (active.window_text() or "").strip().casefold() != title.casefold():
                 raise DesktopControlError("Windows did not confirm the requested active window.")
-        except DesktopControlError:
+        except (DesktopControlError, TaskCancelledError):
             raise
         except Exception as exc:
             raise DesktopControlError("Could not activate the selected application window.") from exc
 
     def scroll(self, amount):
-        self._pyautogui.scroll(amount)
+        """Scroll in bounded wheel batches, checking task cancellation between them."""
+        session = getattr(self, "_task_session", None)
+        remaining = amount
+        while remaining:
+            self._raise_if_task_stopped()
+            chunk = max(-10, min(10, remaining))
+            self._pyautogui.scroll(chunk)
+            remaining -= chunk
+            if remaining:
+                wait_for_stop = getattr(session, "wait_for_stop", None)
+                if callable(wait_for_stop) and wait_for_stop(timeout=0.02):
+                    self._raise_if_task_stopped()
+        self._raise_if_task_stopped()
 
     def release_all_inputs(self):
         """Release common modifiers/keys and mouse buttons after task stop."""
@@ -361,6 +380,7 @@ class WindowsDesktopBackend:
             controls = [window] + window.descendants()
             result = []
             for control in controls:
+                self._raise_if_task_stopped()
                 try:
                     info = control.element_info
                     name = (info.name or "").strip()
@@ -380,6 +400,8 @@ class WindowsDesktopBackend:
                 except Exception:
                     continue
             return result, controls
+        except TaskCancelledError:
+            raise
         except Exception as exc:
             raise DesktopControlError("Could not inspect the active window with Windows UI Automation.") from exc
 
@@ -405,6 +427,7 @@ class WindowsDesktopBackend:
             window = self._desktop(backend="uia").get_active()
             live = []
             for control in [window] + window.descendants():
+                self._raise_if_task_stopped()
                 try:
                     if (control.element_info.name or "").strip().casefold() == name.casefold() and control.is_visible() and control.is_enabled():
                         live.append(control)
@@ -413,7 +436,7 @@ class WindowsDesktopBackend:
             if len(live) != 1:
                 raise DesktopControlError("Control changed or became ambiguous before clicking.")
             live[0].click_input()
-        except DesktopControlError:
+        except (DesktopControlError, TaskCancelledError):
             raise
         except Exception as exc:
             raise DesktopControlError("Could not click the selected UI Automation control.") from exc
@@ -423,6 +446,7 @@ class WindowsDesktopBackend:
         _, controls = self._active_controls()
         matches = []
         for control in controls:
+            self._raise_if_task_stopped()
             try:
                 info = control.element_info
                 if ((info.name or "").strip().casefold() == name.casefold()
@@ -432,6 +456,7 @@ class WindowsDesktopBackend:
                 continue
         if len(matches) != 1:
             raise DesktopControlError("Control changed or became ambiguous before operating.")
+        self._raise_if_task_stopped()
         control = matches[0]
         control_type = str(control.element_info.control_type or "").casefold()
         try:
