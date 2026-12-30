@@ -13,7 +13,16 @@ from pathlib import Path
 
 
 def _normalize_phrase(value):
-    return " ".join(re.findall(r"[a-z0-9\u0900-\u097f]+", str(value).casefold(), flags=re.UNICODE))
+    if not isinstance(value, str):
+        return ""
+    return " ".join(re.findall(r"[a-z0-9\\u0900-\\u097f]+", value.casefold(), flags=re.UNICODE))
+
+
+_MAX_WAKE_WORD_LENGTH = 128
+_MAX_TRANSCRIPT_LENGTH = 16384
+_MAX_ACTIVE_SECONDS = 3600
+_MIN_SAMPLE_RATE = 8000
+_MAX_SAMPLE_RATE = 48000
 
 
 def _wake_variants(wake_word):
@@ -57,7 +66,6 @@ class WakeWordSession:
             raise ValueError("Wake word must be non-empty text within the supported length.")
         if (isinstance(active_seconds, bool)
                 or not isinstance(active_seconds, (int, float))
-                or not math.isfinite(active_seconds)
                 or not 0 < active_seconds <= _MAX_ACTIVE_SECONDS):
             raise ValueError("Active duration must be finite and between 0 and 3600 seconds.")
         self.wake_word = wake_word
@@ -67,10 +75,15 @@ class WakeWordSession:
     @staticmethod
     def _clock_value(now):
         current = time.monotonic() if now is None else now
-        if (isinstance(current, bool) or not isinstance(current, (int, float))
-                or not math.isfinite(current)):
+        if isinstance(current, bool) or not isinstance(current, (int, float)):
             raise ValueError("Clock value must be a finite number.")
-        return float(current)
+        try:
+            current = float(current)
+        except (OverflowError, ValueError) as exc:
+            raise ValueError("Clock value must be a finite number.") from exc
+        if not math.isfinite(current):
+            raise ValueError("Clock value must be a finite number.")
+        return current
 
     def is_awake(self, now=None):
         return self._clock_value(now) < self._awake_until
@@ -197,6 +210,10 @@ class VoskWakeWordListener:
                 self._stop.set()
                 self._stream = None
                 self._thread = None
+                try:
+                    stream.stop()
+                except Exception:
+                    pass
                 try:
                     stream.close()
                 except Exception:
