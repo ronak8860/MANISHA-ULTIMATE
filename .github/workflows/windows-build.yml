@@ -34,15 +34,19 @@ jobs:
       - name: Install and stage bundled Tesseract OCR
         shell: pwsh
         run: |
-          choco install tesseract --no-progress -y
+          choco install tesseract --version=5.5.3.20260724 --no-progress -y
           $source = Join-Path $env:ProgramFiles 'Tesseract-OCR'
           if (!(Test-Path (Join-Path $source 'tesseract.exe'))) { throw "Tesseract installation was not found." }
           New-Item -ItemType Directory -Force release/tesseract | Out-Null
           Copy-Item (Join-Path $source '*') release/tesseract -Recurse -Force
           $tessdata = 'release/tesseract/tessdata'
           if (!(Test-Path "$tessdata/eng.traineddata")) { throw "English Tesseract language data is missing." }
-          Invoke-WebRequest 'https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/main/hin.traineddata' -OutFile "$tessdata/hin.traineddata"
-          if (!(Test-Path "$tessdata/hin.traineddata") -or (Get-Item "$tessdata/hin.traineddata").Length -lt 1000000) { throw "Hindi Tesseract language data is missing or truncated." }
+          # Immutable tessdata_best commit; verify the downloaded Git blob object ID.
+          $modelUrl = 'https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/09e43262466eae95f1b772ab3289eccddede2dd5/hin.traineddata'
+          Invoke-WebRequest $modelUrl -OutFile "$tessdata/hin.traineddata"
+          if (!(Test-Path "$tessdata/hin.traineddata") -or (Get-Item "$tessdata/hin.traineddata").Length -ne 11895564) { throw "Hindi Tesseract language data size mismatch." }
+          $modelBlob = (git hash-object "$tessdata/hin.traineddata").Trim()
+          if ($modelBlob -ne 'bb1e1c2da68a2b56d74fdf49a9dd53e7198b3302') { throw "Hindi Tesseract language data integrity check failed." }
       - run: python -m pip install --upgrade pip pytest pyinstaller openpyxl keyring vosk sounddevice pyttsx3 pillow pyautogui pywinauto pypdf python-docx reportlab pytesseract
       - run: python -m pytest -q
       - name: Package Python app with native modules

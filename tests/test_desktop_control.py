@@ -325,3 +325,30 @@ def test_set_control_value_requires_nonempty_bounded_text_and_backend_verificati
     with pytest.raises(DesktopControlError):
         desktop.operate_control("Search", "set_value", "")
     assert len(backend.actions) == 1
+
+
+def test_emergency_stop_interrupts_long_text_entry_between_bounded_chunks():
+    from manisha.core.task_session import TaskCancelledError, TaskSession
+    backend = FakeBackend()
+    session = TaskSession()
+    desktop = DesktopController(backend, task_session=session, full_control_enabled=True)
+    original_type = backend.type_text
+    def stop_after_first_chunk(value):
+        original_type(value)
+        session.stop("emergency_stop")
+    backend.type_text = stop_after_first_chunk
+    with pytest.raises(TaskCancelledError, match="emergency_stop"):
+        desktop.type_text("x" * 100)
+    typed = [item[1] for item in backend.actions if item[0] == "type"]
+    assert typed == ["x" * 32]
+    assert ("release_all_inputs",) in backend.actions
+
+def test_cancelled_task_does_not_type_any_text():
+    from manisha.core.task_session import TaskCancelledError, TaskSession
+    backend = FakeBackend()
+    session = TaskSession()
+    desktop = DesktopController(backend, task_session=session, full_control_enabled=True)
+    session.stop("user_cancelled")
+    with pytest.raises(TaskCancelledError, match="user_cancelled"):
+        desktop.type_text("ordinary text")
+    assert not any(item[0] == "type" for item in backend.actions)

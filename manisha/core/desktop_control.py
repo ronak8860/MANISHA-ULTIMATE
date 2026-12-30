@@ -53,7 +53,12 @@ class DesktopController:
             raise DesktopControlError("Emergency Stop is active.")
         if not self.full_control_enabled:
             raise DesktopControlError("Full Control Mode is not enabled.")
-        if self.task_session is None or not self.task_session.is_active():
+        if self.task_session is None:
+            raise DesktopControlError("An active task session is required.")
+        cancellation_check = getattr(self.task_session, "raise_if_stopped", None)
+        if callable(cancellation_check):
+            cancellation_check()
+        elif not self.task_session.is_active():
             raise DesktopControlError("An active task session is required.")
 
     def click(self, x, y):
@@ -136,7 +141,11 @@ class DesktopController:
             raise DesktopControlError("MANISHA cannot verify whether the focused field is a password field.")
         if password_state is True:
             raise DesktopControlError("Typing into password or credential fields is never allowed.")
-        self.backend.type_text(value)
+        # Chunk long text so a concurrent Emergency Stop can halt further
+        # typing promptly. Text already entered cannot be automatically undone.
+        for offset in range(0, len(value), 32):
+            self._authorize()
+            self.backend.type_text(value[offset:offset + 32])
 
     def inspect_controls(self, query=None, limit=40):
         """Read visible UI Automation labels and bounds for the active window."""
