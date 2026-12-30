@@ -171,7 +171,7 @@ def test_rejects_encrypted_archive_members(tmp_path, monkeypatch):
     monkeypatch.setattr(
         "urllib.request.urlopen", lambda request, timeout=30: _Response(payload)
     )
-    with pytest.raises(ValueError, match="encrypted"):
+    with pytest.raises(ValueError, match="(?i)encrypted"):
         download_and_install_model("hindi", tmp_path)
 
 
