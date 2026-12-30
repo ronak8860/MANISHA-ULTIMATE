@@ -1307,8 +1307,8 @@ class App:
             result = restore_database_backup(selected, destination)
             messagebox.showinfo(
                 "Recovery copy created",
-                f"Verified recovery copy created:\\n{result['path']}\\n"
-                f"Size: {result['size_bytes']} bytes\\nIntegrity: {result['integrity']}\\n\\n"
+                f"Verified recovery copy created:\n{result['path']}\n"
+                f"Size: {result['size_bytes']} bytes\nIntegrity: {result['integrity']}\n\n"
                 "The active database was not replaced.",
             )
             self.status.configure(text="● BACKUP RECOVERY COPY VERIFIED", fg=GREEN)
@@ -1329,7 +1329,7 @@ class App:
             return
         messagebox.showinfo(
             "Backup verified",
-            f"SQLite integrity check passed.\\n\\nFile: {result['path']}\\nSize: {result['size_bytes']} bytes",
+            f"SQLite integrity check passed.\n\nFile: {result['path']}\nSize: {result['size_bytes']} bytes",
             parent=self.root,
         )
 
@@ -1348,7 +1348,7 @@ class App:
             return
         messagebox.showinfo(
             "Database backup verified",
-            f"Backup created and integrity-checked.\\n\\nFile: {result['path']}\\nSize: {result['size_bytes']} bytes",
+            f"Backup created and integrity-checked.\n\nFile: {result['path']}\nSize: {result['size_bytes']} bytes",
             parent=self.root,
         )
 
