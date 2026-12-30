@@ -178,8 +178,12 @@ class WindowsDesktopBackend:
 
     def release_all_inputs(self):
         """Release common modifiers/keys and mouse buttons after task stop."""
-        for key in ("ctrl", "alt", "shift", "win", "enter", "space",
-                    "left", "right", "up", "down"):
+        for key in (
+            "ctrl", "ctrlleft", "ctrlright", "alt", "altleft", "altright",
+            "shift", "shiftleft", "shiftright", "win", "winleft", "winright",
+            "enter", "tab", "esc", "space", "backspace", "delete",
+            "home", "end", "pageup", "pagedown", "left", "right", "up", "down",
+        ):
             try:
                 self._pyautogui.keyUp(key)
             except Exception:
