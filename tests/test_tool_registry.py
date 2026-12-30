@@ -316,7 +316,7 @@ def test_rejects_payload_exceeding_total_json_byte_limit():
         action={"kind": "read", "scope": "local"}, handler=lambda payload: "called",
     )
     with pytest.raises(ToolValidationError, match="size"):
-        registry.call("records.inspect", {"metadata": {"blob": "x" * 70000}})
+        registry.call("records.inspect", {"metadata": {f"part{i}": "x" * 16000 for i in range(5)}})
 
 
 def test_rejects_excessively_deep_nested_payload():
