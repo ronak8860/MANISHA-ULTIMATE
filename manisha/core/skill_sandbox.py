@@ -111,6 +111,7 @@ class WindowsSkillSandbox:
                 if not 1 <= len(entries) <= MAX_FILES:
                     raise SkillSandboxError("Archive must contain between 1 and 300 files.")
                 total = 0
+                python_scans = []
                 for entry in entries:
                     if not _safe_member(entry.filename):
                         raise SkillSandboxError("Archive contains an unsafe path.")
@@ -136,8 +137,11 @@ class WindowsSkillSandbox:
                             raise SkillSandboxError("Python source must be UTF-8.") from exc
                         if not scan["passed"]:
                             raise SkillSandboxError("Static scan found blocked behavior: " + "; ".join(scan["findings"]))
+                        python_scans.append({"path": entry.filename, **scan})
                     with target.open("xb") as output:
                         output.write(data)
+            if not python_scans:
+                raise SkillSandboxError("Skill archive must contain at least one Python source file.")
             manifest = {
                 "proposal_id": proposal_id,
                 "source_files": sorted(
@@ -145,6 +149,7 @@ class WindowsSkillSandbox:
                     for path in source_dir.rglob("*") if path.is_file()
                 ),
                 "static_review": "passed",
+                "python_scans": python_scans,
                 "execution_enabled": False,
                 "network_enabled_in_sandbox": False,
             }

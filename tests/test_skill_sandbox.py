@@ -41,6 +41,7 @@ def test_prepare_stages_safe_archive_and_disables_sandbox_network(tmp_path, monk
     assert "<Networking>Disable</Networking>" in config
     assert "<ReadOnly>true</ReadOnly>" in config
     assert result["manifest"]["execution_enabled"] is False
+    assert result["manifest"]["python_scans"][0]["source_sha256"]
 
 
 def test_prepare_rejects_path_traversal_and_rolls_back_partial_workspace(tmp_path):
@@ -87,3 +88,12 @@ def test_rollback_removes_only_the_proposal_workspace(tmp_path):
     sandbox.prepare(archive, proposal_id=7)
     assert sandbox.rollback(7)["status"] == "ROLLED_BACK"
     assert sandbox.rollback(7)["status"] == "ALREADY_ABSENT"
+
+
+def test_prepare_requires_at_least_one_python_source(tmp_path):
+    archive = tmp_path / "docs_only.zip"
+    _archive(archive, {"README.md": "No executable source"})
+    sandbox = WindowsSkillSandbox(tmp_path / "sandbox")
+    with pytest.raises(SkillSandboxError, match="at least one Python source"):
+        sandbox.prepare(archive, proposal_id=8)
+    assert not (tmp_path / "sandbox/proposal-8").exists()
