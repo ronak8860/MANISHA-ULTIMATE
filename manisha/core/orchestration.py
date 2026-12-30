@@ -285,6 +285,10 @@ class MissionRunner:
                 self.store.transition(mission_id, "FAILED", reason="Mission runner stopped unexpectedly.")
             raise
 
+    def recover_interrupted_mission(self, mission_id):
+        """Explicitly recover a stale RUNNING mission without replaying its steps."""
+        return self.store.recover_running_mission(mission_id)
+
     def retry_interrupted_step(self, mission_id, step_id):
         """Reset exactly one interrupted step after an explicit user-authorized retry."""
         return self.store.reset_interrupted_step(mission_id, step_id)
@@ -354,6 +358,31 @@ def register_mission_tools(tool_registry, mission_store, permission_context=None
         }, "required": ["mission_id", "step_id"], "additionalProperties": False},
         action={"kind": "write", "scope": "local", "reversible": True},
         handler=retry_interrupted_step,
+    )
+
+    def recover_interrupted_mission(payload):
+        mission_id = payload["mission_id"]
+        if re.search(
+            r"\\b(?:do\\s+not|don't|dont|never|not|avoid|without)\\b.{0,48}\\b(recover|recovery|resume)\\b",
+            user_request, re.IGNORECASE,
+        ):
+            raise MissionPlanError("The user's request does not authorize mission recovery.")
+        if not re.search(r"\\b(recover|recovery|resume)\\b", user_request, re.IGNORECASE):
+            raise MissionPlanError("The user must explicitly request recovery of the interrupted mission.")
+        if not re.search(
+            rf"(?<![0-9]){mission_id}(?![0-9])", user_request
+        ):
+            raise MissionPlanError("The exact mission ID must be named in the user's recovery request.")
+        return runner.recover_interrupted_mission(mission_id)
+
+    tool_registry.register(
+        name="mission.recover_interrupted",
+        description="Recover a stale RUNNING mission only after the user explicitly requests recovery and names its exact mission ID. Marks in-flight steps INTERRUPTED; never retries them.",
+        input_schema={"type": "object", "properties": {
+            "mission_id": {"type": "integer"},
+        }, "required": ["mission_id"], "additionalProperties": False},
+        action={"kind": "write", "scope": "local", "reversible": True},
+        handler=recover_interrupted_mission,
     )
 
     tool_registry.register(
