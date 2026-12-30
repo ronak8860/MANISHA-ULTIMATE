@@ -123,3 +123,58 @@ def test_listener_rejects_invalid_audio_device_selector(device):
     import pytest
     with pytest.raises(ValueError):
         VoskWakeWordListener("unused-model", lambda: None, device=device)
+
+
+def test_listener_closes_audio_stream_when_start_fails(tmp_path, monkeypatch):
+    import sys
+    import types
+    import pytest
+
+    model_dir = tmp_path / "vosk-model"
+    model_dir.mkdir()
+    events = []
+
+    class BrokenStream:
+        def start(self):
+            events.append("start")
+            raise OSError("device unavailable")
+
+        def stop(self):
+            events.append("stop")
+
+        def close(self):
+            events.append("close")
+
+    sounddevice = types.ModuleType("sounddevice")
+    sounddevice.RawInputStream = lambda **kwargs: BrokenStream()
+    vosk = types.ModuleType("vosk")
+    vosk.Model = lambda path: object()
+    vosk.KaldiRecognizer = lambda model, rate: object()
+    monkeypatch.setitem(sys.modules, "sounddevice", sounddevice)
+    monkeypatch.setitem(sys.modules, "vosk", vosk)
+
+    listener = VoskWakeWordListener(model_dir, lambda: None)
+    with pytest.raises(OSError):
+        listener.start()
+
+    assert events == ["start", "stop", "close"]
+    assert listener.running is False
+    assert listener._stream is None
+    assert listener._thread is None
+
+
+def test_listener_stop_is_idempotent_and_reports_stream_cleanup_errors():
+    class BrokenStream:
+        def stop(self):
+            raise OSError("private device detail")
+
+        def close(self):
+            raise RuntimeError("private close detail")
+
+    listener = VoskWakeWordListener("unused-model", lambda: None)
+    listener._stream = BrokenStream()
+    listener.stop()
+    assert listener._stream is None
+    assert listener.last_error == "Audio stream close failed: RuntimeError"
+    listener.stop()
+    assert listener.last_error == "Audio stream close failed: RuntimeError"
