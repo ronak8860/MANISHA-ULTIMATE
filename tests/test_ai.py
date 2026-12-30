@@ -38,7 +38,7 @@ def test_chat_completion_requires_api_key():
         raise AssertionError("missing API key should be rejected")
 
 
-@pytest.mark.parametrize("timeout", [0, -1, 121, float("inf"), float("nan"), True, "45"])
+@pytest.mark.parametrize("timeout", [0, -1, 121, 10 ** 1000, float("inf"), float("nan"), True, "45"])
 def test_chat_completion_rejects_invalid_timeout_before_network(timeout):
     called = []
     with pytest.raises(ProviderError, match="timeout"):
