@@ -140,6 +140,7 @@ class ToolRegistry:
             raise ValueError("Tool schemas must set additionalProperties to false.")
         if any(not isinstance(key, str) or not key or len(key) > 128
                or not isinstance(value, dict)
+               or not isinstance(value.get("type"), str)
                or value.get("type") not in _SUPPORTED_TYPES
                or set(value) - {"type", "enum", "description"}
                for key, value in properties.items()):
@@ -175,7 +176,7 @@ class ToolRegistry:
             return isinstance(value, int) and not isinstance(value, bool)
         if expected == "number":
             return (isinstance(value, (int, float)) and not isinstance(value, bool)
-                    and math.isfinite(value))
+                    and (isinstance(value, int) or math.isfinite(value)))
         if expected == "boolean":
             return isinstance(value, bool)
         if expected == "object":
