@@ -322,3 +322,20 @@ def test_create_directory_rejects_missing_parent_and_symlinked_parent(tmp_path):
     with pytest.raises(ValueError, match="symbolic link"):
         FileTools.create_directory(linked / "child")
     assert not (real / "child").exists()
+
+
+@pytest.mark.parametrize("secret", [
+    "AKIAIOSFODNN7EXAMPLE",
+    "AIza" + "A" * 35,
+    "sk_live_1234567890abcdefghijklmnop",
+    "rk_test_1234567890abcdefghijklmnop",
+    "-----BEGIN RSA PRIVATE KEY-----\\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\\n-----END RSA PRIVATE KEY-----",
+])
+def test_read_text_file_redacts_additional_provider_credentials(tmp_path, secret):
+    path = tmp_path / "provider-notes.txt"
+    path.write_text("Reference: " + secret, encoding="utf-8")
+
+    result = FileTools.read_text_file(path)
+
+    assert secret not in result
+    assert "[REDACTED]" in result
