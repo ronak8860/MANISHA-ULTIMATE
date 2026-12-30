@@ -6,6 +6,7 @@ import tempfile
 import urllib.request
 import zipfile
 from pathlib import Path, PurePosixPath
+from urllib.parse import urlsplit
 
 MODEL_CATALOG = {
     "hindi": {
@@ -21,6 +22,7 @@ MODEL_CATALOG = {
 }
 MAX_DOWNLOAD_BYTES = 80 * 1024 * 1024
 MAX_UNPACKED_BYTES = 256 * 1024 * 1024
+MAX_COMPRESSION_RATIO = 200
 REQUIRED_FILES = (
     "am/final.mdl",
     "conf/mfcc.conf",
@@ -47,8 +49,17 @@ def _safe_member_path(info, model_id):
     if not relative.parts or relative.parts[0] != model_id or ":" in relative.parts[0]:
         raise ValueError("Model archive contains an unexpected top-level folder.")
     mode = info.external_attr >> 16
-    if stat.S_ISLNK(mode):
-        raise ValueError("Model archive contains an unsafe symbolic link.")
+    file_type = stat.S_IFMT(mode)
+    if file_type not in {0, stat.S_IFREG, stat.S_IFDIR}:
+        raise ValueError("Model archive contains an unsupported special file.")
+    if info.flag_bits & 0x1:
+        raise ValueError("Encrypted model archive members are not supported.")
+    if info.file_size < 0 or info.compress_size < 0:
+        raise ValueError("Model archive contains invalid file sizes.")
+    if (not info.is_dir() and info.file_size > 1024 * 1024
+            and (info.compress_size == 0
+                 or info.file_size > info.compress_size * MAX_COMPRESSION_RATIO)):
+        raise ValueError("Model archive contains an unsafe compression ratio.")
     return relative
 
 
@@ -80,6 +91,12 @@ def download_and_install_model(language, destination, progress=None):
         archive_path = temp_root / "model.zip"
         received = 0
         with urllib.request.urlopen(request, timeout=30) as response:
+            final_url = response.geturl() if callable(getattr(response, "geturl", None)) else spec["url"]
+            parsed_final = urlsplit(final_url)
+            if (parsed_final.scheme != "https"
+                    or (parsed_final.hostname or "").casefold() != "alphacephei.com"
+                    or parsed_final.username or parsed_final.password):
+                raise ValueError("Voice model download redirected away from the official HTTPS host.")
             length_header = response.headers.get("Content-Length")
             if length_header:
                 try:
@@ -110,8 +127,13 @@ def download_and_install_model(language, destination, progress=None):
                 members = archive.infolist()
                 if not members or len(members) > 5000:
                     raise ValueError("Model archive has an invalid file list.")
+                seen_members = set()
                 for info in members:
                     relative = _safe_member_path(info, spec["model_id"])
+                    normalized_name = relative.as_posix().rstrip("/")
+                    if normalized_name in seen_members:
+                        raise ValueError("Model archive contains a duplicate member path.")
+                    seen_members.add(normalized_name)
                     unpacked += info.file_size
                     if unpacked > MAX_UNPACKED_BYTES:
                         raise ValueError("Model archive expands beyond the allowed size.")
