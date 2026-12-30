@@ -1,5 +1,6 @@
 """Persistent Mission Control state machine with progress and append-only activity history."""
 import json
+import math
 import sqlite3
 from functools import wraps
 from threading import RLock
@@ -55,7 +56,6 @@ def _encode_bounded_json(value, *, max_bytes, label):
         if item is None or isinstance(item, (bool, int)):
             continue
         if isinstance(item, float):
-            import math
             if not math.isfinite(item):
                 raise ValueError(f"{label} must be bounded JSON-compatible data.")
             continue
