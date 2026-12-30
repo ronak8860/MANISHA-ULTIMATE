@@ -34,7 +34,7 @@ from manisha.core.wake_word import VoskWakeWordListener
 from manisha.core.voice_models import download_and_install_model
 from manisha.core.speech import SpeechController
 from manisha.core.provider_health import check_provider_health
-from manisha.core.screen_capture import capture_screen
+from manisha.core.screen_capture import capture_active_window, capture_screen
 from manisha.core.vision import analyze_image, VisionError
 from manisha.core.document_tools import register_document_tools
 from manisha.core.calculator import register_calculator_tools
@@ -334,9 +334,10 @@ class App:
         self.chat_entry.pack(side="left", fill="x", expand=True, ipady=12, padx=(0, 10))
         self.chat_entry.bind("<Return>", lambda event: self.send())
         self._button(bar, "Send message", self.send, True).pack(side="right")
+        self._button(bar, "Understand active window", lambda: self._understand_screen(active_window=True)).pack(side="right", padx=(0, 8))
         self._button(bar, "Understand screen", self._understand_screen).pack(side="right", padx=(0, 8))
 
-    def _understand_screen(self):
+    def _understand_screen(self, active_window=False):
         if self.busy:
             messagebox.showinfo("MANISHA Screen Understanding", "Please wait for the current AI request to finish.")
             return
@@ -347,7 +348,7 @@ class App:
             return
         approved = messagebox.askyesno(
             "Share screen with AI?",
-            "MANISHA will capture your entire desktop. You can review the screenshot before it is sent. "
+            "MANISHA will capture the active window only. You can review the screenshot before it is sent. "
             "Nothing is sent until you press 'Send screenshot to AI'.\n\n"
             f"Provider: {config.get('base_url', '')}\nModel: {config.get('model', '')}\n\n"
             "The screenshot may contain private information. Continue to capture?",
@@ -356,7 +357,7 @@ class App:
         if not approved:
             return
         try:
-            captured = capture_screen(consent=True)
+            captured = capture_active_window(consent=True) if active_window else capture_screen(consent=True)
         except (PermissionError, RuntimeError) as exc:
             messagebox.showerror("Screen capture", str(exc))
             return
@@ -371,11 +372,12 @@ class App:
             return
 
         preview = tk.Toplevel(self.root)
-        preview.title("Review screenshot before sharing")
+        preview.title("Review active-window screenshot before sharing" if active_window else "Review screenshot before sharing")
         preview.configure(bg=PANEL)
         preview.transient(self.root)
         preview.geometry("940x700")
-        self._label(preview, f"Screenshot preview · {captured['width']} × {captured['height']} px", 10, TEXT, True).pack(anchor="w", padx=16, pady=(14, 8))
+        scope = "Active window" if active_window else "Full desktop"
+        self._label(preview, f"{scope} preview · {captured['width']} × {captured['height']} px", 10, TEXT, True).pack(anchor="w", padx=16, pady=(14, 8))
         image_label = tk.Label(preview, image=photo, bg=PANEL)
         image_label.image = photo
         image_label.pack(fill="both", expand=True, padx=12, pady=8)
@@ -398,7 +400,8 @@ class App:
             preview.destroy()
             self.busy = True
             self.status.configure(text="● ANALYZING APPROVED SCREENSHOT", fg=ACCENT)
-            self._chat_write("YOU", f"Understand my screen (shared with {config.get('model', 'configured model')}).")
+            scope_text = "active window" if active_window else "full screen"
+            self._chat_write("YOU", f"Understand my {scope_text} (shared with {config.get('model', 'configured model')}).")
             threading.Thread(
                 target=self._analyze_screen_worker,
                 args=(config, api_key, captured["image_bytes"]),
