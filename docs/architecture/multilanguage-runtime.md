@@ -22,6 +22,7 @@ Java, TypeScript, Go and additional native services are intentionally not introd
 - Only fixed, packaged DLL names from the application's native directory are eligible for loading. Task text, model output and user-provided paths are never passed to the loader.
 - Both native libraries expose an integer ABI version. The Python loader reports ready, partially available, ABI mismatch or not packaged.
 - C++ exports primitive C-compatible types only. No STL objects, C++ exceptions, allocator ownership or compiler-specific classes cross the ABI.
+- The native image-analysis entry point computes bounded RGB/RGBA luminance statistics from a caller-owned in-memory buffer; it never captures, stores or retains a screenshot.
 - Rust exports a small C ABI and treats null or invalid action strings as protected.
 - The Rust classifier is diagnostic only. Existing Python ToolRegistry and permission checks remain authoritative until a separately reviewed security migration is designed and verified.
 
@@ -29,7 +30,7 @@ Java, TypeScript, Go and additional native services are intentionally not introd
 
 Windows CI compiles the C++ DLL with CMake/MSVC, runs its CTest contract, runs Rust unit tests, builds the Rust DLL, runs Python tests and packages both DLLs into the one-file PyInstaller executable. The C++ test executable receives a copy of its DLL beside it for deterministic Windows loading.
 
-The current native C++ function validates image-buffer dimensions and byte counts; it does not yet capture the screen, drive mouse/keyboard input or accelerate OCR. Those capabilities require separate implementations and performance benchmarks before being marked complete.
+The native C++ image path validates buffer dimensions and computes luminance statistics for a consented screenshot copy. It does not independently capture the screen, drive mouse/keyboard input or accelerate OCR. Tesseract is bundled with English and Hindi language data for packaged Windows builds; real-device OCR accuracy and runtime still require smoke testing.
 
 ## Migration gates
 

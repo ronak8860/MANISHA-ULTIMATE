@@ -32,3 +32,11 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Windows Sandbox review requires a supported Windows edition with the optional Windows Sandbox feature enabled and hardware virtualization available. CI validates staging and policy, not an actual interactive sandbox launch.
 - PDF OCR requires Tesseract OCR to be installed separately on the target computer; Hindi OCR additionally requires the Hindi traineddata package. The installer does not bundle Tesseract.
 - Do not mark a feature TESTED solely because a UI entry, tool schema, mock or documentation page exists.
+
+
+## Native and OCR runtime integration
+
+- The C++ ABI now computes bounded RGB/RGBA luminance statistics over an in-memory screenshot buffer. Python invokes it only after explicit screen-capture consent; missing native DLLs preserve the Pillow-only fallback.
+- The Rust policy DLL is connected as an additional deny-only classifier in ToolRegistry. A Rust denial can block an action; a Rust allow/unavailable result never grants permission or overrides Python's payment, password, credential, Emergency Stop or task-scope checks.
+- Windows CI stages Tesseract plus English and Hindi traineddata into the one-file application. Packaged builds configure pytesseract to use the bundled executable/data; development installs continue to use the system PATH.
+- Native image processing is analysis-only: it does not capture the screen independently, stream it, store screenshots, or control input devices. Real Windows desktop smoke testing remains a release gate.

@@ -182,3 +182,39 @@ def test_payment_and_credential_tools_are_blocked_even_if_misclassified(tool_nam
     )
     assert result["status"] == "denied"
     assert called == []
+
+
+def test_rust_policy_mirror_can_only_add_a_protected_action_denial(monkeypatch):
+    import manisha.core.tool_registry as registry_module
+
+    registry = ToolRegistry()
+    called = []
+    registry.register(
+        name="profile.change_setting",
+        description="Change an ordinary setting",
+        input_schema={"type": "object", "properties": {}, "required": [], "additionalProperties": False},
+        action={"kind": "write", "scope": "local", "reversible": True},
+        handler=lambda payload: called.append(True) or "changed",
+    )
+    monkeypatch.setattr(registry_module, "classify_protected_action", lambda name: True)
+    result = registry.call("profile.change_setting", {}, full_control_enabled=True, task_active=True)
+    assert result["status"] == "denied"
+    assert called == []
+
+
+def test_rust_negative_result_never_overrides_python_payment_protection(monkeypatch):
+    import manisha.core.tool_registry as registry_module
+
+    registry = ToolRegistry()
+    called = []
+    registry.register(
+        name="payments.submit",
+        description="Submit a payment",
+        input_schema={"type": "object", "properties": {}, "required": [], "additionalProperties": False},
+        action={"kind": "write", "scope": "external"},
+        handler=lambda payload: called.append(True),
+    )
+    monkeypatch.setattr(registry_module, "classify_protected_action", lambda name: False)
+    result = registry.call("payments.submit", {}, full_control_enabled=True, task_active=True)
+    assert result["status"] == "denied"
+    assert called == []

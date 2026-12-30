@@ -110,6 +110,8 @@ class DocumentTools:
                 if ocr and not page_text.strip() and total < max_chars and ocr_images_used < MAX_OCR_IMAGES:
                     try:
                         import pytesseract
+                        from manisha.core.ocr_runtime import configure_bundled_tesseract
+                        configure_bundled_tesseract(pytesseract)
                         from PIL import Image, ImageOps
                         for embedded in page.images:
                             if ocr_images_used >= MAX_OCR_IMAGES:

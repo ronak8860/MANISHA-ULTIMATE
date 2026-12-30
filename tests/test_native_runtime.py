@@ -61,3 +61,54 @@ def test_native_runtime_rejects_symlinked_module(tmp_path):
     result = inspect_native_runtime(native_dir=tmp_path, platform_name="win32",
                                     loader=lambda path: None)
     assert result["modules"]["manisha_native.dll"]["status"] == "unavailable"
+
+
+def test_analyze_rgb_buffer_uses_versioned_native_abi(tmp_path):
+    import ctypes
+    from manisha.core.native_runtime import analyze_rgb_buffer
+
+    (tmp_path / "manisha_native.dll").write_bytes(b"test")
+    class Version:
+        restype = None
+        def __call__(self):
+            return 1
+    class Analyze:
+        argtypes = None
+        restype = None
+        def __call__(self, pixels, size, width, height, channels, mean, minimum, maximum):
+            ctypes.cast(mean, ctypes.POINTER(ctypes.c_uint64))[0] = 127
+            ctypes.cast(minimum, ctypes.POINTER(ctypes.c_uint8))[0] = 28
+            ctypes.cast(maximum, ctypes.POINTER(ctypes.c_uint8))[0] = 255
+            return 0
+    class Library:
+        manisha_native_abi_version = Version()
+        manisha_native_analyze_rgb = Analyze()
+
+    result = analyze_rgb_buffer(
+        bytes([255, 0, 0] * 4), 2, 2, native_dir=tmp_path,
+        platform_name="win32", loader=lambda path: Library())
+    assert result == {
+        "mean_luminance": 127, "min_luminance": 28,
+        "max_luminance": 255, "engine": "cpp",
+    }
+
+
+def test_analyze_rgb_buffer_rejects_malformed_and_oversized_buffers():
+    import pytest
+    from manisha.core.native_runtime import analyze_rgb_buffer
+
+    with pytest.raises(ValueError, match="buffer size"):
+        analyze_rgb_buffer(b"short", 2, 2)
+    with pytest.raises(ValueError, match="safety bound"):
+        analyze_rgb_buffer(b"x", 9000, 9000)
+    with pytest.raises(ValueError, match="integers"):
+        analyze_rgb_buffer(b"abc", True, 1)
+
+
+def test_rust_policy_classifier_is_fail_safe_when_optional_dll_is_missing(tmp_path):
+    from manisha.core.native_runtime import classify_protected_action
+
+    assert classify_protected_action(
+        "inventory.lookup", native_dir=tmp_path, platform_name="win32",
+        loader=lambda path: None) is None
+    assert classify_protected_action("", native_dir=tmp_path, platform_name="win32") is True

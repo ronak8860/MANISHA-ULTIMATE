@@ -5,6 +5,7 @@ import re
 
 from manisha.core.permissions import evaluate_permission
 from manisha.core.full_control import evaluate_full_control_action
+from manisha.core.native_runtime import classify_protected_action
 
 
 class ToolNotFoundError(KeyError):
@@ -54,10 +55,8 @@ class ToolRegistry:
         if not isinstance(action, dict):
             raise ValueError("Tool action policy must be an object.")
         self._tools[name] = ToolSpec(
-            name=name,
-            description=description.strip(),
-            input_schema=deepcopy(schema),
-            action=deepcopy(action),
+            name=name, description=description.strip(),
+            input_schema=deepcopy(schema), action=deepcopy(action),
             handler=handler,
         )
 
@@ -71,8 +70,6 @@ class ToolRegistry:
             raise ValueError("Tool schema properties and required fields are invalid.")
         if schema.get("additionalProperties", False) is not False:
             raise ValueError("Tool schemas must set additionalProperties to false.")
-        if set(schema) - {"type", "properties", "required", "additionalProperties"}:
-            raise ValueError("Tool schema contains unsupported keywords.")
         if any(not isinstance(key, str) or not isinstance(value, dict)
                or value.get("type") not in _SUPPORTED_TYPES
                or set(value) - {"type", "enum", "description"}
@@ -85,12 +82,8 @@ class ToolRegistry:
                 raise ValueError(f"Enum for property {key!r} must be a list.")
             if "description" in value and not isinstance(value["description"], str):
                 raise ValueError(f"Description for property {key!r} must be text.")
-        return {
-            "type": "object",
-            "properties": deepcopy(properties),
-            "required": list(required),
-            "additionalProperties": False,
-        }
+        return {"type": "object", "properties": deepcopy(properties),
+                "required": list(required), "additionalProperties": False}
 
     @staticmethod
     def _matches_type(value, expected):
@@ -137,14 +130,10 @@ class ToolRegistry:
     def openai_tools(self):
         """Return provider-compatible function schemas, excluding internal policy data."""
         return [
-            {
-                "type": "function",
-                "function": {
-                    "name": spec.name,
-                    "description": spec.description,
-                    "parameters": deepcopy(spec.input_schema),
-                },
-            }
+            {"type": "function", "function": {
+                "name": spec.name, "description": spec.description,
+                "parameters": deepcopy(spec.input_schema),
+            }}
             for spec in self._tools.values()
         ]
 
@@ -158,7 +147,11 @@ class ToolRegistry:
             field for field in spec.input_schema["properties"]
             if _SENSITIVE_INPUT_FIELD.search(field)
         ]
-        if (spec.action.get("kind") in {"payment", "credential", "password"}
+        # The Rust mirror may only add a denial. Its absence or a negative
+        # classification never overrides Python's mandatory protection checks.
+        rust_protected = classify_protected_action(spec.name)
+        if (rust_protected is True or
+                spec.action.get("kind") in {"payment", "credential", "password"}
                 or protected_fields or _PAYMENT_TOOL_NAME.search(spec.name)):
             return {
                 "status": "denied",

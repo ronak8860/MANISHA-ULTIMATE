@@ -1,5 +1,5 @@
 //! Small Rust policy-observation library.
- //! This is a diagnostic mirror only; Python ToolRegistry remains the enforcement authority.
+//! Diagnostic mirror only; Python ToolRegistry remains the final enforcement authority.
 
 use std::ffi::CStr;
 use std::os::raw::c_char;
@@ -12,13 +12,17 @@ pub extern "C" fn manisha_rust_policy_abi_version() -> u32 {
 }
 
 /// Returns 1 for a protected action name and 0 otherwise.
-/// Null pointers are treated as protected (fail closed).
+/// Null pointers, invalid UTF-8 and overlong names are protected (fail closed).
 #[no_mangle]
 pub unsafe extern "C" fn manisha_rust_is_protected_action(action: *const c_char) -> u8 {
     if action.is_null() {
         return 1;
     }
-    let value = match CStr::from_ptr(action).to_str() {
+    let raw = CStr::from_ptr(action);
+    if raw.to_bytes().len() > 256 {
+        return 1;
+    }
+    let value = match raw.to_str() {
         Ok(value) => value.to_ascii_lowercase(),
         Err(_) => return 1,
     };
@@ -47,5 +51,12 @@ mod tests {
             assert_eq!(manisha_rust_is_protected_action(ordinary.as_ptr()), 0);
             assert_eq!(manisha_rust_is_protected_action(std::ptr::null()), 1);
         }
+    }
+
+    #[test]
+    fn rejects_overlong_names() {
+        let value = format!("ordinary.{}", "x".repeat(300));
+        let action = std::ffi::CString::new(value).unwrap();
+        unsafe { assert_eq!(manisha_rust_is_protected_action(action.as_ptr()), 1); }
     }
 }
