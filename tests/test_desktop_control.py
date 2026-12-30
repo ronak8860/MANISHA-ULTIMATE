@@ -583,7 +583,7 @@ def test_windows_backend_control_click_propagates_stop_after_click():
     ("click", (10, 20)),
     ("move_mouse", (10, 20)),
     ("double_click", (10, 20)),
-    ("drag", (1, 2, 3, 4, 0.5)),
+    ("drag", (1, 2, 3, 4)),
     ("activate_window", ("Notepad",)),
     ("press_key", ("enter",)),
     ("scroll", (-2,)),
