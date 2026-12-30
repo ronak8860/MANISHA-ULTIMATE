@@ -416,3 +416,85 @@ def test_enum_type_matching_does_not_treat_boolean_as_integer():
     )
     with pytest.raises(ToolValidationError):
         registry.call("records.mode", {"mode": True})
+
+
+def test_schema_rejects_unhashable_property_types_and_action_kinds():
+    registry = ToolRegistry()
+    with pytest.raises(ValueError, match="supported type"):
+        registry.register(
+            name="records.bad_type", description="Bad property type",
+            input_schema={"type": "object", "properties": {"data": {"type": ["object"]}},
+                          "required": [], "additionalProperties": False},
+            action={"kind": "read", "scope": "local"}, handler=lambda payload: None,
+        )
+    with pytest.raises(ValueError, match="action kind"):
+        registry.register(
+            name="records.bad_action", description="Bad action kind",
+            input_schema={"type": "object", "properties": {}, "required": [],
+                          "additionalProperties": False},
+            action={"kind": ["read"], "scope": "local"}, handler=lambda payload: None,
+        )
+
+
+def test_number_schema_accepts_large_finite_python_integers_without_overflow():
+    registry = ToolRegistry()
+    registry.register(
+        name="metrics.record", description="Record a metric",
+        input_schema={"type": "object", "properties": {"value": {"type": "number"}},
+                      "required": ["value"], "additionalProperties": False},
+        action={"kind": "read", "scope": "local"}, handler=lambda payload: "ok",
+    )
+    with pytest.raises(ToolValidationError, match="range"):
+        registry.call("metrics.record", {"value": 1 << 300})
+
+
+def test_rejects_nested_objects_with_too_many_fields_and_arrays_with_too_many_items():
+    registry = ToolRegistry()
+    registry.register(
+        name="records.inspect", description="Inspect bounded metadata",
+        input_schema={"type": "object", "properties": {
+            "metadata": {"type": "object"}, "items": {"type": "array"}},
+            "required": [], "additionalProperties": False},
+        action={"kind": "read", "scope": "local"}, handler=lambda payload: "called",
+    )
+    with pytest.raises(ToolValidationError, match="too many fields"):
+        registry.call("records.inspect", {"metadata": {f"k{i}": i for i in range(129)}})
+    with pytest.raises(ToolValidationError, match="too many items"):
+        registry.call("records.inspect", {"items": list(range(257))})
+
+
+def test_rejects_payload_with_too_many_total_nodes():
+    registry = ToolRegistry()
+    registry.register(
+        name="records.inspect", description="Inspect nested metadata",
+        input_schema={"type": "object", "properties": {"metadata": {"type": "object"}},
+                      "required": ["metadata"], "additionalProperties": False},
+        action={"kind": "read", "scope": "local"}, handler=lambda payload: "called",
+    )
+    metadata = {f"k{i}": i for i in range(128)}
+    payload = {"metadata": {"first": metadata, "second": metadata,
+                            "third": metadata, "fourth": metadata}}
+    with pytest.raises(ToolValidationError, match="too many values"):
+        registry.call("records.inspect", payload)
+
+
+def test_schema_rejects_unhashable_required_names_cleanly():
+    registry = ToolRegistry()
+    with pytest.raises(ValueError, match="text names"):
+        registry.register(
+            name="records.bad_required", description="Invalid required names",
+            input_schema={"type": "object", "properties": {}, "required": [[]],
+                          "additionalProperties": False},
+            action={"kind": "read", "scope": "local"}, handler=lambda payload: None,
+        )
+
+
+def test_action_scope_must_be_a_string_and_unknown_metadata_is_not_accepted():
+    registry = ToolRegistry()
+    with pytest.raises(ValueError, match="scope"):
+        registry.register(
+            name="records.bad_scope", description="Invalid action scope",
+            input_schema={"type": "object", "properties": {}, "required": [],
+                          "additionalProperties": False},
+            action={"kind": "read", "scope": ["local"]}, handler=lambda payload: None,
+        )
