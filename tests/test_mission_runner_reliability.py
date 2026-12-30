@@ -1,0 +1,149 @@
+import math
+from threading import Event, Thread
+
+import pytest
+
+from manisha.core.missions import MissionStore
+from manisha.core.orchestration import (
+    MissionRunner, SpecialistError, SpecialistRegistry, _bounded_result,
+)
+
+
+def one_step_plan():
+    return {"steps": [{
+        "id": "lookup", "title": "Look up dispatch",
+        "specialist": "research", "capability": "research.lookup",
+        "input": {"topic": "dispatch"},
+    }]}
+
+
+def make_registry(handler):
+    registry = SpecialistRegistry()
+    registry.register("research", {"research.lookup"}, handler)
+    return registry
+
+
+def test_runner_refuses_to_join_an_already_running_mission(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Already running", plan=one_step_plan())
+    store.initialize_step_runs(mission_id, one_step_plan()["steps"])
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
+    calls = []
+    result = MissionRunner(store, make_registry(lambda cap, payload: calls.append(payload))).run(mission_id)
+    assert result["status"] == "ALREADY_RUNNING"
+    assert calls == []
+    assert store.list_step_runs(mission_id)[0]["status"] == "PENDING"
+
+
+def test_runner_concurrent_second_invocation_cannot_dispatch_same_step(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Concurrent run", plan=one_step_plan())
+    entered, release = Event(), Event()
+    calls = []
+
+    def handler(capability, payload):
+        calls.append(payload["topic"])
+        entered.set()
+        assert release.wait(5)
+        return {"ok": True}
+
+    runner = MissionRunner(store, make_registry(handler))
+    first_result = []
+    worker = Thread(target=lambda: first_result.append(runner.run(mission_id)))
+    worker.start()
+    assert entered.wait(5)
+    second = runner.run(mission_id)
+    assert second["status"] == "ALREADY_RUNNING"
+    release.set()
+    worker.join(5)
+    assert not worker.is_alive()
+    assert first_result[0]["status"] == "COMPLETED"
+    assert calls == ["dispatch"]
+    assert store.list_step_runs(mission_id)[0]["attempts"] == 1
+
+
+def test_none_specialist_result_is_persisted_as_explicit_null_value(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Null result", plan=one_step_plan())
+    result = MissionRunner(store, make_registry(lambda cap, payload: None)).run(mission_id)
+    assert result["status"] == "COMPLETED"
+    assert store.list_step_runs(mission_id)[0]["result"] == {"value": None}
+
+
+@pytest.mark.parametrize("value", [math.nan, math.inf, -math.inf])
+def test_non_finite_specialist_numbers_are_safely_sanitized(value):
+    assert _bounded_result({"score": value}) == {"score": "[non-finite number omitted]"}
+
+
+def test_text_secret_redaction_covers_authorization_cookie_and_private_key():
+    result = _bounded_result({
+        "message": "authorization=abc123 cookie: session987 private_key=key456"
+    })
+    text = result["message"]
+    assert "abc123" not in text
+    assert "session987" not in text
+    assert "key456" not in text
+    assert text.count("[REDACTED]") == 3
+
+
+def test_specialist_registry_dispatch_rejects_non_string_identifiers():
+    registry = make_registry(lambda cap, payload: {"ok": True})
+    with pytest.raises(SpecialistError):
+        registry.dispatch([], "research.lookup", {})
+    with pytest.raises(SpecialistError):
+        registry.dispatch("research", [], {})
+
+
+def test_specialist_registry_registration_rejects_unhashable_capabilities():
+    registry = SpecialistRegistry()
+    with pytest.raises(ValueError, match="capabilities"):
+        registry.register("research", [["research.lookup"]], lambda cap, payload: {})
+
+
+def test_specialist_descriptions_are_deterministic():
+    registry = SpecialistRegistry()
+    registry.register("zebra", {"zebra.run"}, lambda cap, payload: {})
+    registry.register("alpha", {"alpha.run"}, lambda cap, payload: {})
+    assert [item["name"] for item in registry.describe()] == ["alpha", "zebra"]
+
+
+def test_specialist_dispatch_does_not_allow_handler_to_mutate_callers_nested_payload():
+    registry = make_registry(lambda cap, payload: payload["nested"].update({"changed": True}) or payload)
+    source = {"nested": {"original": True}}
+    registry.dispatch("research", "research.lookup", source)
+    assert source == {"nested": {"original": True}}
+
+
+def test_failed_specialist_error_does_not_leak_provider_exception_text(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Provider error", plan=one_step_plan())
+    def fail(capability, payload):
+        raise RuntimeError("Authorization: secret-provider-token")
+    result = MissionRunner(store, make_registry(fail)).run(mission_id)
+    assert result["status"] == "BLOCKED"
+    assert "secret-provider-token" not in str(result)
+    assert store.list_step_runs(mission_id)[0]["error"] == "Step execution failed; details were withheld."
+
+
+def test_completed_mission_remains_idempotent_after_runner_recreation(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Completed once", plan=one_step_plan())
+    calls = []
+    assert MissionRunner(store, make_registry(lambda cap, payload: calls.append(1) or {"ok": True})).run(mission_id)["status"] == "COMPLETED"
+    assert MissionRunner(store, make_registry(lambda cap, payload: calls.append(2) or {"ok": True})).run(mission_id)["status"] == "COMPLETED"
+    assert calls == [1]
+
+
+def test_running_step_is_never_silently_retried_after_restart(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Crash recovery", plan=one_step_plan())
+    store.initialize_step_runs(mission_id, one_step_plan()["steps"])
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
+    store.record_step_started(mission_id, "lookup")
+    calls = []
+    result = MissionRunner(store, make_registry(lambda cap, payload: calls.append(1))).run(mission_id)
+    assert result["status"] == "ALREADY_RUNNING"
+    assert calls == []
+    assert store.list_step_runs(mission_id)[0]["status"] == "RUNNING"
