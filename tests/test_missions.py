@@ -218,8 +218,11 @@ def test_interrupted_step_is_persisted_and_can_only_be_explicitly_reset(tmp_path
         "id": "upload", "title": "Upload report", "specialist": "files",
         "capability": "files.upload", "input": {},
     }])
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
     store.record_step_started(mission_id, "upload")
     store.record_step_interrupted(mission_id, "upload")
+    store.transition(mission_id, "PAUSED")
     step = store.list_step_runs(mission_id)[0]
     assert step["status"] == "INTERRUPTED"
     assert "outcome" in step["error"].casefold()
