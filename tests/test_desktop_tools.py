@@ -446,7 +446,7 @@ def test_extended_desktop_tools_dispatch_bounded_actions_without_repeat_approval
     assert call(registry, "desktop.move_mouse", {"x": 10, "y": 20}, session)["status"] == "success"
     assert call(registry, "desktop.double_click", {"x": 30, "y": 40}, session)["status"] == "success"
     assert call(registry, "desktop.drag", {
-        "start_x": 1, "start_y": 2, "end_x": 3, "end_y": 4, "duration": 0.5
+        "start_x": 1, "start_y": 2, "end_x": 3, "end_y": 4, "duration_ms": 500
     }, session)["status"] == "success"
     assert call(registry, "desktop.list_windows", {}, session)["result"]["windows"][0]["title"] == "Notepad"
     assert call(registry, "desktop.activate_window", {"title": "Notepad"}, session)["status"] == "success"
