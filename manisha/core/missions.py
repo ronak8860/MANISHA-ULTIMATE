@@ -329,6 +329,64 @@ class MissionStore:
             raise
 
     @_synchronized
+    def recover_running_mission(self, mission_id):
+        """Move a stale RUNNING mission to PAUSED and quarantine uncertain steps.
+
+        This operation does not retry or replay any step. It is intended only
+        after an explicit user-authorized recovery request.
+        """
+        _validate_mission_id(mission_id)
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            mission = self.db.execute(
+                "SELECT status FROM missions WHERE id=?", (mission_id,)
+            ).fetchone()
+            if mission is None:
+                raise KeyError(mission_id)
+            if mission["status"] != "RUNNING":
+                raise InvalidMissionTransition(
+                    "Only a RUNNING mission can be recovered from an uncertain process state."
+                )
+            running = self.db.execute(
+                "SELECT step_id FROM mission_step_runs "
+                "WHERE mission_id=? AND status='RUNNING' ORDER BY ordinal",
+                (mission_id,),
+            ).fetchall()
+            now = _now()
+            safe_error = "Process stopped before the step outcome was recorded; external outcome is uncertain."
+            step_ids = [row["step_id"] for row in running]
+            for step_id in step_ids:
+                self.db.execute(
+                    """UPDATE mission_step_runs SET status='INTERRUPTED',
+                       result_json=NULL,error=?,updated_at=?
+                       WHERE mission_id=? AND step_id=? AND status='RUNNING'""",
+                    (safe_error, now, mission_id, step_id),
+                )
+                self._record_event(
+                    mission_id, "step_interrupted",
+                    detail=f"{step_id}: {safe_error}",
+                )
+            reason = (
+                "Mission recovered after an uncertain process stop. "
+                "Review interrupted steps before explicitly retrying."
+            )
+            self.db.execute(
+                "UPDATE missions SET status='PAUSED',detail=?,updated_at=? "
+                "WHERE id=? AND status='RUNNING'",
+                (reason, now, mission_id),
+            )
+            self._record_event(
+                mission_id, "status_changed", from_status="RUNNING",
+                to_status="PAUSED", detail=reason,
+            )
+            self.db.commit()
+            return {"mission_id": mission_id, "status": "PAUSED",
+                    "interrupted_steps": step_ids}
+        except Exception:
+            self.db.rollback()
+            raise
+
+    @_synchronized
     def record_step_started(self, mission_id, step_id):
         _validate_mission_id(mission_id)
         _validate_step_id(step_id)
