@@ -1,0 +1,51 @@
+//! Small Rust policy-observation library.
+ //! This is a diagnostic mirror only; Python ToolRegistry remains the enforcement authority.
+
+use std::ffi::CStr;
+use std::os::raw::c_char;
+
+const ABI_VERSION: u32 = 1;
+
+#[no_mangle]
+pub extern "C" fn manisha_rust_policy_abi_version() -> u32 {
+    ABI_VERSION
+}
+
+/// Returns 1 for a protected action name and 0 otherwise.
+/// Null pointers are treated as protected (fail closed).
+#[no_mangle]
+pub unsafe extern "C" fn manisha_rust_is_protected_action(action: *const c_char) -> u8 {
+    if action.is_null() {
+        return 1;
+    }
+    let value = match CStr::from_ptr(action).to_str() {
+        Ok(value) => value.to_ascii_lowercase(),
+        Err(_) => return 1,
+    };
+    let protected_terms = [
+        "payment", "checkout", "purchase", "transfer", "password",
+        "credential", "api_key", "secret", "otp", "cvv", "bank",
+    ];
+    if protected_terms.iter().any(|term| value.contains(term)) { 1 } else { 0 }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reports_stable_abi_version() {
+        assert_eq!(manisha_rust_policy_abi_version(), 1);
+    }
+
+    #[test]
+    fn classifies_protected_and_ordinary_actions() {
+        let protected = std::ffi::CString::new("browser.checkout.submit").unwrap();
+        let ordinary = std::ffi::CString::new("excel.read_range").unwrap();
+        unsafe {
+            assert_eq!(manisha_rust_is_protected_action(protected.as_ptr()), 1);
+            assert_eq!(manisha_rust_is_protected_action(ordinary.as_ptr()), 0);
+            assert_eq!(manisha_rust_is_protected_action(std::ptr::null()), 1);
+        }
+    }
+}
