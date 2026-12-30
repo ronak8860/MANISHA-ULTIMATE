@@ -147,3 +147,59 @@ def test_running_step_is_never_silently_retried_after_restart(tmp_path):
     assert result["status"] == "ALREADY_RUNNING"
     assert calls == []
     assert store.list_step_runs(mission_id)[0]["status"] == "RUNNING"
+
+
+
+def test_runner_rejects_non_callable_stop_guard_before_changing_mission_state(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Invalid stop guard", plan=one_step_plan())
+    runner = MissionRunner(store, make_registry(lambda cap, payload: {"ok": True}))
+
+    with pytest.raises(ValueError, match="stop guard"):
+        runner.run(mission_id, should_stop="not callable")
+
+    assert store.get(mission_id)["status"] == "QUEUED"
+    assert store.list_step_runs(mission_id) == []
+
+
+def test_stop_guard_error_fails_closed_before_dispatch_and_pauses_mission(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Stop guard failure", plan=one_step_plan())
+    calls = []
+
+    def broken_guard():
+        raise RuntimeError("private diagnostic detail")
+
+    result = MissionRunner(
+        store, make_registry(lambda cap, payload: calls.append(payload))
+    ).run(mission_id, should_stop=broken_guard)
+
+    assert result["status"] == "PAUSED"
+    assert "could not be verified" in result["mission"]["detail"]
+    assert "private diagnostic detail" not in str(result)
+    assert calls == []
+    assert store.list_step_runs(mission_id)[0]["status"] == "PENDING"
+
+
+def test_stop_guard_error_after_completed_step_preserves_result_and_pauses(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Stop guard changes during run", plan=one_step_plan())
+    checks = 0
+
+    def guard():
+        nonlocal checks
+        checks += 1
+        if checks == 1:
+            return False
+        raise RuntimeError("private diagnostic detail")
+
+    result = MissionRunner(
+        store, make_registry(lambda cap, payload: {"completed": True})
+    ).run(mission_id, should_stop=guard)
+
+    step = store.list_step_runs(mission_id)[0]
+    assert result["status"] == "PAUSED"
+    assert step["status"] == "COMPLETED"
+    assert step["result"] == {"completed": True}
+    assert store.get(mission_id)["status"] == "PAUSED"
+    assert "private diagnostic detail" not in str(result)
