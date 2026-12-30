@@ -394,6 +394,13 @@ def register_mission_tools(tool_registry, mission_store, permission_context=None
         handler=recover_interrupted_mission,
     )
 
+    def mission_should_stop():
+        context = dict(permission_context() or {})
+        return (
+            context.get("emergency_stopped") is True
+            or context.get("task_active") is False
+        )
+
     tool_registry.register(
         name="mission.run", description="Run or resume a bounded mission through registered, permission-checked tools.",
         input_schema={"type": "object", "properties": {
@@ -401,11 +408,7 @@ def register_mission_tools(tool_registry, mission_store, permission_context=None
         }, "required": ["mission_id"], "additionalProperties": False},
         action={"kind": "write", "scope": "local", "reversible": True},
         handler=lambda payload: runner.run(
-            payload["mission_id"],
-            should_stop=lambda: (
-                (permission_context() or {}).get("emergency_stopped", False) is True
-                or (permission_context() or {}).get("task_active") is False
-            ),
+            payload["mission_id"], should_stop=mission_should_stop,
         ),
     )
     return runner
