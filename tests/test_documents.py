@@ -105,3 +105,50 @@ def test_document_tools_require_exact_user_supplied_paths(tmp_path):
     register_document_tools(restricted, user_request="Read my document")
     with pytest.raises(ValueError, match="exactly in the user's request"):
         restricted.call("documents.read_docx", {"path": str(source)}, autonomy_level=1)
+
+
+def test_read_pdf_runs_local_ocr_for_embedded_scan_images(tmp_path, monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    source = tmp_path / "ocr_scan.pdf"
+    image_path = tmp_path / "ocr_scan.png"
+    Image.new("RGB", (60, 60), "white").save(image_path)
+    pdf = canvas.Canvas(str(source))
+    pdf.drawImage(str(image_path), 40, 700, width=60, height=60)
+    pdf.save()
+    monkeypatch.setitem(sys.modules, "pytesseract", SimpleNamespace(
+        image_to_string=lambda image, lang: "Invoice total: 450"
+    ))
+
+    result = DocumentTools.read_pdf(source, ocr=True, ocr_language="eng")
+
+    assert result["ocr_performed"] is True
+    assert result["ocr_status"] == "completed"
+    assert result["ocr_required"] is False
+    assert "Invoice total: 450" in result["pages"][0]["text"]
+
+
+def test_read_pdf_reports_missing_local_ocr_engine_without_crashing(tmp_path, monkeypatch):
+    import sys
+
+    source = tmp_path / "ocr_unavailable.pdf"
+    image_path = tmp_path / "ocr_unavailable.png"
+    Image.new("RGB", (40, 40), "white").save(image_path)
+    pdf = canvas.Canvas(str(source))
+    pdf.drawImage(str(image_path), 40, 700, width=40, height=40)
+    pdf.save()
+    monkeypatch.setitem(sys.modules, "pytesseract", None)
+
+    result = DocumentTools.read_pdf(source, ocr=True)
+
+    assert result["ocr_status"] == "unavailable"
+    assert result["ocr_required"] is True
+    assert result["ocr_performed"] is False
+
+
+def test_read_pdf_rejects_unsupported_ocr_language(tmp_path):
+    source = tmp_path / "language.pdf"
+    _make_pdf(source, ["Text"])
+    with pytest.raises(ValueError, match="OCR language"):
+        DocumentTools.read_pdf(source, ocr=True, ocr_language="fra")

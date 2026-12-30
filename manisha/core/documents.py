@@ -1,6 +1,11 @@
 """Bounded PDF/DOCX reading and non-overwriting PDF/DOCX creation tools."""
 from pathlib import Path
 from xml.sax.saxutils import escape
+from io import BytesIO
+
+MAX_OCR_IMAGES = 20
+MAX_OCR_IMAGE_BYTES = 10 * 1024 * 1024
+MAX_OCR_PIXELS = 20_000_000
 
 MAX_SOURCE_BYTES = 20 * 1024 * 1024
 MAX_TEXT_CHARS = 50_000
@@ -29,11 +34,15 @@ class DocumentTools:
         return max_chars
 
     @staticmethod
-    def read_pdf(path, max_pages=20, max_chars=MAX_TEXT_CHARS):
-        """Extract bounded PDF text and flag image-only pages that need OCR."""
+    def read_pdf(path, max_pages=20, max_chars=MAX_TEXT_CHARS, *, ocr=False, ocr_language="eng"):
+        """Extract bounded PDF text; optionally OCR embedded scan images with Tesseract."""
         if isinstance(max_pages, bool) or not isinstance(max_pages, int) or not 1 <= max_pages <= 100:
             raise ValueError("PDF page limit must be between 1 and 100.")
         max_chars = DocumentTools._text_limit(max_chars)
+        if not isinstance(ocr, bool):
+            raise ValueError("OCR option must be true or false.")
+        if ocr_language not in {"eng", "hin", "eng+hin"}:
+            raise ValueError("OCR language must be eng, hin or eng+hin.")
         source = DocumentTools._source(path, ".pdf")
         try:
             from pypdf import PdfReader
@@ -44,8 +53,40 @@ class DocumentTools:
             selected = min(page_count, max_pages)
             sections = []
             total = 0
+            ocr_images_used = 0
+            ocr_performed = False
+            ocr_status = "not_requested" if not ocr else "not_needed"
             for index in range(selected):
-                page_text = reader.pages[index].extract_text() or ""
+                page = reader.pages[index]
+                page_text = page.extract_text() or ""
+                if ocr and not page_text.strip() and total < max_chars and ocr_images_used < MAX_OCR_IMAGES:
+                    try:
+                        import pytesseract
+                        from PIL import Image, ImageOps
+                        for embedded in page.images:
+                            if ocr_images_used >= MAX_OCR_IMAGES:
+                                break
+                            image_bytes = embedded.data
+                            if not image_bytes or len(image_bytes) > MAX_OCR_IMAGE_BYTES:
+                                continue
+                            with Image.open(BytesIO(image_bytes)) as opened:
+                                if opened.width * opened.height > MAX_OCR_PIXELS:
+                                    scale = (MAX_OCR_PIXELS / (opened.width * opened.height)) ** 0.5
+                                    opened = opened.resize((max(1, int(opened.width * scale)), max(1, int(opened.height * scale))))
+                                image = ImageOps.exif_transpose(opened).convert("RGB")
+                                recognized = pytesseract.image_to_string(image, lang=ocr_language)
+                            ocr_images_used += 1
+                            ocr_performed = True
+                            if recognized and recognized.strip():
+                                page_text += recognized
+                                ocr_status = "completed"
+                                break
+                        if not page_text.strip() and ocr_status != "completed":
+                            ocr_status = "no_text_found"
+                    except ImportError:
+                        ocr_status = "unavailable"
+                    except Exception:
+                        ocr_status = "failed"
                 remaining = max_chars - total
                 if remaining <= 0:
                     break
@@ -59,6 +100,8 @@ class DocumentTools:
                 "pages_read": len(sections),
                 "truncated": page_count > selected or total >= max_chars,
                 "ocr_required": bool(sections) and not has_extractable_text,
+                "ocr_performed": ocr_performed,
+                "ocr_status": ocr_status,
                 "pages": sections,
             }
         except ValueError:

@@ -39,7 +39,7 @@ This matrix records honest baseline status. It is not a promise that a listed sk
 | 33 | Deep Learning | NEEDS CONFIGURATION | Optional model integrations |
 | 34 | Data Science | NEEDS CONFIGURATION | pandas/visualization workflows |
 | 35 | Computer Vision | NEEDS CONFIGURATION | Optional vision adapter |
-| 36 | OCR and Document Recognition | NEEDS CONFIGURATION | OCR adapter and validation |
+| 36 | OCR and Document Recognition | PARTIALLY IMPLEMENTED | Optional local Tesseract OCR for embedded PDF scan images; separate engine/language data required |
 | 37 | Image Understanding | NEEDS CONFIGURATION | Vision provider adapter |
 | 38 | Video Understanding | NEEDS CONFIGURATION | Supported video analysis adapter |
 | 39 | Audio Understanding | NEEDS CONFIGURATION | Audio transcription/analysis adapter |

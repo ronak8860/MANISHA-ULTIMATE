@@ -20,11 +20,15 @@ def register_document_tools(registry, *, user_request):
             "path": {"type": "string"},
             "max_pages": {"type": "integer", "description": "Optional page limit from 1 to 100."},
             "max_chars": {"type": "integer", "description": "Optional extracted text limit up to 50,000 characters."},
+            "ocr": {"type": "boolean", "description": "Run local Tesseract OCR on embedded scan images when requested."},
+            "ocr_language": {"type": "string", "enum": ["eng", "hin", "eng+hin"]},
         }, "required": ["path"], "additionalProperties": False},
         action={"kind": "read", "scope": "local"},
         handler=lambda payload: DocumentTools.read_pdf(
             exact_path(payload, "path"), max_pages=payload.get("max_pages", 20),
-            max_chars=payload.get("max_chars", 50_000)),
+            max_chars=payload.get("max_chars", 50_000),
+            ocr=payload.get("ocr", False),
+            ocr_language=payload.get("ocr_language", "eng")),
     )
     registry.register(
         name="documents.read_docx",
