@@ -443,3 +443,43 @@ def test_mission_step_result_rejects_excessive_value_count_without_state_change(
 
     assert store.list_step_runs(mission_id)[0]["status"] == "RUNNING"
 
+def test_mission_step_input_rejects_circular_data(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Reject circular input")
+    circular = {}
+    circular["self"] = circular
+
+    with pytest.raises(ValueError, match="bounded JSON"):
+        store.initialize_step_runs(mission_id, [{
+            "id": "one", "title": "One", "specialist": "research",
+            "capability": "research.lookup", "input": circular,
+        }])
+
+
+def test_mission_step_input_rejects_oversized_object_and_array_shapes(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Reject oversized containers")
+    for payload in [{"values": list(range(257))}, {f"key_{i}": i for i in range(129)}]:
+        with pytest.raises(ValueError, match="bounded JSON"):
+            store.initialize_step_runs(mission_id, [{
+                "id": "one", "title": "One", "specialist": "research",
+                "capability": "research.lookup", "input": payload,
+            }])
+
+
+def test_mission_step_result_rejects_circular_data_without_state_change(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Reject circular result")
+    store.initialize_step_runs(mission_id, [{
+        "id": "one", "title": "One", "specialist": "research",
+        "capability": "research.lookup", "input": {},
+    }])
+    store.record_step_started(mission_id, "one")
+    circular = []
+    circular.append(circular)
+
+    with pytest.raises(ValueError, match="bounded JSON"):
+        store.record_step_finished(mission_id, "one", result=circular)
+
+    assert store.list_step_runs(mission_id)[0]["status"] == "RUNNING"
+
