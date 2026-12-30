@@ -183,3 +183,68 @@ def test_specialist_redacts_secrets_returned_by_provider(monkeypatch):
     assert "provider-echo-secret" not in analysis
     assert "abcdefghijklmnopqrstuvwxyz0123456789" not in analysis
     assert "[REDACTED]" in analysis
+
+
+@pytest.mark.parametrize("secret", [
+    "AKIAIOSFODNN7EXAMPLE",
+    "AIzaSyD-EXAMPLE_0123456789abcdefghijklmno",
+    "sk_live_1234567890abcdefghijklmnop",
+    "rk_test_1234567890abcdefghijklmnop",
+    "-----BEGIN PRIVATE KEY-----\\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\\n-----END PRIVATE KEY-----",
+])
+def test_specialist_redacts_additional_provider_secrets_before_external_calls(monkeypatch, secret):
+    captured = {}
+
+    def fake_chat(settings, key, messages, timeout=45):
+        captured["content"] = messages[1]["content"]
+        return "Analysis completed."
+    monkeypatch.setattr("manisha.core.specialists.chat_completion", fake_chat)
+    registry = register_specialist_tools(ToolRegistry(), {"model": "test"}, "provider-key")
+    result = registry.call(
+        "specialist.research",
+        {"task": "Review this material", "context": "Sensitive value: " + secret},
+        autonomy_level=1,
+    )
+
+    assert result["status"] == "success"
+    assert secret not in captured["content"]
+    assert "[REDACTED]" in captured["content"]
+
+
+@pytest.mark.parametrize("timeout", [0, -1, 121, float("inf"), float("nan"), True, "35"])
+def test_specialist_registration_rejects_invalid_provider_timeouts(timeout):
+    with pytest.raises(ValueError, match="timeout"):
+        register_specialist_tools(
+            ToolRegistry(), {"model": "test"}, "provider-key", timeout=timeout
+        )
+
+
+@pytest.mark.parametrize("timeout", [1, 35, 120, 2.5])
+def test_specialist_provider_timeout_is_forwarded_unchanged(monkeypatch, timeout):
+    observed = {}
+
+    def fake_chat(settings, key, messages, timeout=45):
+        observed["timeout"] = timeout
+        return "Safe result."
+    monkeypatch.setattr("manisha.core.specialists.chat_completion", fake_chat)
+    registry = register_specialist_tools(
+        ToolRegistry(), {"model": "test"}, "provider-key", timeout=timeout
+    )
+    result = registry.call("specialist.qa", {"task": "Review this"}, autonomy_level=1)
+
+    assert result["status"] == "success"
+    assert observed["timeout"] == timeout
+
+
+def test_specialist_redacts_additional_secrets_returned_by_provider(monkeypatch):
+    secret = "AKIAIOSFODNN7EXAMPLE"
+    monkeypatch.setattr(
+        "manisha.core.specialists.chat_completion",
+        lambda *args, **kwargs: f"Potential credential: {secret}",
+    )
+    registry = register_specialist_tools(ToolRegistry(), {"model": "test"}, "provider-key")
+    result = registry.call("specialist.qa", {"task": "Review result"}, autonomy_level=1)
+
+    assert result["status"] == "success"
+    assert secret not in result["result"]["analysis"]
+    assert "[REDACTED]" in result["result"]["analysis"]
