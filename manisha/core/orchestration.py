@@ -400,8 +400,12 @@ def register_mission_tools(tool_registry, mission_store, permission_context=None
             "mission_id": {"type": "integer"},
         }, "required": ["mission_id"], "additionalProperties": False},
         action={"kind": "write", "scope": "local", "reversible": True},
-        handler=lambda payload: runner.run(payload["mission_id"], should_stop=lambda: bool(
-            (permission_context() or {}).get("emergency_stopped", False)
-        )),
+        handler=lambda payload: runner.run(
+            payload["mission_id"],
+            should_stop=lambda: (
+                (permission_context() or {}).get("emergency_stopped", False) is True
+                or (permission_context() or {}).get("task_active") is False
+            ),
+        ),
     )
     return runner
