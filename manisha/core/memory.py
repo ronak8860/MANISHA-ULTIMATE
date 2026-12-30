@@ -33,6 +33,8 @@ def _memory_tokens(value):
     if len(current) >= 3:
         tokens.append("".join(current).casefold())
     return tokens
+
+
 _SECRET_PATTERNS = (
     re.compile(r"(?i)\b(?:password|passwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|credential)\s*[:=]\s*\S+"),
     re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*"),
