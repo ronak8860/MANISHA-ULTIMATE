@@ -246,7 +246,7 @@ class MemoryStore:
             "karo", "karna", "kya", "hai", "aur", "mein", "mujhe", "mera",
             "का", "की", "के", "और", "है", "में", "को", "से", "पर", "यह",
         }
-        token_pattern = re.compile(r"[^\\W_]{3,}", re.UNICODE)
+        token_pattern = re.compile(r"[^\W_]{3,}", re.UNICODE)
         terms = {
             token.casefold() for token in token_pattern.findall(query)
             if token.casefold() not in stop_words
@@ -292,7 +292,7 @@ class MemoryStore:
                 break
             lines.append(line)
             used += len(line) + 1
-        return "\\n".join(lines)
+        return "\n".join(lines)
 
     def purge_expired(self, now=None):
         """Permanently remove expired rows; callers should expose this as an explicit action."""
