@@ -345,8 +345,11 @@ def test_retry_tool_requires_user_request_to_name_retry_and_exact_step_id(tmp_pa
         "id": "upload_report", "title": "Upload report", "specialist": "files",
         "capability": "files.upload", "input": {},
     }])
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
     store.record_step_started(mission_id, "upload_report")
     store.record_step_interrupted(mission_id, "upload_report")
+    store.transition(mission_id, "PAUSED")
 
     registry = ToolRegistry()
     register_mission_tools(registry, store, user_request="Please continue the mission.")
@@ -382,8 +385,11 @@ def test_retry_tool_rejects_negated_retry_request(tmp_path):
         "id": "upload_report", "title": "Upload", "specialist": "files",
         "capability": "files.upload", "input": {},
     }])))
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
     store.record_step_started(mission_id, "upload_report")
     store.record_step_interrupted(mission_id, "upload_report")
+    store.transition(mission_id, "PAUSED")
     registry = ToolRegistry()
     register_mission_tools(registry, store, user_request="Do not retry upload_report.")
     with pytest.raises(MissionPlanError, match="does not authorize"):
@@ -404,8 +410,11 @@ def test_retry_tool_requires_exact_step_id_token(tmp_path):
         "id": "upload", "title": "Upload", "specialist": "files",
         "capability": "files.upload", "input": {},
     }])))
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
     store.record_step_started(mission_id, "upload")
     store.record_step_interrupted(mission_id, "upload")
+    store.transition(mission_id, "PAUSED")
     registry = ToolRegistry()
     register_mission_tools(registry, store, user_request="Retry upload_report.")
     with pytest.raises(MissionPlanError, match="exact interrupted step ID"):
