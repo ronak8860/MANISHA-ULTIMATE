@@ -306,9 +306,17 @@ def register_mission_tools(tool_registry, mission_store, permission_context=None
     )
     def retry_interrupted_step(payload):
         step_id = payload["step_id"]
+        if re.search(
+            r"\b(?:do\s+not|don't|dont|never|not|avoid|without)\b.{0,48}\b(retry|rerun|re-run|repeat)\b",
+            user_request, re.IGNORECASE,
+        ):
+            raise MissionPlanError("The user's request does not authorize retrying this step.")
         if not re.search(r"\b(retry|rerun|re-run|repeat)\b", user_request, re.IGNORECASE):
             raise MissionPlanError("The user must explicitly request retrying an interrupted step.")
-        if step_id.casefold() not in user_request.casefold():
+        if not re.search(
+            rf"(?<![A-Za-z0-9_-]){re.escape(step_id)}(?![A-Za-z0-9_-])",
+            user_request, re.IGNORECASE,
+        ):
             raise MissionPlanError("The exact interrupted step ID must be named in the user's request.")
         runner.retry_interrupted_step(payload["mission_id"], step_id)
         return {"mission_id": payload["mission_id"], "step_id": step_id, "status": "PENDING"}

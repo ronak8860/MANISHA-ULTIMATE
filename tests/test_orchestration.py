@@ -364,3 +364,46 @@ def test_retry_interrupted_step_rejects_invalid_mission_ids(tmp_path, bad_id):
     store = MissionStore(tmp_path / "missions.sqlite")
     with pytest.raises((KeyError, ValueError, TypeError)):
         store.reset_interrupted_step(bad_id, "step")
+
+
+def test_retry_tool_rejects_negated_retry_request(tmp_path):
+    from manisha.core.tool_registry import ToolRegistry
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Respect no retry", plan=plan([{
+        "id": "upload_report", "title": "Upload", "specialist": "files",
+        "capability": "files.upload", "input": {},
+    }]))
+    store.initialize_step_runs(mission_id, validate_mission_plan(plan([{
+        "id": "upload_report", "title": "Upload", "specialist": "files",
+        "capability": "files.upload", "input": {},
+    }])))
+    store.record_step_started(mission_id, "upload_report")
+    store.record_step_interrupted(mission_id, "upload_report")
+    registry = ToolRegistry()
+    register_mission_tools(registry, store, user_request="Do not retry upload_report.")
+    with pytest.raises(MissionPlanError, match="does not authorize"):
+        registry.call("mission.retry_interrupted_step",
+                      {"mission_id": mission_id, "step_id": "upload_report"},
+                      autonomy_level=2)
+    assert store.list_step_runs(mission_id)[0]["status"] == "INTERRUPTED"
+
+
+def test_retry_tool_requires_exact_step_id_token(tmp_path):
+    from manisha.core.tool_registry import ToolRegistry
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Exact step ID", plan=plan([{
+        "id": "upload", "title": "Upload", "specialist": "files",
+        "capability": "files.upload", "input": {},
+    }]))
+    store.initialize_step_runs(mission_id, validate_mission_plan(plan([{
+        "id": "upload", "title": "Upload", "specialist": "files",
+        "capability": "files.upload", "input": {},
+    }])))
+    store.record_step_started(mission_id, "upload")
+    store.record_step_interrupted(mission_id, "upload")
+    registry = ToolRegistry()
+    register_mission_tools(registry, store, user_request="Retry upload_report.")
+    with pytest.raises(MissionPlanError, match="exact interrupted step ID"):
+        registry.call("mission.retry_interrupted_step",
+                      {"mission_id": mission_id, "step_id": "upload"},
+                      autonomy_level=2)
