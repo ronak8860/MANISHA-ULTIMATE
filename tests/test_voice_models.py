@@ -163,8 +163,8 @@ def test_rejects_encrypted_archive_members(tmp_path, monkeypatch):
         archive.writestr(f"{model_id}/am/final.mdl", "fixture")
     payload = bytearray(stream.getvalue())
     # Set the encrypted bit in both local and central directory headers.
-    local = payload.find(b"PK\\x03\\x04")
-    central = payload.find(b"PK\\x01\\x02")
+    local = payload.find(bytes.fromhex("504b0304"))
+    central = payload.find(bytes.fromhex("504b0102"))
     assert local >= 0 and central >= 0
     payload[local + 6] |= 0x1
     payload[central + 8] |= 0x1
