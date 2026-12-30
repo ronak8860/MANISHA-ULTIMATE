@@ -6,6 +6,7 @@ by the QA specialist before being returned.
 """
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
+import math
 
 from manisha.core.ai import chat_completion
 
@@ -37,7 +38,7 @@ _MAX_PROVIDER_TIMEOUT_SECONDS = 120
 
 def _redact_sensitive_text(value):
     """Redact common credentials and private-key blocks before provider boundaries."""
-    safe = _PRIVATE_KEY_BLOCK.sub("[REDACTED PRIVATE KEY]", value)
+    safe = _PRIVATE_KEY_BLOCK.sub("[REDACTED]", value)
     safe = _SECRET_ASSIGNMENT.sub(r"\1[REDACTED]", safe)
     for pattern in (
         _BEARER_SECRET, _KNOWN_TOKEN, _OTP_SECRET, _AWS_ACCESS_KEY,
@@ -68,7 +69,7 @@ def _validate_text(value, field, limit):
 def register_specialist_tools(registry, settings, api_key, *, timeout=35):
     """Register independent advisory calls and a 3-worker parallel team tool."""
     if (isinstance(timeout, bool) or not isinstance(timeout, (int, float))
-            or not __import__("math").isfinite(timeout)
+            or (isinstance(timeout, float) and not math.isfinite(timeout))
             or not 1 <= timeout <= _MAX_PROVIDER_TIMEOUT_SECONDS):
         raise ValueError("Specialist provider timeout must be between 1 and 120 seconds.")
     if not isinstance(settings, dict) or not api_key:
