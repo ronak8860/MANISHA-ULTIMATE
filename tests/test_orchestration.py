@@ -227,3 +227,28 @@ def test_mission_tool_propagates_emergency_stop_between_steps(tmp_path):
     assert [step["status"] for step in store.list_step_runs(mission_id)] == [
         "COMPLETED", "PENDING"
     ]
+
+
+def test_mission_runner_does_not_persist_exception_details_or_secrets(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Protect error details", plan={"steps": [{
+        "id": "private", "title": "Fail safely", "specialist": "research",
+        "capability": "research.summarize", "input": {},
+    }]})
+    registry = SpecialistRegistry()
+    registry.register(
+        "research", {"research.summarize"},
+        lambda capability, payload: (_ for _ in ()).throw(
+            RuntimeError("api_key=TOP-SECRET-123")
+        ),
+    )
+
+    result = MissionRunner(store, registry).run(mission_id)
+    stored_step = store.list_step_runs(mission_id)[0]
+    event_text = " ".join(str(event) for event in store.list_events(mission_id))
+
+    assert result["status"] == "BLOCKED"
+    assert "TOP-SECRET-123" not in result["error"]
+    assert "TOP-SECRET-123" not in (stored_step["error"] or "")
+    assert "TOP-SECRET-123" not in event_text
+    assert "details were withheld" in result["error"]

@@ -136,8 +136,11 @@ class MissionRunner:
                     )
                     self.store.record_step_finished(mission_id, step["id"], result=result)
                 except Exception as exc:
+                    # Exception text may contain API responses, file paths or secrets.
+                    # Persist only a fixed safe message in Mission Control and events.
+                    safe_error = "Step execution failed; details were withheld."
                     self.store.record_step_finished(
-                        mission_id, step["id"], error=f"{exc.__class__.__name__}: {exc}"
+                        mission_id, step["id"], error=safe_error
                     )
                     self.store.transition(
                         mission_id, "BLOCKED",
@@ -145,7 +148,7 @@ class MissionRunner:
                     )
                     return {
                         "status": "BLOCKED", "failed_step": step["id"],
-                        "error": f"{exc.__class__.__name__}: {exc}",
+                        "error": safe_error,
                         "mission": self.store.get(mission_id),
                     }
                 completed = sum(
