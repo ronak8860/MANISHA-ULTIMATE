@@ -418,7 +418,7 @@ def test_extended_desktop_tools_dispatch_bounded_actions_without_repeat_approval
     assert call(registry, "desktop.list_windows", {}, session)["result"]["windows"][0]["title"] == "Notepad"
     assert call(registry, "desktop.activate_window", {"title": "Notepad"}, session)["status"] == "success"
     assert call(registry, "desktop.set_control_value", {
-        "control_name": "Search", "value": "invoice 123"
+        "control_name": "Email address", "value": "invoice 123"
     }, session)["status"] == "success"
 
 
