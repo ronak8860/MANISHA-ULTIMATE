@@ -23,6 +23,7 @@ Java, TypeScript, Go and additional native services are intentionally not introd
 - Both native libraries expose an integer ABI version. The Python loader reports ready, partially available, ABI mismatch or not packaged.
 - C++ exports primitive C-compatible types only. No STL objects, C++ exceptions, allocator ownership or compiler-specific classes cross the ABI.
 - The native image-analysis entry point computes bounded RGB/RGBA luminance statistics from a caller-owned in-memory buffer; it never captures, stores or retains a screenshot.
+- Screen understanding supports an explicit-consent full-desktop capture and an active-window-only capture. Both produce a local preview first; the image is sent to a configured provider only after the user chooses the send action.
 - Rust exports a small C ABI and treats null or invalid action strings as protected.
 - The Rust classifier is a conservative deny-only supplemental guard. It cannot grant permissions or override Python decisions; existing Python ToolRegistry and permission checks remain the final authority.
 
