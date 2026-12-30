@@ -127,7 +127,7 @@ def test_relevant_context_returns_ranked_global_memories_and_excludes_other_scop
     context = store.relevant_context("MANISHA installer release")
 
     assert "Windows installer release workflow" in context
-    assert "\\n" in context
+    assert "\n" in context
     assert "private-project" not in context
     assert "Unrelated warehouse stock note" not in context
 
