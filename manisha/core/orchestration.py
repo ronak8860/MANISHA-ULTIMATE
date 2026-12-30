@@ -25,7 +25,8 @@ class Specialist:
 
 
 _SECRET_VALUE = re.compile(
-    r"(?i)\b(api[_-]?key|access[_-]?token|refresh[_-]?token|password|secret)\b"
+    r"(?i)\b(api[_-]?key|access[_-]?token|refresh[_-]?token|password|secret|"
+    r"authorization|cookie|session|credential|private[_-]?key)\b"
     r"(\s*[:=]\s*)([^\s,;]+)"
 )
 _BEARER_VALUE = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*")
@@ -65,8 +66,11 @@ def _sanitize_result(value, depth=0):
         value = _SECRET_VALUE.sub(r"\1\2[REDACTED]", value)
         value = _BEARER_VALUE.sub("Bearer [REDACTED]", value)
         return value[:4_000]
-    if value is None or isinstance(value, (bool, int, float)):
+    if value is None or isinstance(value, (bool, int)):
         return value
+    if isinstance(value, float):
+        import math
+        return value if math.isfinite(value) else "[non-finite number omitted]"
     if isinstance(value, dict):
         safe = {}
         for index, (key, item) in enumerate(value.items()):
@@ -114,7 +118,10 @@ class SpecialistRegistry:
             raise ValueError(f"Specialist {name!r} is already registered.")
         if not isinstance(capabilities, (set, frozenset, list, tuple)) or not capabilities:
             raise ValueError("At least one specialist capability is required.")
-        allowed = frozenset(capabilities)
+        try:
+            allowed = frozenset(capabilities)
+        except TypeError as exc:
+            raise ValueError("Specialist capabilities must be hashable identifiers.") from exc
         if any(not isinstance(item, str) or not re.fullmatch(r"[a-z][a-z0-9_.-]{1,63}", item)
                for item in allowed):
             raise ValueError("Specialist capabilities must be lowercase identifiers.")
@@ -123,10 +130,14 @@ class SpecialistRegistry:
         self._specialists[name] = Specialist(name, allowed, handler)
 
     def describe(self):
-        return [{"name": item.name, "capabilities": sorted(item.capabilities)}
-                for item in self._specialists.values()]
+        return [
+            {"name": item.name, "capabilities": sorted(item.capabilities)}
+            for item in sorted(self._specialists.values(), key=lambda specialist: specialist.name)
+        ]
 
     def dispatch(self, specialist, capability, payload):
+        if not isinstance(specialist, str) or not isinstance(capability, str):
+            raise SpecialistError("Specialist and capability identifiers must be text.")
         item = self._specialists.get(specialist)
         if item is None:
             raise SpecialistError(f"Specialist {specialist!r} is not registered.")
@@ -134,7 +145,8 @@ class SpecialistRegistry:
             raise SpecialistError(f"Specialist {specialist!r} is not allowed to use {capability!r}.")
         if not isinstance(payload, dict):
             raise MissionPlanError("Specialist input must be an object.")
-        return item.handler(capability, dict(payload))
+        import copy
+        return item.handler(capability, copy.deepcopy(payload))
 
 
 def validate_mission_plan(plan):
@@ -188,6 +200,12 @@ class MissionRunner:
     def run(self, mission_id, should_stop=None):
         should_stop = should_stop or (lambda: False)
         mission = self.store.get(mission_id)
+        if mission["status"] == "RUNNING":
+            return {
+                "status": "ALREADY_RUNNING",
+                "reason": "This mission is already running or needs explicit crash recovery; it was not started twice.",
+                "mission": mission,
+            }
         if mission["status"] == "COMPLETED":
             return {"status": "COMPLETED", "mission": mission}
         steps = validate_mission_plan(mission["plan"])
@@ -222,8 +240,11 @@ class MissionRunner:
                 self.store.record_step_started(mission_id, step["id"])
                 try:
                     result = self.specialists.dispatch(step["specialist"], step["capability"], step["input"])
+                    safe_result = _bounded_result(result)
+                    if safe_result is None:
+                        safe_result = {"value": None}
                     self.store.record_step_finished(
-                        mission_id, step["id"], result=_bounded_result(result)
+                        mission_id, step["id"], result=safe_result
                     )
                 except TaskCancelledError:
                     self.store.record_step_interrupted(mission_id, step["id"])
