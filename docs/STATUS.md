@@ -110,3 +110,12 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Exact-head Windows CI and test execution remain pending; do not treat the new regression tests as passed until the workflow runs successfully.
 
 - Follow-up CI evidence for implementation commit `44259247e12de3ffd7635cd7926e4786a6b87b48`: push run `52786437918` (job `163388289691`) and PR run `52786451368` (job `163388336229`) both failed before runner allocation (`runner_id: 0`, empty runner name, zero steps). The tests did not execute; this is an Actions runner infrastructure failure, not a test result.
+
+
+## Specialist provider boundary hardening — 2026-12-30
+
+- Expanded pre-provider and post-provider secret scrubbing to cover AWS access-key IDs, Google API keys, Stripe live/test secret and restricted keys, and PEM private-key blocks, in addition to existing assignment, bearer, GitHub, Slack, and OTP patterns.
+- Provider timeout configuration now rejects booleans, non-numeric values, non-finite floats, values below one second, and values above 120 seconds before specialist tools are registered.
+- Added regression coverage for each additional secret family, provider-returned AWS key material, valid timeout forwarding, and invalid/oversized timeout values.
+- Test-first commit: `d6e08a4ea6fcaa3051c68be199f43def7aa427b8`; implementation commits: `338d2f4e9f68ebf964f2231c5a08dc12d29781f0` and `831e4a8a9d72eb0e308e714308f4788569a861bc`.
+- Exact-head automated test execution is pending because recent Windows Actions jobs failed before runner allocation. These new tests are not yet claimed as passed. Secret-pattern redaction is defense in depth, not a guarantee that every secret format can be detected.
