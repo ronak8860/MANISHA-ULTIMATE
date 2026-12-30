@@ -2,7 +2,8 @@
 
 A lightweight Windows desktop assistant foundation for Windows 11 and modest hardware (8 GB RAM, integrated graphics).
 
-## Implemented scope (see docs/STATUS.md for verification)\n- Bounded PDF and Word document text extraction; create new DOCX reports without overwriting existing files.
+## Implemented scope (see docs/STATUS.md for verification)
+- Bounded PDF and Word document text extraction; create new DOCX reports without overwriting existing files.
 - Tkinter desktop interface and local SQLite task manager.
 - Excel utilities and read-only AI tools.
 - Secure local memory storage service.
