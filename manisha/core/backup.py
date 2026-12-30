@@ -42,6 +42,47 @@ def create_database_backup(source_path, destination_path):
             pass
 
 
+
+def restore_database_backup(backup_path, destination_path):
+    """Restore a verified backup to a NEW file; never replace the live database."""
+    backup = Path(backup_path).expanduser().resolve()
+    destination = Path(destination_path).expanduser().resolve()
+    verify_database_integrity(backup)
+    if backup == destination:
+        raise ValueError("Recovery destination must be different from the selected backup.")
+    if not destination.parent.is_dir():
+        raise ValueError("Choose an existing folder for the recovered database.")
+    if destination.exists():
+        raise FileExistsError("Recovery destination already exists; no file was changed.")
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{destination.name}.", suffix=".restore.tmp", dir=str(destination.parent)
+    )
+    os.close(descriptor)
+    temporary = Path(temporary_name)
+    try:
+        with backup.open("rb") as source, temporary.open("wb") as output:
+            while True:
+                chunk = source.read(1024 * 1024)
+                if not chunk:
+                    break
+                output.write(chunk)
+            output.flush()
+            os.fsync(output.fileno())
+        verify_database_integrity(temporary)
+        os.link(str(temporary), str(destination))
+        return {
+            "path": str(destination),
+            "size_bytes": destination.stat().st_size,
+            "integrity": "ok",
+            "restored_to_new_file": True,
+        }
+    finally:
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 def verify_database_integrity(database_path):
     """Check a SQLite database read-only and report its path, size and integrity."""
     database = Path(database_path).expanduser().resolve()
