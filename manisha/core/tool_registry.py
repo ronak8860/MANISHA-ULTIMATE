@@ -175,8 +175,7 @@ class ToolRegistry:
         if expected == "integer":
             return isinstance(value, int) and not isinstance(value, bool)
         if expected == "number":
-            return (isinstance(value, (int, float)) and not isinstance(value, bool)
-                    and (isinstance(value, int) or math.isfinite(value)))
+            return isinstance(value, (int, float)) and not isinstance(value, bool)
         if expected == "boolean":
             return isinstance(value, bool)
         if expected == "object":
