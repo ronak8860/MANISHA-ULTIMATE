@@ -152,3 +152,64 @@ def test_read_pdf_rejects_unsupported_ocr_language(tmp_path):
     _make_pdf(source, ["Text"])
     with pytest.raises(ValueError, match="OCR language"):
         DocumentTools.read_pdf(source, ocr=True, ocr_language="fra")
+
+
+def _make_symlink_or_skip(link, target):
+    try:
+        link.symlink_to(target)
+    except (OSError, NotImplementedError):
+        pytest.skip("Symbolic links are unavailable in this environment.")
+
+
+def test_document_readers_reject_symlink_sources(tmp_path):
+    pdf_target = tmp_path / "real.pdf"
+    _make_pdf(pdf_target, ["private"])
+    pdf_link = tmp_path / "linked.pdf"
+    _make_symlink_or_skip(pdf_link, pdf_target)
+    with pytest.raises(ValueError, match="symbolic link"):
+        DocumentTools.read_pdf(pdf_link)
+
+    docx_target = tmp_path / "real.docx"
+    Document().save(docx_target)
+    docx_link = tmp_path / "linked.docx"
+    _make_symlink_or_skip(docx_link, docx_target)
+    with pytest.raises(ValueError, match="symbolic link"):
+        DocumentTools.read_docx(docx_link)
+
+
+@pytest.mark.parametrize("creator,suffix", [
+    (DocumentTools.create_pdf, ".pdf"),
+    (DocumentTools.create_docx, ".docx"),
+])
+def test_document_creators_reject_symlink_destinations(tmp_path, creator, suffix):
+    real_target = tmp_path / ("real" + suffix)
+    link = tmp_path / ("linked" + suffix)
+    _make_symlink_or_skip(link, real_target)
+    with pytest.raises(ValueError, match="symbolic link"):
+        creator(link, "Title", ["Content"])
+    assert not real_target.exists()
+
+
+def test_read_docx_rejects_excessive_uncompressed_archive_size(tmp_path, monkeypatch):
+    import zipfile
+    import manisha.core.documents as documents_module
+
+    source = tmp_path / "expanded.docx"
+    with zipfile.ZipFile(source, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("word/document.xml", "x" * 4096)
+    monkeypatch.setattr(documents_module, "MAX_DOCX_UNCOMPRESSED_BYTES", 1024)
+    with pytest.raises(ValueError, match="uncompressed"):
+        DocumentTools.read_docx(source)
+
+
+def test_read_docx_rejects_too_many_archive_entries(tmp_path, monkeypatch):
+    import zipfile
+    import manisha.core.documents as documents_module
+
+    source = tmp_path / "many_entries.docx"
+    with zipfile.ZipFile(source, "w") as archive:
+        archive.writestr("word/document.xml", "<document/>")
+        archive.writestr("word/styles.xml", "<styles/>")
+    monkeypatch.setattr(documents_module, "MAX_DOCX_ARCHIVE_ENTRIES", 1)
+    with pytest.raises(ValueError, match="too many files"):
+        DocumentTools.read_docx(source)
