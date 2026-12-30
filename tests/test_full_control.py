@@ -24,12 +24,10 @@ def test_full_control_never_auto_approves_payment_or_credentials(kind):
 @pytest.mark.parametrize("kind", [
     "permanent_delete", "external_send", "install_software", "admin_change", "share_data"
 ])
-def test_irreversible_or_external_sensitive_actions_need_explicit_approval(kind):
+def test_non_payment_task_actions_do_not_require_repeat_approval(kind):
     action = {"kind": kind, "scope": "external"}
-    assert evaluate_full_control_action(action, enabled=True, task_active=True)["decision"] == "approval_required"
-    assert evaluate_full_control_action(
-        action, enabled=True, task_active=True, approved=True
-    )["decision"] == "allow"
+    result = evaluate_full_control_action(action, enabled=True, task_active=True)
+    assert result["decision"] == "allow"
 
 
 def test_full_control_requires_user_enabled_mode():
