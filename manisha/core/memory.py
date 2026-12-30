@@ -6,6 +6,7 @@ a model provider and stores only explicitly supplied text.
 import json
 import re
 import sqlite3
+import unicodedata
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -15,6 +16,23 @@ MEMORY_CATEGORIES = {
     "working", "episodic", "semantic", "procedural", "project", "preference"
 }
 _UNSET = object()
+
+
+def _memory_tokens(value):
+    """Split text into Unicode letter/number tokens, retaining combining marks."""
+    tokens = []
+    current = []
+    for character in value:
+        category = unicodedata.category(character)
+        if category[0] in {"L", "N", "M"} and character != "_":
+            current.append(character)
+        else:
+            if len(current) >= 3:
+                tokens.append("".join(current).casefold())
+            current = []
+    if len(current) >= 3:
+        tokens.append("".join(current).casefold())
+    return tokens
 _SECRET_PATTERNS = (
     re.compile(r"(?i)\b(?:password|passwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|credential)\s*[:=]\s*\S+"),
     re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*"),
@@ -246,10 +264,10 @@ class MemoryStore:
             "karo", "karna", "kya", "hai", "aur", "mein", "mujhe", "mera",
             "का", "की", "के", "और", "है", "में", "को", "से", "पर", "यह",
         }
-        token_pattern = re.compile(r"[^\W_]{3,}", re.UNICODE)
         terms = {
-            token.casefold() for token in token_pattern.findall(query)
-            if token.casefold() not in stop_words
+            token for token in _memory_tokens(query)
+            if token not in stop_words
+        }
         }
         if not terms:
             return ""
@@ -268,7 +286,7 @@ class MemoryStore:
             if self._is_expired(item["expires_at"], now):
                 continue
             content = item["content"].casefold()
-            content_terms = set(token_pattern.findall(content))
+            content_terms = set(_memory_tokens(content))
             overlap = terms & content_terms
             if not overlap:
                 continue
