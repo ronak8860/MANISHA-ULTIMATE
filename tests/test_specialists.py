@@ -12,7 +12,7 @@ def test_registers_separate_specialists_with_no_action_capabilities(monkeypatch)
     monkeypatch.setattr("manisha.core.specialists.chat_completion", fake_chat)
     registry = register_specialist_tools(ToolRegistry(), {"model": "test"}, "secret")
     names = {item["name"] for item in registry.describe()}
-    assert names == {f"specialist.{name}" for name in SPECIALISTS}
+    assert names == {f"specialist.{name}" for name in SPECIALISTS} | {"specialist.team"}
     result = registry.call("specialist.qa", {"task": "Review this plan"}, autonomy_level=1)
     assert result["status"] == "success"
     assert result["result"]["independent_model_call"] is True
