@@ -582,7 +582,11 @@ class App:
         )
         tools = registry.openai_tools() if registry.describe() else None
         request_history = list(self.history)
-        memory_context = self.memory.relevant_context(message)
+        memory_context = (
+            self.memory.relevant_context(message)
+            if config.get("memory_context_enabled", "false").casefold() == "true"
+            else ""
+        )
         if memory_context:
             request_history.insert(0, {
                 "role": "system",
@@ -964,7 +968,7 @@ class App:
 
 
     def _memory_page(self):
-        self._heading("Memory Center", "Manage what MANISHA stores locally. Nothing here is sent to an AI provider.")
+        self._heading("Memory Center", "Memories stay local unless you enable relevant-memory sharing in Settings; only matching snippets are then sent with AI chat requests.")
         toolbar = tk.Frame(self.content, bg=BG)
         toolbar.pack(fill="x", pady=(0, 10))
         self.memory_search = tk.Entry(toolbar, bg=PANEL_ALT, fg=TEXT, insertbackground=TEXT,
@@ -1105,6 +1109,15 @@ class App:
         tk.Checkbutton(full_control_panel, text="Enable Full Control Mode", variable=full_control_enabled,
                        bg=PANEL, fg=TEXT, selectcolor=PANEL_ALT, activebackground=PANEL,
                        activeforeground=TEXT, font=("Segoe UI", 9)).pack(anchor="w")
+        memory_context_enabled = tk.BooleanVar(
+            value=current.get("memory_context_enabled", "false").casefold() == "true"
+        )
+        tk.Checkbutton(
+            full_control_panel,
+            text="Use relevant saved memories in AI chats (matching snippets are sent to the configured provider)",
+            variable=memory_context_enabled, bg=PANEL, fg=TEXT, selectcolor=PANEL_ALT,
+            activebackground=PANEL, activeforeground=TEXT, font=("Segoe UI", 9),
+        ).pack(anchor="w", pady=(8, 0))
         fields = {}
         for label, key, value in (("Provider type", "provider", current["provider"]),
                                   ("API base URL", "base_url", current["base_url"]),
@@ -1226,6 +1239,7 @@ class App:
                 data["speech_rate"] = str(speech_rate.get())
                 data["speech_voice_id"] = voice_ids.get(speech_voice.get(), "")
                 data["full_control_enabled"] = "true" if full_control_enabled.get() else "false"
+                data["memory_context_enabled"] = "true" if memory_context_enabled.get() else "false"
                 self.settings.save(data, secret.get())
                 if not speech_enabled.get():
                     self._stop_speaking()
