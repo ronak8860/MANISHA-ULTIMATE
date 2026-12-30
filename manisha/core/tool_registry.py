@@ -26,11 +26,11 @@ class ToolSpec:
 
 _SUPPORTED_TYPES = {"string", "integer", "number", "boolean", "object", "array"}
 _SENSITIVE_INPUT_FIELD = re.compile(
-    r"(?:^|[_ .-])(password|passwd|passcode|credentials?|otp|cvv|card_number|security_code|api_key|client_secret|secret)(?:$|[_ .-])",
+    r"(?:^|[_ .-])(password|passwd|passphrase|passcode|credentials?|otp|cvv|card_number|credit_card|debit_card|payment|payment_method|bank_account|routing_number|account_number|security_code|api_key|client_secret|secret)(?:$|[_ .-])",
     re.IGNORECASE,
 )
 _PAYMENT_TOOL_NAME = re.compile(
-    r"(?:^|[._-])(payments?|checkout|money_transfer|bank_transfer)(?:[._-]|$)",
+    r"(?:^|[._-])(payments?|purchases?|buy|checkout|money_transfer|bank_transfer|wallet_payment)(?:[._-]|$)",
     re.IGNORECASE,
 )
 

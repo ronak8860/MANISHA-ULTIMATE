@@ -154,10 +154,14 @@ def test_full_control_allows_external_non_payment_action_without_repeat_approval
 
 @pytest.mark.parametrize("tool_name,action,properties", [
     ("payments.submit", {"kind": "write", "scope": "external"}, {}),
+    ("purchases.create", {"kind": "write", "scope": "external"}, {}),
+    ("credentials.store", {"kind": "write", "scope": "local", "reversible": True}, {}),
     ("profile.update", {"kind": "write", "scope": "local", "reversible": True},
      {"password": {"type": "string"}}),
     ("auth.configure", {"kind": "write", "scope": "external"},
      {"api_key": {"type": "string"}}),
+    ("profile.update", {"kind": "write", "scope": "local", "reversible": True},
+     {"passphrase": {"type": "string"}}),
 ])
 def test_payment_and_credential_tools_are_blocked_even_if_misclassified(tool_name, action, properties):
     registry = ToolRegistry()

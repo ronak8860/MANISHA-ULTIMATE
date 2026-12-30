@@ -151,6 +151,8 @@ def test_non_payment_task_can_click_a_visible_send_button_without_repeat_approva
 
 @pytest.mark.parametrize("user_prompt", [
     "Complete the payment.",
+    "Buy this item now.",
+    "Complete the PayPal checkout.",
     "Enter my password and continue.",
     "Use the OTP to sign in.",
 ])
