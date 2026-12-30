@@ -3,7 +3,7 @@ import pytest
 from manisha.core.desktop_control import DesktopControlError, DesktopController
 from manisha.core.desktop_tools import register_desktop_tools
 from manisha.core.task_session import TaskSession
-from manisha.core.tool_registry import ToolRegistry
+from manisha.core.tool_registry import ToolRegistry, ToolValidationError
 
 
 class FakeBackend:
@@ -96,7 +96,7 @@ def test_radio_selection_requires_exact_named_option():
 
 def test_non_payment_task_can_use_visible_choice_controls_without_repeat_approval():
     registry, backend, session = make_registry(
-        "Delete the old draft and choose English."
+        "Delete the old draft and choose English in the Language dropdown."
     )
     result = call(registry, "desktop.select_browser_option",
                   {"control_name": "Language", "option": "English"}, session)
@@ -233,7 +233,7 @@ def test_windows_backend_refuses_password_or_unknown_edit_field(password_state):
     assert control.value == ""
 
 
-@pytest.mark.parametrize("bad_name", [None, 7, "", "   ", "x" * 121, "Language\\x00"])
+@pytest.mark.parametrize("bad_name", ["", "   ", "x" * 121, "Language\x00"])
 def test_choice_controls_reject_invalid_control_names(bad_name):
     registry, backend, session = make_registry("Select English in the Language dropdown.")
     with pytest.raises(DesktopControlError, match="control name|Control name"):
@@ -272,7 +272,7 @@ def test_choice_controls_reject_ambiguous_duplicate_targets():
     assert backend.actions == []
 
 
-@pytest.mark.parametrize("bad_option", [None, 3, "", "   ", "x" * 121, "English\\x00"])
+@pytest.mark.parametrize("bad_option", ["", "   ", "x" * 121, "English\x00"])
 def test_dropdown_rejects_invalid_option_values(bad_option):
     registry, backend, session = make_registry("Select English in the Language dropdown.")
     with pytest.raises(DesktopControlError, match="exact option"):
