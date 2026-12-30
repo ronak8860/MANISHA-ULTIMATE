@@ -323,8 +323,8 @@ def register_desktop_tools(registry, controller, *, user_request):
         _block_sensitive()
         controller.drag(payload["start_x"], payload["start_y"],
                          payload["end_x"], payload["end_y"],
-                         duration=payload.get("duration", 0.5))
-        return {"action": "drag", "duration": payload.get("duration", 0.5)}
+                         duration=payload.get("duration_ms", 500) / 1000.0)
+        return {"action": "drag", "duration_ms": payload.get("duration_ms", 500)}
 
     def list_windows(payload):
         _block_sensitive()
@@ -373,7 +373,7 @@ def register_desktop_tools(registry, controller, *, user_request):
         input_schema={"type":"object","properties":{
             "start_x":{"type":"integer"},"start_y":{"type":"integer"},
             "end_x":{"type":"integer"},"end_y":{"type":"integer"},
-            "duration":{"type":"number","minimum":0.05,"maximum":2.0}},
+            "duration_ms":{"type":"integer","minimum":50,"maximum":2000}},
             "required":["start_x","start_y","end_x","end_y"],"additionalProperties":False},
         action={"kind":"write","scope":"local","reversible":True}, handler=drag,
     )
