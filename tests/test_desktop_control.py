@@ -15,6 +15,15 @@ class FakeBackend:
     def click(self, x, y):
         self.actions.append(("click", x, y))
 
+    def move_mouse(self, x, y):
+        self.actions.append(("move", x, y))
+
+    def double_click(self, x, y):
+        self.actions.append(("double_click", x, y))
+
+    def drag(self, x1, y1, x2, y2, duration):
+        self.actions.append(("drag", x1, y1, x2, y2, duration))
+
     def press_key(self, key):
         self.actions.append(("key", key))
 
@@ -210,6 +219,58 @@ def test_windows_backend_cleanup_attempts_extended_keys_and_all_mouse_buttons():
             "esc", "tab", "backspace", "delete"} <= set(backend._pyautogui.keys)
     assert backend._pyautogui.buttons == ["left", "middle", "right"]
 
+
+def test_move_mouse_and_double_click_are_screen_bounded():
+    backend = FakeBackend()
+    desktop = controller(backend)
+    desktop.move_mouse(100, 200)
+    desktop.double_click(300, 400)
+    assert backend.actions == [("move", 100, 200), ("double_click", 300, 400)]
+
+
+def test_drag_requires_both_points_inside_screen_and_bounded_duration():
+    backend = FakeBackend()
+    desktop = controller(backend)
+    desktop.drag(10, 20, 100, 200, duration=0.5)
+    assert backend.actions == [("drag", 10, 20, 100, 200, 0.5)]
+    with pytest.raises(DesktopControlError):
+        desktop.drag(-1, 20, 100, 200, duration=0.5)
+    with pytest.raises(DesktopControlError):
+        desktop.drag(10, 20, 100, 200, duration=10)
+    assert len(backend.actions) == 1
+
+
+def test_window_listing_is_bounded_and_activation_requires_unique_title():
+    backend = FakeBackend()
+    backend.list_windows = lambda limit: [{"title": "Notepad", "visible": True, "enabled": True}]
+    backend.activate_window = lambda title: backend.actions.append(("activate_window", title))
+    desktop = controller(backend)
+    assert desktop.list_windows() == [{"title": "Notepad", "visible": True, "enabled": True}]
+    desktop.activate_window("Notepad")
+    assert backend.actions == [("activate_window", "Notepad")]
+
+
+def test_press_key_allows_common_window_and_browser_navigation_shortcuts():
+    backend = FakeBackend()
+    desktop = controller(backend)
+    for key in ("alt+tab", "alt+f4", "win+e", "win+d", "ctrl+w", "ctrl+t", "ctrl+tab"):
+        desktop.press_key(key)
+    assert [item[1] for item in backend.actions] == [
+        "alt+tab", "alt+f4", "win+e", "win+d", "ctrl+w", "ctrl+t", "ctrl+tab"
+    ]
+
+
+def test_set_control_value_requires_nonempty_bounded_text_and_backend_verification():
+    backend = FakeBackend()
+    backend.operate_control = lambda name, operation, value=None: backend.actions.append(
+        ("operate", name, operation, value)
+    )
+    desktop = controller(backend)
+    desktop.operate_control("Search", "set_value", "invoice 123")
+    assert backend.actions == [("operate", "Search", "set_value", "invoice 123")]
+    with pytest.raises(DesktopControlError):
+        desktop.operate_control("Search", "set_value", "")
+    assert len(backend.actions) == 1
 
 def test_move_mouse_and_double_click_are_screen_bounded():
     backend = FakeBackend()

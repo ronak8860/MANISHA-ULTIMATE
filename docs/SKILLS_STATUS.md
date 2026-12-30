@@ -43,7 +43,7 @@ This matrix records honest baseline status. It is not a promise that a listed sk
 | 37 | Image Understanding | PARTIALLY IMPLEMENTED | One-shot user-approved PNG vision adapter; no continuous stream or autonomous actions |
 | 38 | Video Understanding | NEEDS CONFIGURATION | Supported video analysis adapter |
 | 39 | Audio Understanding | NEEDS CONFIGURATION | Audio transcription/analysis adapter |
-| 40 | Desktop Automation | PARTIALLY IMPLEMENTED | Safe app launch, UI Automation and scoped permissioned control; real Windows smoke test pending |
+| 40 | Desktop Automation | PARTIALLY IMPLEMENTED | Screen-bounded pointer movement/click/double-click/drag, visible-window listing/activation, expanded common Windows/browser shortcuts, UI Automation and scoped permissioned control; real Windows smoke test pending |
 | 41 | Browser Automation | PARTIALLY IMPLEMENTED | Accessible active-browser page and controls; no Playwright adapter, authentication or CAPTCHA bypass |
 | 42 | File Management | PARTIALLY IMPLEMENTED | One-level listing, bounded UTF-8 reads and safe non-overwriting copy; delete/move/undo workflows remain incomplete |
 | 43 | PDF and Documents | NEEDS CONFIGURATION | PDF/Word processing |

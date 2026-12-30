@@ -35,7 +35,7 @@
 - Business adapters: CSV/Excel import/export and future Uniware/GeM workflows with preview, reconciliation, backup and approval. No silent stock, shipment, order, customer or financial mutation.
 - Observability: redacted structured logs, session IDs, action trace, latency/error metrics, provider status and diagnostics.
 
-## 4. Capability roadmap and acceptance gates
+## 4. Capability roadmap and acceptance gates\n\n### Desktop control expansion batch (implementation in progress)\n- Screen-bounded pointer move, double-click and drag gestures with strict coordinate and duration limits.\n- Visible-window inventory and exact-title activation with ambiguity rejection and foreground verification.\n- Expanded common Windows/browser keyboard navigation shortcuts.\n- UI Automation value setting only for uniquely named Edit controls positively identified as non-password fields, with readback verification.\n- Every operation remains task-scoped and blocked for payment/credential tasks.\n- Acceptance: backend unit tests, permission tests and Windows CI packaging; real-device smoke testing remains a separate release gate.
 
 ### A. Foundation hardening
 - Separate UI, runtime, providers, tools, memory, voice and desktop control modules.

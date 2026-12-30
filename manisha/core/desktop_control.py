@@ -23,7 +23,9 @@ _SAFE_SHORTCUTS = {
     "ctrl+a", "ctrl+c", "ctrl+v", "ctrl+x", "ctrl+z", "ctrl+y",
     "ctrl+s", "ctrl+f", "ctrl+l", "ctrl+n", "ctrl+o", "ctrl+p",
     "ctrl+home", "ctrl+end", "ctrl+shift+s", "shift+tab",
-    "alt+left", "alt+right",
+    "alt+left", "alt+right", "alt+tab", "alt+f4",
+    "ctrl+w", "ctrl+t", "ctrl+r", "ctrl+tab", "ctrl+shift+tab",
+    "ctrl+shift+t", "ctrl+shift+n", "win+e", "win+d",
 }
 
 
@@ -63,6 +65,52 @@ class DesktopController:
         if not (0 <= x < width and 0 <= y < height):
             raise DesktopControlError("Click coordinates are outside the screen.")
         self.backend.click(x, y)
+
+    def _validate_point(self, x, y):
+        if (isinstance(x, bool) or not isinstance(x, int)
+                or isinstance(y, bool) or not isinstance(y, int)):
+            raise DesktopControlError("Screen coordinates must be integers.")
+        width, height = self.backend.screen_size()
+        if not (0 <= x < width and 0 <= y < height):
+            raise DesktopControlError("Coordinates are outside the current screen.")
+
+    def move_mouse(self, x, y):
+        self._authorize()
+        self._validate_point(x, y)
+        self.backend.move_mouse(x, y)
+
+    def double_click(self, x, y):
+        self._authorize()
+        self._validate_point(x, y)
+        self.backend.double_click(x, y)
+
+    def drag(self, start_x, start_y, end_x, end_y, *, duration=0.5):
+        self._authorize()
+        self._validate_point(start_x, start_y)
+        self._validate_point(end_x, end_y)
+        if (isinstance(duration, bool) or not isinstance(duration, (int, float))
+                or not 0.05 <= duration <= 2.0):
+            raise DesktopControlError("Drag duration must be between 0.05 and 2 seconds.")
+        self.backend.drag(start_x, start_y, end_x, end_y, float(duration))
+
+    def list_windows(self, limit=30):
+        self._authorize()
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 30:
+            raise DesktopControlError("Window listing limit must be between 1 and 30.")
+        return self.backend.list_windows(limit)
+
+    def activate_window(self, title):
+        self._authorize()
+        if not isinstance(title, str) or not title.strip() or len(title.strip()) > 160:
+            raise DesktopControlError("Window title must be non-empty and at most 160 characters.")
+        matches = [
+            item for item in self.backend.list_windows(30)
+            if item.get("visible") and item.get("enabled")
+            and item.get("title", "").casefold() == title.strip().casefold()
+        ]
+        if len(matches) != 1:
+            raise DesktopControlError("Window title must match exactly one visible enabled window.")
+        self.backend.activate_window(title.strip())
 
     def press_key(self, key):
         self._authorize()
@@ -115,6 +163,7 @@ class DesktopController:
             "select_option": isinstance(value, str) and bool(value.strip()) and len(value) <= 120,
             "set_checkbox": isinstance(value, bool),
             "select_radio": value is None,
+            "set_value": isinstance(value, str) and bool(value) and len(value) <= 4000 and "\\x00" not in value,
         }
         if operation not in allowed or not allowed[operation]:
             raise DesktopControlError("This UI Automation control operation is not supported or has invalid input.")
@@ -172,6 +221,55 @@ class WindowsDesktopBackend:
             self._pyautogui.hotkey(modifiers, final_key)
         else:
             self._pyautogui.press(key)
+
+    def move_mouse(self, x, y):
+        self._pyautogui.moveTo(x=x, y=y)
+
+    def double_click(self, x, y):
+        self._pyautogui.doubleClick(x=x, y=y, interval=0.08)
+
+    def drag(self, start_x, start_y, end_x, end_y, duration):
+        self._pyautogui.moveTo(x=start_x, y=start_y)
+        self._pyautogui.dragTo(x=end_x, y=end_y, duration=duration, button="left")
+
+    def list_windows(self, limit=30):
+        try:
+            result = []
+            for window in self._desktop(backend="uia").windows():
+                try:
+                    title = (window.window_text() or "").strip()
+                    if not title or not window.is_visible():
+                        continue
+                    result.append({"title": title[:160], "visible": True,
+                                   "enabled": bool(window.is_enabled())})
+                    if len(result) >= limit:
+                        break
+                except Exception:
+                    continue
+            return result
+        except Exception as exc:
+            raise DesktopControlError("Could not list visible Windows applications.") from exc
+
+    def activate_window(self, title):
+        try:
+            matches = []
+            for window in self._desktop(backend="uia").windows():
+                try:
+                    if ((window.window_text() or "").strip().casefold() == title.casefold()
+                            and window.is_visible() and window.is_enabled()):
+                        matches.append(window)
+                except Exception:
+                    continue
+            if len(matches) != 1:
+                raise DesktopControlError("Window title changed or became ambiguous before activation.")
+            matches[0].set_focus()
+            active = self._desktop(backend="uia").get_active()
+            if (active.window_text() or "").strip().casefold() != title.casefold():
+                raise DesktopControlError("Windows did not confirm the requested active window.")
+        except DesktopControlError:
+            raise
+        except Exception as exc:
+            raise DesktopControlError("Could not activate the selected application window.") from exc
 
     def scroll(self, amount):
         self._pyautogui.scroll(amount)
@@ -316,6 +414,15 @@ class WindowsDesktopBackend:
                         selected = False
                 if not selected:
                     raise DesktopControlError("The radio selection could not be verified.")
+            elif operation == "set_value" and control_type == "edit":
+                password = getattr(control, "is_password", None)
+                if callable(password):
+                    password = password()
+                if password is not False:
+                    raise DesktopControlError("MANISHA cannot verify this is a non-password field.")
+                control.set_edit_text(value)
+                if control.window_text() != value:
+                    raise DesktopControlError("The field did not confirm the requested value.")
             else:
                 raise DesktopControlError("The requested operation does not match the UI Automation control type.")
         except DesktopControlError:

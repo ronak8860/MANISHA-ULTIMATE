@@ -6,7 +6,7 @@ from manisha.core.desktop_control import DesktopControlError
 
 _SENSITIVE_TASK_TERMS = re.compile(
     r"\b(payment|payments|pay|buy|purchase|paypal|wallet payment|wallet transfer|checkout|upi|bank transfer|money transfer|transaction|refund|"
-    r"otp|one[- ]time code|password|passphrase|passcode|credentials?|cvv|card number|security code)\b",
+    r"otp|one[- ]time code|passwords?|passphrase|passcode|credentials?|cvv|card number|security code|api keys?|secrets?|pin)\b",
     re.IGNORECASE,
 )
 
@@ -302,6 +302,98 @@ def register_desktop_tools(registry, controller, *, user_request):
         },
         action=policy,
         handler=type_text,
+    )
+
+
+    def _block_sensitive():
+        if sensitive_task:
+            raise DesktopControlError("Desktop control is disabled for payment or credential tasks.")
+
+    def move_mouse(payload):
+        _block_sensitive()
+        controller.move_mouse(payload["x"], payload["y"])
+        return {"action": "move_mouse", "x": payload["x"], "y": payload["y"]}
+
+    def double_click(payload):
+        _block_sensitive()
+        controller.double_click(payload["x"], payload["y"])
+        return {"action": "double_click", "x": payload["x"], "y": payload["y"]}
+
+    def drag(payload):
+        _block_sensitive()
+        controller.drag(payload["start_x"], payload["start_y"],
+                         payload["end_x"], payload["end_y"],
+                         duration=payload.get("duration", 0.5))
+        return {"action": "drag", "duration": payload.get("duration", 0.5)}
+
+    def list_windows(payload):
+        _block_sensitive()
+        return {"windows": controller.list_windows(limit=payload.get("limit", 30))}
+
+    def activate_window(payload):
+        _block_sensitive()
+        title = payload["title"].strip()
+        if not title:
+            raise DesktopControlError("A window title is required.")
+        if not re.search(r"\\b(open|switch|activate|focus|bring)\\b", request, re.IGNORECASE):
+            raise DesktopControlError("The user must request opening or switching to an application.")
+        controller.activate_window(title)
+        return {"action": "activate_window", "title": title}
+
+    def set_control_value(payload):
+        _block_sensitive()
+        name, value = payload["control_name"].strip(), payload["value"]
+        if not name:
+            raise DesktopControlError("A visible editable field name is required.")
+        if not re.search(r"\\b(fill|enter|type|set)\\b", request, re.IGNORECASE):
+            raise DesktopControlError("The user must request entering or setting a field value.")
+        matches = [
+            item for item in controller.inspect_controls(query=name, limit=40)
+            if item["name"].casefold() == name.casefold()
+            and item["control_type"].casefold() == "edit"
+            and item["visible"] and item["enabled"]
+        ]
+        if len(matches) != 1:
+            raise DesktopControlError("The target must be one unique visible enabled edit field.")
+        controller.operate_control(name, "set_value", value)
+        return {"action": "set_control_value", "control_name": name, "characters": len(value)}
+
+    registry.register(
+        name="desktop.move_mouse", description="Move the pointer to a screen-bounded coordinate during the active task.",
+        input_schema={"type":"object","properties":{"x":{"type":"integer"},"y":{"type":"integer"}},"required":["x","y"],"additionalProperties":False},
+        action={"kind":"write","scope":"local","reversible":True}, handler=move_mouse,
+    )
+    registry.register(
+        name="desktop.double_click", description="Double-click a screen-bounded coordinate during the active task.",
+        input_schema={"type":"object","properties":{"x":{"type":"integer"},"y":{"type":"integer"}},"required":["x","y"],"additionalProperties":False},
+        action={"kind":"write","scope":"local","reversible":True}, handler=double_click,
+    )
+    registry.register(
+        name="desktop.drag", description="Drag the left mouse button between two screen-bounded points; duration is limited to 0.05–2 seconds.",
+        input_schema={"type":"object","properties":{
+            "start_x":{"type":"integer"},"start_y":{"type":"integer"},
+            "end_x":{"type":"integer"},"end_y":{"type":"integer"},
+            "duration":{"type":"number","minimum":0.05,"maximum":2.0}},
+            "required":["start_x","start_y","end_x","end_y"],"additionalProperties":False},
+        action={"kind":"write","scope":"local","reversible":True}, handler=drag,
+    )
+    registry.register(
+        name="desktop.list_windows", description="List up to 30 visible Windows application windows and their titles.",
+        input_schema={"type":"object","properties":{"limit":{"type":"integer","minimum":1,"maximum":30}},"required":[],"additionalProperties":False},
+        action={"kind":"read","scope":"local"}, handler=list_windows,
+    )
+    registry.register(
+        name="desktop.activate_window", description="Switch to one exact, unique, visible enabled application window named by the active task.",
+        input_schema={"type":"object","properties":{"title":{"type":"string","maxLength":160}},"required":["title"],"additionalProperties":False},
+        action={"kind":"write","scope":"local","reversible":True}, handler=activate_window,
+    )
+    registry.register(
+        name="desktop.set_control_value", description="Set one unique visible non-password Edit field using task-relevant text; UI Automation must positively confirm it is not a password field and verify the resulting value.",
+        input_schema={"type":"object","properties":{
+            "control_name":{"type":"string","maxLength":120},
+            "value":{"type":"string","minLength":1,"maxLength":4000}},
+            "required":["control_name","value"],"additionalProperties":False},
+        action={"kind":"write","scope":"local","reversible":True}, handler=set_control_value,
     )
 
     # Choice controls share the same task session, task-scope and password-field guard and policy gate.
