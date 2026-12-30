@@ -4,6 +4,7 @@ Specialists are trusted in-process handlers registered by application code. Plan
 cannot provide Python, shell commands, module paths or executable source.
 """
 from dataclasses import dataclass
+import json
 import re
 
 
@@ -22,9 +23,61 @@ class Specialist:
     handler: object
 
 
+_SECRET_VALUE = re.compile(
+    r"(?i)\b(api[_-]?key|access[_-]?token|refresh[_-]?token|password|secret)\b"
+    r"(\s*[:=]\s*)([^\s,;]+)"
+)
+_BEARER_VALUE = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*")
+_MAX_RESULT_CHARS = 16_000
+
+
+def _sanitize_result(value, depth=0):
+    """Return JSON-safe, redacted and bounded specialist output."""
+    if depth > 8:
+        return "[maximum nesting reached]"
+    if isinstance(value, str):
+        value = _SECRET_VALUE.sub(r"\1\2[REDACTED]", value)
+        value = _BEARER_VALUE.sub("Bearer [REDACTED]", value)
+        return value[:4_000]
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    if isinstance(value, dict):
+        safe = {}
+        for index, (key, item) in enumerate(value.items()):
+            if index >= 100:
+                safe["_truncated"] = True
+                break
+            safe_key = str(key)[:128]
+            if re.search(r"(?i)(api[_-]?key|token|password|secret)", safe_key):
+                safe[safe_key] = "[REDACTED]"
+            else:
+                safe[safe_key] = _sanitize_result(item, depth + 1)
+        return safe
+    if isinstance(value, (list, tuple)):
+        safe = [_sanitize_result(item, depth + 1) for item in value[:100]]
+        if len(value) > 100:
+            safe.append("[additional items omitted]")
+        return safe
+    return str(value)[:4_000]
+
+
+def _bounded_result(value):
+    safe = _sanitize_result(value)
+    try:
+        encoded = json.dumps(safe, ensure_ascii=False, separators=(",", ":"))
+    except (TypeError, ValueError):
+        encoded = json.dumps(str(safe)[:4_000], ensure_ascii=False)
+    if len(encoded) <= _MAX_RESULT_CHARS:
+        return safe
+    return {
+        "truncated": True,
+        "preview": encoded[:_MAX_RESULT_CHARS - 100],
+        "notice": "Specialist result was shortened before it was stored.",
+    }
+
+
 class SpecialistRegistry:
     """Allowlisted specialist handlers with narrow capability boundaries."""
-
     def __init__(self):
         self._specialists = {}
 
@@ -44,19 +97,15 @@ class SpecialistRegistry:
         self._specialists[name] = Specialist(name, allowed, handler)
 
     def describe(self):
-        return [
-            {"name": item.name, "capabilities": sorted(item.capabilities)}
-            for item in self._specialists.values()
-        ]
+        return [{"name": item.name, "capabilities": sorted(item.capabilities)}
+                for item in self._specialists.values()]
 
     def dispatch(self, specialist, capability, payload):
         item = self._specialists.get(specialist)
         if item is None:
             raise SpecialistError(f"Specialist {specialist!r} is not registered.")
         if capability not in item.capabilities:
-            raise SpecialistError(
-                f"Specialist {specialist!r} is not allowed to use {capability!r}."
-            )
+            raise SpecialistError(f"Specialist {specialist!r} is not allowed to use {capability!r}.")
         if not isinstance(payload, dict):
             raise MissionPlanError("Specialist input must be an object.")
         return item.handler(capability, dict(payload))
@@ -90,16 +139,13 @@ def validate_mission_plan(plan):
             raise MissionPlanError(f"Step {step_id} needs a specialist and capability.")
         if not isinstance(payload, dict):
             raise MissionPlanError(f"Step {step_id} input must be an object.")
-        normalized.append({
-            "id": step_id, "title": title.strip(), "specialist": specialist,
-            "capability": capability, "input": payload,
-        })
+        normalized.append({"id": step_id, "title": title.strip(), "specialist": specialist,
+                           "capability": capability, "input": payload})
     return normalized
 
 
 class MissionRunner:
     """Execute a saved mission plan sequentially and persist every step outcome."""
-
     def __init__(self, mission_store, specialists):
         self.store = mission_store
         self.specialists = specialists
@@ -119,7 +165,6 @@ class MissionRunner:
             self.store.transition(mission_id, "RUNNING")
         elif status != "RUNNING":
             raise MissionPlanError(f"Mission in {status} state cannot be run.")
-
         total = len(steps)
         try:
             for step in steps:
@@ -131,30 +176,21 @@ class MissionRunner:
                     continue
                 self.store.record_step_started(mission_id, step["id"])
                 try:
-                    result = self.specialists.dispatch(
-                        step["specialist"], step["capability"], step["input"]
-                    )
-                    self.store.record_step_finished(mission_id, step["id"], result=result)
-                except Exception as exc:
-                    # Exception text may contain API responses, file paths or secrets.
-                    # Persist only a fixed safe message in Mission Control and events.
-                    safe_error = "Step execution failed; details were withheld."
+                    result = self.specialists.dispatch(step["specialist"], step["capability"], step["input"])
                     self.store.record_step_finished(
-                        mission_id, step["id"], error=safe_error
+                        mission_id, step["id"], result=_bounded_result(result)
                     )
+                except Exception:
+                    safe_error = "Step execution failed; details were withheld."
+                    self.store.record_step_finished(mission_id, step["id"], error=safe_error)
                     self.store.transition(
                         mission_id, "BLOCKED",
                         reason=f"Step {step['id']} failed; retry after resolving the issue.",
                     )
-                    return {
-                        "status": "BLOCKED", "failed_step": step["id"],
-                        "error": safe_error,
-                        "mission": self.store.get(mission_id),
-                    }
-                completed = sum(
-                    item["status"] == "COMPLETED"
-                    for item in self.store.list_step_runs(mission_id)
-                )
+                    return {"status": "BLOCKED", "failed_step": step["id"],
+                            "error": safe_error, "mission": self.store.get(mission_id)}
+                completed = sum(item["status"] == "COMPLETED"
+                                for item in self.store.list_step_runs(mission_id))
                 self.store.update_progress(
                     mission_id, int(completed * 100 / total),
                     detail=f"Completed {completed} of {total} mission steps.",
@@ -177,7 +213,6 @@ def register_mission_tools(tool_registry, mission_store, permission_context=None
         if prefix == "mission" or "." not in spec["name"]:
             continue
         capabilities_by_specialist.setdefault(prefix, set()).add(spec["name"])
-
     specialists = SpecialistRegistry()
     for specialist, capabilities in capabilities_by_specialist.items():
         def dispatch(capability, payload, registry=tool_registry):
@@ -188,48 +223,23 @@ def register_mission_tools(tool_registry, mission_store, permission_context=None
                 raise RuntimeError(result.get("reason") or "Tool was not permitted.")
             return result.get("result")
         specialists.register(specialist, capabilities, dispatch)
-
     runner = MissionRunner(mission_store, specialists)
     tool_registry.register(
-        name="mission.create",
-        description="Create a persistent multi-step plan using registered specialists and capabilities.",
-        input_schema={
-            "type": "object",
-            "properties": {
-                "title": {"type": "string", "description": "Short mission title."},
-                "plan": {"type": "object", "description": "Object containing a steps array."},
-            },
-            "required": ["title", "plan"],
-            "additionalProperties": False,
-        },
-        action={"kind": "read", "scope": "local"},
-        handler=lambda payload: {
-            "mission_id": mission_store.create(payload["title"], plan=payload["plan"]),
-            "status": "QUEUED",
-        },
+        name="mission.create", description="Create a persistent multi-step mission plan.",
+        input_schema={"type": "object", "properties": {
+            "title": {"type": "string"}, "plan": {"type": "object"},
+        }, "required": ["title", "plan"], "additionalProperties": False},
+        action={"kind": "write", "scope": "local", "reversible": True},
+        handler=lambda payload: {"mission_id": mission_store.create(payload["title"], plan=payload["plan"])},
     )
-    def should_stop():
-        """Re-check live task authorization between mission steps; fail closed."""
-        try:
-            context = permission_context() or {}
-            return bool(context.get("emergency_stopped"))
-        except Exception:
-            return True
-
     tool_registry.register(
-        name="mission.run",
-        description="Run or resume a saved mission sequentially with persisted progress and step outcomes. Emergency Stop pauses before the next step.",
-        input_schema={
-            "type": "object",
-            "properties": {
-                "mission_id": {"type": "integer", "description": "ID returned by mission.create."},
-            },
-            "required": ["mission_id"],
-            "additionalProperties": False,
-        },
-        action={"kind": "read", "scope": "local"},
-        handler=lambda payload: runner.run(
-            payload["mission_id"], should_stop=should_stop
-        ),
+        name="mission.run", description="Run or resume a bounded mission through registered, permission-checked tools.",
+        input_schema={"type": "object", "properties": {
+            "mission_id": {"type": "integer"},
+        }, "required": ["mission_id"], "additionalProperties": False},
+        action={"kind": "write", "scope": "local", "reversible": True},
+        handler=lambda payload: runner.run(payload["mission_id"], should_stop=lambda: bool(
+            (permission_context() or {}).get("emergency_stopped", False)
+        )),
     )
     return runner

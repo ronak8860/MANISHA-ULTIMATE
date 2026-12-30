@@ -1,11 +1,13 @@
-"""Bounded PDF/DOCX reading and non-overwriting DOCX creation tools."""
+"""Bounded PDF/DOCX reading and non-overwriting PDF/DOCX creation tools."""
 from pathlib import Path
+from xml.sax.saxutils import escape
+
 MAX_SOURCE_BYTES = 20 * 1024 * 1024
 MAX_TEXT_CHARS = 50_000
 
 
 class DocumentTools:
-    """Read local office documents and create new DOCX files without overwrites."""
+    """Read local office documents and create new reports without overwrites."""
 
     @staticmethod
     def _source(path, suffix):
@@ -28,7 +30,7 @@ class DocumentTools:
 
     @staticmethod
     def read_pdf(path, max_pages=20, max_chars=MAX_TEXT_CHARS):
-        """Extract text from a bounded number of pages in a local PDF."""
+        """Extract bounded PDF text and flag image-only pages that need OCR."""
         if isinstance(max_pages, bool) or not isinstance(max_pages, int) or not 1 <= max_pages <= 100:
             raise ValueError("PDF page limit must be between 1 and 100.")
         max_chars = DocumentTools._text_limit(max_chars)
@@ -50,11 +52,13 @@ class DocumentTools:
                 page_text = page_text[:remaining]
                 sections.append({"page": index + 1, "text": page_text})
                 total += len(page_text)
+            has_extractable_text = any(item["text"].strip() for item in sections)
             return {
                 "file_name": source.name,
                 "page_count": page_count,
                 "pages_read": len(sections),
                 "truncated": page_count > selected or total >= max_chars,
+                "ocr_required": bool(sections) and not has_extractable_text,
                 "pages": sections,
             }
         except ValueError:
@@ -91,20 +95,58 @@ class DocumentTools:
                         if remaining <= 0:
                             break
                         value = value[:remaining]
-                        blocks.append({
-                            "type": "table_row", "table": table_index, "text": value,
-                        })
+                        blocks.append({"type": "table_row", "table": table_index, "text": value})
                         total += len(value)
                     if total >= max_chars:
                         break
             return {
-                "file_name": source.name,
-                "blocks": blocks,
-                "characters_read": total,
-                "truncated": total >= max_chars,
+                "file_name": source.name, "blocks": blocks,
+                "characters_read": total, "truncated": total >= max_chars,
             }
         except Exception as exc:
             raise ValueError("The Word document could not be read or is damaged.") from exc
+
+    @staticmethod
+    def create_pdf(destination, title, paragraphs):
+        """Create a simple searchable PDF report at a new exact path."""
+        target = Path(destination).expanduser().resolve()
+        if target.suffix.casefold() != ".pdf":
+            raise ValueError("The output filename must end in .pdf.")
+        if not target.parent.is_dir():
+            raise ValueError("The destination folder must already exist.")
+        if not isinstance(title, str) or len(title) > 300:
+            raise ValueError("Document title must be text of at most 300 characters.")
+        if not isinstance(paragraphs, list) or len(paragraphs) > 200:
+            raise ValueError("Document content must be a list of at most 200 paragraphs.")
+        if any(not isinstance(item, str) for item in paragraphs):
+            raise ValueError("Every document paragraph must be text.")
+        if sum(len(item) for item in paragraphs) + len(title) > MAX_TEXT_CHARS:
+            raise ValueError("Document content exceeds the 50,000 character safety limit.")
+        from reportlab.lib.pagesizes import A4
+        from reportlab.lib.styles import getSampleStyleSheet
+        from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
+        created = False
+        try:
+            with target.open("xb") as output:
+                created = True
+                pdf = SimpleDocTemplate(output, pagesize=A4, title=title[:300])
+                styles = getSampleStyleSheet()
+                story = []
+                if title.strip():
+                    story.append(Paragraph(escape(title.strip()), styles["Title"]))
+                    story.append(Spacer(1, 12))
+                for item in paragraphs:
+                    story.append(Paragraph(escape(item).replace("\n", "<br/>"), styles["BodyText"]))
+                    story.append(Spacer(1, 6))
+                pdf.build(story)
+        except Exception:
+            if created:
+                try:
+                    target.unlink(missing_ok=True)
+                except OSError:
+                    pass
+            raise
+        return {"path": str(target), "size_bytes": target.stat().st_size}
 
     @staticmethod
     def create_docx(destination, title, paragraphs):
@@ -122,7 +164,6 @@ class DocumentTools:
             raise ValueError("Every document paragraph must be text.")
         if sum(len(item) for item in paragraphs) > MAX_TEXT_CHARS:
             raise ValueError("Document content exceeds the 50,000 character safety limit.")
-
         from docx import Document
         document = Document()
         if title.strip():
@@ -131,7 +172,6 @@ class DocumentTools:
             document.add_paragraph(paragraph)
         created = False
         try:
-            # Exclusive creation prevents a race from overwriting another file.
             with target.open("xb") as output:
                 created = True
                 document.save(output)
