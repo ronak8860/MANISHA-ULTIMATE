@@ -23,7 +23,7 @@ _SAFE_SHORTCUTS = {
     "ctrl+a", "ctrl+c", "ctrl+v", "ctrl+x", "ctrl+z", "ctrl+y",
     "ctrl+s", "ctrl+f", "ctrl+l", "ctrl+n", "ctrl+o", "ctrl+p",
     "ctrl+home", "ctrl+end", "ctrl+shift+s", "shift+tab",
-    "alt+left", "alt+right", "alt+tab",
+    "alt+left", "alt+right", "alt+tab", "alt+f4",
     "ctrl+w", "ctrl+t", "ctrl+r", "ctrl+tab", "ctrl+shift+tab",
     "ctrl+shift+t", "ctrl+shift+n", "win+e", "win+d",
 }

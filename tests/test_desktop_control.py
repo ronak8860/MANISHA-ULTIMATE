@@ -107,7 +107,9 @@ def test_allows_broader_productivity_shortcuts_but_blocks_system_escape_shortcut
     desktop.press_key("f5")
     assert backend.actions == [("key", "ctrl+c"), ("key", "ctrl+s"), ("key", "ctrl+f"), ("key", "f5")]
     with pytest.raises(DesktopControlError):
-        desktop.press_key("alt+f4")
+        desktop.press_key("win+l")
+    with pytest.raises(DesktopControlError):
+        desktop.press_key("ctrl+alt+delete")
 
 
 def test_rejects_typing_into_password_fields():
