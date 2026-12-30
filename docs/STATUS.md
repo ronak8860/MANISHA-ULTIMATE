@@ -65,7 +65,7 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 
 ## Latest exact-head CI evidence (2026-12-30)
 
-- Branch: `feature/master-release-browser-controls`; head: `021bbf5472bee70b33c316e5eb74a17fa56386a4`.
-- Push run `52765506478` and pull-request run `52765518084` both ended in failure before a runner was assigned; their build jobs reported `runner_id: 0` and no workflow steps.
-- These failures do not establish an application test failure or a passing build. Re-run both workflows on the exact current head after GitHub Actions runner allocation recovers.
+- Last code-changing commit: `021bbf5472bee70b33c316e5eb74a17fa56386a4`; subsequent commits in this documentation correction change README/STATUS only and do not alter runtime code.
+- Push run `52765506478` and pull-request run `52765518084` for that code commit both ended in failure before a runner was assigned; their build jobs reported `runner_id: 0` and no workflow steps.
+- These failures do not establish an application test failure or a passing build. The workflow path filters exclude documentation-only commits, so re-run both workflows on the next source-code commit after GitHub Actions runner allocation recovers.
 - PR #27 remains Draft, open and unmerged. A successful exact-head Windows test and installer artifact are still release gates.
