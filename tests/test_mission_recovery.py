@@ -271,3 +271,14 @@ def test_retry_tool_accepts_explicit_exact_mission_and_step_ids(tmp_path):
     )
     assert result["status"] == "success"
     assert store.list_step_runs(mission_id)[0]["status"] == "PENDING"
+
+
+
+def test_interrupted_step_retry_is_rejected_until_mission_is_paused(tmp_path):
+    store, mission_id = running_mission(tmp_path)
+    store.record_step_started(mission_id, "first")
+    store.record_step_interrupted(mission_id, "first")
+    with pytest.raises(InvalidMissionTransition, match="PAUSED"):
+        store.reset_interrupted_step(mission_id, "first")
+    assert store.list_step_runs(mission_id)[0]["status"] == "INTERRUPTED"
+    assert store.get(mission_id)["status"] == "RUNNING"
