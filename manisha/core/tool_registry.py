@@ -230,6 +230,9 @@ class ToolRegistry:
             raise ToolValidationError("Tool input must be an object.")
         if len(payload) > _MAX_SCHEMA_FIELDS:
             raise ToolValidationError("Tool input contains too many top-level fields.")
+        if any(not isinstance(key, str) or not key or len(key) > 128
+               for key in payload):
+            raise ToolValidationError("Tool input field names must be bounded text.")
         properties = schema["properties"]
         missing = set(schema["required"]) - set(payload)
         if missing:
