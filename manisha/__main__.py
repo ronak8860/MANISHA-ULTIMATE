@@ -1007,7 +1007,7 @@ class App:
         if interrupted_steps:
             self.mission_detail.configure(
                 text=(
-                    f"#{mission['id']} · {mission['title']}\nStatus: {mission['status']}\\n"
+                    f"#{mission['id']} · {mission['title']}\nStatus: {mission['status']}\n"
                     "WARNING: A step was interrupted; its external outcome may be uncertain. "
                     "Review the target app before retrying."
                 )
@@ -1034,9 +1034,9 @@ class App:
         step = interrupted[0]
         confirmed = messagebox.askyesno(
             "Confirm interrupted-step retry",
-            f"Step: {step['step_id']} · {step['title']}\\n\\n"
+            f"Step: {step['step_id']} · {step['title']}\n\n"
             "The previous attempt may already have changed an external app or file. "
-            "Check its outcome first. Retry only if repeating the action is safe.\\n\\n"
+            "Check its outcome first. Retry only if repeating the action is safe.\n\n"
             "Reset this step so it can be run again?",
         )
         if not confirmed:
