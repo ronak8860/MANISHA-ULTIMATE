@@ -160,12 +160,29 @@ def test_rejects_encrypted_archive_members(tmp_path, monkeypatch):
     model_id = MODEL_CATALOG["hindi"]["model_id"]
     stream = io.BytesIO()
     with zipfile.ZipFile(stream, "w") as archive:
-        info = zipfile.ZipInfo(f"{model_id}/am/final.mdl")
-        info.flag_bits |= 0x1
-        archive.writestr(info, "fixture")
-    payload = stream.getvalue()
+        archive.writestr(f"{model_id}/am/final.mdl", "fixture")
+    payload = bytearray(stream.getvalue())
+    # Set the encrypted bit in both local and central directory headers.
+    local = payload.find(b"PK\\x03\\x04")
+    central = payload.find(b"PK\\x01\\x02")
+    assert local >= 0 and central >= 0
+    payload[local + 6] |= 0x1
+    payload[central + 8] |= 0x1
     monkeypatch.setattr(
         "urllib.request.urlopen", lambda request, timeout=30: _Response(payload)
     )
     with pytest.raises(ValueError, match="encrypted"):
+        download_and_install_model("hindi", tmp_path)
+
+
+def test_rejects_extreme_compression_ratio(tmp_path, monkeypatch):
+    model_id = MODEL_CATALOG["hindi"]["model_id"]
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(f"{model_id}/am/final.mdl", b"A" * (2 * 1024 * 1024))
+    payload = stream.getvalue()
+    monkeypatch.setattr(
+        "urllib.request.urlopen", lambda request, timeout=30: _Response(payload)
+    )
+    with pytest.raises(ValueError, match="compression ratio"):
         download_and_install_model("hindi", tmp_path)
