@@ -93,7 +93,7 @@ def register_desktop_tools(registry, controller, *, user_request):
         if not target:
             raise DesktopControlError("A visible control name is required.")
         if not re.search(
-            r"\\b(click|press|tap|save|delete|remove|send|submit|publish|post|install|continue|confirm|next|open|download|upload|rename|move|share|create|update|cancel|approve|reject)\\b",
+            r"\b(click|press|tap|save|delete|remove|send|submit|publish|post|install|continue|confirm|next|open|download|upload|rename|move|share|create|update|cancel|approve|reject)\b",
             request, re.IGNORECASE,
         ):
             raise DesktopControlError("The user must request an action before MANISHA clicks a control.")
