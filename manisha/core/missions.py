@@ -105,6 +105,7 @@ class MissionStore:
                 specialist TEXT NOT NULL,
                 capability TEXT NOT NULL,
                 input_json TEXT NOT NULL,
+                depends_on_json TEXT NOT NULL DEFAULT '[]',
                 status TEXT NOT NULL DEFAULT 'PENDING',
                 attempts INTEGER NOT NULL DEFAULT 0,
                 result_json TEXT,
@@ -115,6 +116,13 @@ class MissionStore:
                 FOREIGN KEY(mission_id) REFERENCES missions(id)
             )
         """)
+        step_columns = {
+            row["name"] for row in self.db.execute("PRAGMA table_info(mission_step_runs)")
+        }
+        if "depends_on_json" not in step_columns:
+            self.db.execute(
+                "ALTER TABLE mission_step_runs ADD COLUMN depends_on_json TEXT NOT NULL DEFAULT '[]'"
+            )
         self.db.commit()
 
     def _record_event(self, mission_id, event_type, *, from_status=None,
@@ -201,7 +209,9 @@ class MissionStore:
         expected = []
         seen = set()
         for index, step in enumerate(steps):
-            if not isinstance(step, dict) or set(step) - {"id", "title", "specialist", "capability", "input"}:
+            if not isinstance(step, dict) or set(step) - {
+                "id", "title", "specialist", "capability", "input", "depends_on"
+            }:
                 raise ValueError(f"Mission step {index + 1} has an invalid structure.")
             if not {"id", "title", "specialist", "capability"}.issubset(step):
                 raise ValueError(f"Mission step {index + 1} is missing required fields.")
@@ -224,11 +234,23 @@ class MissionStore:
                 raise ValueError("Mission step input must contain finite JSON-compatible values.") from exc
             if len(encoded.encode("utf-8")) > 16 * 1024:
                 raise ValueError("Mission step input exceeds the 16 KB size limit.")
-            expected.append((step_id, index, title.strip(), specialist, capability, encoded))
+            dependencies = step.get("depends_on", [])
+            if (not isinstance(dependencies, list) or len(dependencies) > 99
+                    or len(set(dependencies)) != len(dependencies)
+                    or any(not isinstance(item, str) or item not in seen - {step_id}
+                           for item in dependencies)):
+                raise ValueError(f"Mission step {step_id} has invalid dependencies.")
+            encoded_dependencies = json.dumps(
+                dependencies, ensure_ascii=False, separators=(",", ":")
+            )
+            expected.append((
+                step_id, index, title.strip(), specialist, capability, encoded,
+                encoded_dependencies,
+            ))
         if self.db.execute("SELECT 1 FROM missions WHERE id=?", (mission_id,)).fetchone() is None:
             raise KeyError(mission_id)
         existing = self.db.execute(
-            "SELECT step_id,ordinal,title,specialist,capability,input_json "
+            "SELECT step_id,ordinal,title,specialist,capability,input_json,depends_on_json "
             "FROM mission_step_runs WHERE mission_id=? ORDER BY ordinal",
             (mission_id,),
         ).fetchall()
@@ -241,8 +263,9 @@ class MissionStore:
         try:
             self.db.executemany(
                 """INSERT INTO mission_step_runs
-                   (mission_id,step_id,ordinal,title,specialist,capability,input_json,updated_at)
-                   VALUES(?,?,?,?,?,?,?,?)""",
+                   (mission_id,step_id,ordinal,title,specialist,capability,input_json,
+                    depends_on_json,updated_at)
+                   VALUES(?,?,?,?,?,?,?,?,?)""",
                 [(mission_id, *step, now) for step in expected],
             )
             self.db.commit()
@@ -265,6 +288,7 @@ class MissionStore:
         for row in rows:
             item = dict(row)
             item["input"] = json.loads(item.pop("input_json"))
+            item["depends_on"] = json.loads(item.pop("depends_on_json"))
             item["result"] = json.loads(item.pop("result_json")) if item["result_json"] else None
             result.append(item)
         return result
