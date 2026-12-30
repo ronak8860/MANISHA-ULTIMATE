@@ -25,14 +25,26 @@ _KNOWN_TOKEN = __import__("re").compile(
     r"gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{10,})\b"
 )
 _OTP_SECRET = __import__("re").compile(r"(?i)\bOTP\s*(?:is|:|=)\s*\d{4,8}\b")
+_AWS_ACCESS_KEY = __import__("re").compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b")
+_GOOGLE_API_KEY = __import__("re").compile(r"\bAIza[0-9A-Za-z_-]{35}\b")
+_STRIPE_SECRET = __import__("re").compile(r"\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\b")
+_PRIVATE_KEY_BLOCK = __import__("re").compile(
+    r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----",
+    __import__("re").DOTALL,
+)
+_MAX_PROVIDER_TIMEOUT_SECONDS = 120
 
 
 def _redact_sensitive_text(value):
-    """Redact credential-like assignments and common token formats before provider calls."""
-    safe = _SECRET_ASSIGNMENT.sub(r"\1[REDACTED]", value)
-    safe = _BEARER_SECRET.sub("Bearer [REDACTED]", safe)
-    safe = _KNOWN_TOKEN.sub("[REDACTED]", safe)
-    return _OTP_SECRET.sub("OTP [REDACTED]", safe)
+    """Redact common credentials and private-key blocks before provider boundaries."""
+    safe = _PRIVATE_KEY_BLOCK.sub("[REDACTED PRIVATE KEY]", value)
+    safe = _SECRET_ASSIGNMENT.sub(r"\1[REDACTED]", safe)
+    for pattern in (
+        _BEARER_SECRET, _KNOWN_TOKEN, _OTP_SECRET, _AWS_ACCESS_KEY,
+        _GOOGLE_API_KEY, _STRIPE_SECRET,
+    ):
+        safe = pattern.sub("[REDACTED]", safe)
+    return safe
 
 SPECIALISTS = {
     "research": ("Research Analyst", "Research the supplied question, distinguish verified facts from assumptions, identify uncertainty, and provide concise cited-source placeholders only when sources are supplied. Never invent sources."),
@@ -55,6 +67,10 @@ def _validate_text(value, field, limit):
 
 def register_specialist_tools(registry, settings, api_key, *, timeout=35):
     """Register independent advisory calls and a 3-worker parallel team tool."""
+    if (isinstance(timeout, bool) or not isinstance(timeout, (int, float))
+            or not __import__("math").isfinite(timeout)
+            or not 1 <= timeout <= _MAX_PROVIDER_TIMEOUT_SECONDS):
+        raise ValueError("Specialist provider timeout must be between 1 and 120 seconds.")
     if not isinstance(settings, dict) or not api_key:
         return registry
 
