@@ -49,6 +49,8 @@ def register_desktop_tools(registry, controller, *, user_request):
         return {"action": "click", "x": x, "y": y}
 
     def press_key(payload):
+        if sensitive_task:
+            raise DesktopControlError("Keyboard actions are disabled for payment or credential tasks.")
         # The controller enforces a strict key/shortcut allowlist. The model may
         # choose a safe key as part of the user's active task without asking
         # the user to repeat a routine navigation key.
@@ -57,6 +59,8 @@ def register_desktop_tools(registry, controller, *, user_request):
         return {"action": "press_key", "key": key}
 
     def scroll(payload):
+        if sensitive_task:
+            raise DesktopControlError("Scrolling is disabled for payment or credential tasks.")
         # Scroll direction and distance may be selected from the visible task
         # context; the controller enforces a hard numeric bound.
         amount = payload["amount"]

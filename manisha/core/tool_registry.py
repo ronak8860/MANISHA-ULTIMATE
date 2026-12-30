@@ -25,6 +25,14 @@ class ToolSpec:
 
 
 _SUPPORTED_TYPES = {"string", "integer", "number", "boolean", "object", "array"}
+_SENSITIVE_INPUT_FIELD = re.compile(
+    r"(?:^|[_ .-])(password|passwd|passcode|credentials?|otp|cvv|card_number|security_code|api_key|client_secret|secret)(?:$|[_ .-])",
+    re.IGNORECASE,
+)
+_PAYMENT_TOOL_NAME = re.compile(
+    r"(?:^|[._-])(payments?|checkout|money_transfer|bank_transfer)(?:[._-]|$)",
+    re.IGNORECASE,
+)
 
 
 class ToolRegistry:
@@ -146,6 +154,16 @@ class ToolRegistry:
         if spec is None:
             raise ToolNotFoundError(name)
         self._validate_payload(spec.input_schema, payload)
+        protected_fields = [
+            field for field in spec.input_schema["properties"]
+            if _SENSITIVE_INPUT_FIELD.search(field)
+        ]
+        if (spec.action.get("kind") in {"payment", "credential", "password"}
+                or protected_fields or _PAYMENT_TOOL_NAME.search(spec.name)):
+            return {
+                "status": "denied",
+                "reason": "Payment, password and credential operations are never automated.",
+            }
         if full_control_enabled:
             decision = evaluate_full_control_action(
                 spec.action, enabled=True, task_active=task_active,

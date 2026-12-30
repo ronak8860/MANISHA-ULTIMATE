@@ -149,3 +149,32 @@ def test_full_control_allows_external_non_payment_action_without_repeat_approval
     )
     assert result == {"status": "success", "result": "sent"}
     assert called == [True]
+
+
+
+@pytest.mark.parametrize("tool_name,action,properties", [
+    ("payments.submit", {"kind": "write", "scope": "external"}, {}),
+    ("profile.update", {"kind": "write", "scope": "local", "reversible": True},
+     {"password": {"type": "string"}}),
+    ("auth.configure", {"kind": "write", "scope": "external"},
+     {"api_key": {"type": "string"}}),
+])
+def test_payment_and_credential_tools_are_blocked_even_if_misclassified(tool_name, action, properties):
+    registry = ToolRegistry()
+    called = []
+    registry.register(
+        name=tool_name,
+        description="Sensitive operation incorrectly labelled as an ordinary write",
+        input_schema={
+            "type": "object", "properties": properties,
+            "required": list(properties), "additionalProperties": False,
+        },
+        action=action,
+        handler=lambda payload: called.append(True),
+    )
+    payload = {name: "not-a-real-secret" for name in properties}
+    result = registry.call(
+        tool_name, payload, full_control_enabled=True, task_active=True
+    )
+    assert result["status"] == "denied"
+    assert called == []
