@@ -75,6 +75,6 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 ## Latest exact-head CI evidence (2026-12-30)
 
 - Latest runtime and regression-test commit: `59b76983945244e9d756a1c6e882844339674a04`.
-- Push run `52775599533` (job `163351230539`) and pull-request run `52775609536` (job `163351266648`) on that exact commit both failed before runner assignment (`runner_id: 0`, empty runner name, zero workflow steps).
+- Retried Push run `52775599533` (attempt 2, job `163351483296`) and pull-request run `52775609536` (attempt 2, job `163351494224`) on that exact commit; both again failed before runner assignment (`runner_id: 0`, empty runner name, zero workflow steps).
 - These results do not indicate whether the new tests or Windows packaging pass; no workflow step ran. Exact-head CI and the clean Windows install/microphone/Excel smoke tests remain pending.
 - PR #27 remains Draft, open and unmerged. Do not distribute a new installer until exact-head tests and packaging pass.
