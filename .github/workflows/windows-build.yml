@@ -44,8 +44,9 @@ jobs:
           $env:TESSDATA_PREFIX = (Resolve-Path 'release/tesseract/tessdata').Path
           $languages = & 'release/tesseract/tesseract.exe' --list-langs 2>&1
           if ($LASTEXITCODE -ne 0) { throw "Tesseract could not initialize its language runtime: $languages" }
-          $languageText = $languages -join "`n"
-          if ($languageText -notmatch '(?m)^eng      - run: python -m pip install --upgrade pip pytest pyinstaller openpyxl keyring vosk sounddevice pyttsx3 pillow pyautogui pywinauto pypdf python-docx reportlab pytesseract
+          if ($languages -notcontains 'eng') { throw "English OCR language is not loadable: $languages" }
+          if ($languages -notcontains 'hin') { throw "Hindi OCR language is not loadable: $languages" }
+      - run: python -m pip install --upgrade pip pytest pyinstaller openpyxl keyring vosk sounddevice pyttsx3 pillow pyautogui pywinauto pypdf python-docx reportlab pytesseract
       - run: python -m pytest -q
       - name: Package Python app with native modules
         shell: pwsh
