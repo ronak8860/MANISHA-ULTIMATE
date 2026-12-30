@@ -15,7 +15,7 @@ from pathlib import Path
 def _normalize_phrase(value):
     if not isinstance(value, str):
         return ""
-    return " ".join(re.findall(r"[a-z0-9\\u0900-\\u097f]+", value.casefold(), flags=re.UNICODE))
+    return " ".join(re.findall(r"[a-z0-9\u0900-\u097f]+", value.casefold(), flags=re.UNICODE))
 
 
 _MAX_WAKE_WORD_LENGTH = 128
