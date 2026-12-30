@@ -289,7 +289,7 @@ def test_mission_run_never_retries_interrupted_step_automatically(tmp_path):
     assert runner.run(mission_id)["status"] == "PAUSED"
     result = runner.run(mission_id)
     assert result["status"] == "PAUSED"
-    assert "explicit retry" in result["reason"].casefold()
+    assert "explicitly request retry" in result["reason"].casefold()
     assert calls == ["attempt"]
     assert store.list_step_runs(mission_id)[0]["attempts"] == 1
 
@@ -323,7 +323,12 @@ def test_stop_after_last_successful_step_pauses_before_completion(tmp_path):
          "capability": "research.lookup", "input": {}}
     ]})
     calls = []
-    runner = MissionRunner(store, specialists(calls))
+    registry = SpecialistRegistry()
+    registry.register(
+        "research", {"research.lookup"},
+        lambda capability, payload: calls.append((capability, payload)) or {"ok": True},
+    )
+    runner = MissionRunner(store, registry)
     result = runner.run(mission_id, should_stop=lambda: bool(calls))
     assert result["status"] == "PAUSED"
     assert store.get(mission_id)["progress"] == 100
