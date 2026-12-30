@@ -130,7 +130,7 @@ def test_mission_tools_run_only_existing_registered_tools(tmp_path):
         {"id": "lookup", "title": "Look up topic", "specialist": "research",
          "capability": "research.lookup", "input": {"topic": "dispatch"}}]}}, autonomy_level=2)
     mission_id = created["result"]["mission_id"]
-    result = tools.call("mission.run", {"mission_id": mission_id})
+    result = tools.call("mission.run", {"mission_id": mission_id}, autonomy_level=2)
     assert result["status"] == "success"
     assert result["result"]["status"] == "COMPLETED"
     assert calls == ["dispatch"]
@@ -149,7 +149,7 @@ def test_mission_runner_blocks_when_registered_tool_permission_denies(tmp_path):
     mission_id = store.create("Copy file", plan={"steps": [
         {"id": "copy", "title": "Copy", "specialist": "files",
          "capability": "files.copy", "input": {"source": "report.txt"}}]})
-    result = tools.call("mission.run", {"mission_id": mission_id})
+    result = tools.call("mission.run", {"mission_id": mission_id}, autonomy_level=2)
     assert result["status"] == "success"
     assert result["result"]["status"] == "BLOCKED"
     assert store.list_step_runs(mission_id)[0]["status"] == "FAILED"
