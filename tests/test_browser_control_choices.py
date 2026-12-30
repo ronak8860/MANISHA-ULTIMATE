@@ -319,15 +319,15 @@ def test_radio_requires_action_near_the_named_radio_control():
     assert backend.actions == []
 
 
-@pytest.mark.parametrize("request", [None, "", "   ", 42])
-def test_choice_tool_registration_requires_a_nonempty_user_request(request):
+@pytest.mark.parametrize("request_text", [None, "", "   ", 42])
+def test_choice_tool_registration_requires_a_nonempty_user_request(request_text):
     backend = FakeBackend()
     session = TaskSession()
     controller = DesktopController(backend, task_session=session, full_control_enabled=True)
     registry = ToolRegistry()
     from manisha.core.browser_choice_tools import register_browser_choice_tools
     with pytest.raises(ValueError, match="original user request"):
-        register_browser_choice_tools(registry, controller, user_request=request)
+        register_browser_choice_tools(registry, controller, user_request=request_text)
     assert registry.describe() == []
 
 
