@@ -537,3 +537,8 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - **Automation:** bounded missions, specialist dispatch, browser/desktop task controls, approvals and recovery paths are implemented in stages. Long-running specialist calls are not forcibly terminated mid-call; live integrations still require configured connectors and device testing.
 - **Reliability & Security:** deny-by-default tool permissions, Emergency Stop, bounded input/output, backups, secret redaction and regression suites exist. Full source/history audit and exact-head CI/device verification remain release gates.
 - Permission hardening rejects malformed action fields, non-boolean approval/policy flags and unsupported fields before authorization. Regression tests were added but have not been executed in this session.
+## Live Vision preview overlays — 2026-12-31
+- Added bounded local detection overlays to the camera preview: boxes are clamped to image bounds and labeled with object class, track ID and confidence. Malformed detections are skipped; rendering is limited to 100 detections and does not mutate the original PIL frame.
+- Local overlay tests cover rendering, source-frame immutability, coordinate clamping, malformed detection handling and invalid image input. Tests have not been executed in this session.
+## Project scope update — 2026-12-31
+- User has explicitly excluded Uniware and GeM integrations from MANISHA's future scope. Do not build or prioritize those integrations. Continue with Vision AI, Advanced Excel, general-purpose automation, reliability and security.
