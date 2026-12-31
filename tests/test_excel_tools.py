@@ -390,3 +390,59 @@ def test_formula_audit_reports_formulas_and_error_cells_without_recalculation(tm
     assert result["formula_errors_in_expression"] == [{"cell": "D3", "error": "#REF!"}]
     assert result["error_cells"] == [{"cell": "E2", "error": "#N/A"}]
     assert result["recalculated"] is False
+
+
+def test_summary_dashboard_copy_builds_kpis_and_category_chart(tmp_path):
+    source = tmp_path / "dispatch.xlsx"
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Dispatch"
+    sheet.append(["Warehouse", "Qty"])
+    sheet.append(["Delhi", 5])
+    sheet.append(["Gurgaon", 3])
+    sheet.append(["Delhi", 2])
+    sheet.append([None, 7])
+    workbook.save(source)
+    output = tmp_path / "dashboard.xlsx"
+
+    result = ExcelTools.create_summary_dashboard_copy(
+        source, output, "Dispatch", "Warehouse", "Qty"
+    )
+
+    dashboard = load_workbook(output, data_only=False)["MANISHA_Dashboard"]
+    assert result["category_count"] == 2
+    assert result["total_numeric_value"] == 17
+    assert result["blank_category_rows"] == 1
+    assert dashboard["A1"].value == "MANISHA Dashboard"
+    assert dashboard["A4"].value == "Total numeric value"
+    assert dashboard["B4"].value == 17
+    assert dashboard["A8"].value == "Delhi"
+    assert dashboard["B8"].value == 7
+    assert len(dashboard._charts) == 1
+    assert load_workbook(source)["Dispatch"].max_row == 5
+
+
+def test_summary_dashboard_rejects_existing_sheet_and_non_numeric_metric(tmp_path):
+    source = tmp_path / "dispatch.xlsx"
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Dispatch"
+    sheet.append(["Warehouse", "Qty"])
+    sheet.append(["Delhi", "unknown"])
+    sheet.append(["Gurgaon", 3])
+    sheet.append(["old dashboard", None])
+    workbook.create_sheet("MANISHA_Dashboard")
+    workbook.save(source)
+
+    with pytest.raises(ValueError, match="already contains"):
+        ExcelTools.create_summary_dashboard_copy(
+            source, tmp_path / "one.xlsx", "Dispatch", "Warehouse", "Qty"
+        )
+
+    workbook.remove(workbook["MANISHA_Dashboard"])
+    workbook.save(source)
+    result = ExcelTools.create_summary_dashboard_copy(
+        source, tmp_path / "two.xlsx", "Dispatch", "Warehouse", "Qty"
+    )
+    assert result["non_numeric_metric_rows"] == 1
+    assert result["total_numeric_value"] == 3
