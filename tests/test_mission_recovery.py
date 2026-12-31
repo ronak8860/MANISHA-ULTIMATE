@@ -486,3 +486,37 @@ def test_mission_store_migrates_existing_database_for_cancel_flag(tmp_path):
     mission_id = store.create("Migrated mission")
     assert store.is_cancel_requested(mission_id) is False
 
+
+
+def test_cancellation_during_failed_step_preserves_failure_and_cancels_mission(tmp_path):
+    from threading import Event, Thread
+
+    store = MissionStore(tmp_path / "cancel-failed-step.sqlite")
+    mission_id = store.create("Cancel failed step", plan={
+        "steps": [{"id": "only", "title": "Only", "specialist": "research",
+                   "capability": "research.lookup", "input": {}}]
+    })
+    entered, release = Event(), Event()
+
+    def handler(capability, payload):
+        entered.set()
+        assert release.wait(5)
+        raise RuntimeError("private failure")
+
+    registry = SpecialistRegistry()
+    registry.register("research", {"research.lookup"}, handler)
+    results = []
+    worker = Thread(target=lambda: results.append(MissionRunner(store, registry).run(mission_id)))
+    worker.start()
+    assert entered.wait(5)
+    assert store.request_cancel(mission_id) is True
+    release.set()
+    worker.join(5)
+
+    assert not worker.is_alive()
+    assert results[0]["status"] == "CANCELLED"
+    assert store.get(mission_id)["status"] == "CANCELLED"
+    step = store.list_step_runs(mission_id)[0]
+    assert step["status"] == "FAILED"
+    assert step["error"] == "Step execution failed; details were withheld."
+
