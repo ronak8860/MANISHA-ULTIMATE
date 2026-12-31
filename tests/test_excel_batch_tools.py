@@ -180,3 +180,23 @@ def test_display_names_remain_unique_when_suffix_already_exists(tmp_path):
     names = [item["file_name"] for item in result["workbooks"]]
     assert names == ["report.xlsx", "report (2).xlsx", "report (2) (2).xlsx"]
     assert len({name.casefold() for name in names}) == 3
+
+
+def test_batch_tools_reject_duplicate_paths_and_unsupported_extensions(tmp_path):
+    source = make_workbook(tmp_path / "source.xlsx", [["ID", "Qty"], ["A1", 1]])
+    with pytest.raises(ValueError, match="more than once"):
+        ExcelBatchTools.inspect_workbooks([source, source])
+    csv_file = tmp_path / "source.csv"
+    csv_file.write_text("ID,Qty\\nA1,1\\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="Only .xlsx and .xlsm"):
+        ExcelBatchTools.inspect_workbooks([csv_file])
+
+
+def test_compare_by_key_rejects_missing_sheet_and_invalid_comparison_columns(tmp_path):
+    source = make_workbook(tmp_path / "source.xlsx", [["ID", "Qty"], ["A1", 1]])
+    with pytest.raises(KeyError, match="Missing"):
+        ExcelBatchTools.compare_by_key([source], "Missing", "ID", ["Qty"])
+    with pytest.raises(ValueError, match="must not also be"):
+        ExcelBatchTools.compare_by_key([source], "Orders", "ID", ["ID"])
+    with pytest.raises(ValueError, match="unique"):
+        ExcelBatchTools.compare_by_key([source], "Orders", "ID", ["Qty", "Qty"])
