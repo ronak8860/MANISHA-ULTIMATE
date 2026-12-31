@@ -450,3 +450,88 @@ def test_mission_overview_tool_is_registered_as_read_only():
     assert descriptions["mission.overview"]["action"]["kind"] == "read"
     assert descriptions["mission.snapshot"]["action"]["kind"] == "read"
     assert descriptions["mission.events"]["action"]["kind"] == "read"
+
+
+def _mission_with_dependency_steps(store):
+    mission_id = store.create("Dependency readiness", plan={"steps": [
+        {"id": "research", "title": "Research", "specialist": "research",
+         "capability": "research.lookup", "input": {"secret_payload": "never expose"}},
+        {"id": "draft", "title": "Draft", "specialist": "writer",
+         "capability": "writer.draft", "input": {},
+         "depends_on": ["research"]},
+        {"id": "audit", "title": "Audit", "specialist": "qa",
+         "capability": "qa.review", "input": {}, "depends_on": ["research"]},
+    ]})
+    store.initialize_step_runs(mission_id, store.get(mission_id)["plan"]["steps"])
+    return mission_id
+
+
+def test_ready_step_summary_returns_independent_steps_without_inputs(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = _mission_with_dependency_steps(store)
+
+    readiness = store.get_ready_steps(mission_id)
+
+    assert [item["step_id"] for item in readiness["ready_steps"]] == ["research"]
+    assert readiness["waiting_steps"] == ["draft", "audit"]
+    assert readiness["running_steps"] == []
+    assert "secret_payload" not in repr(readiness)
+    assert "input" not in readiness["ready_steps"][0]
+
+
+def test_ready_step_summary_releases_parallel_work_after_dependency_completion(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = _mission_with_dependency_steps(store)
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
+    store.record_step_started(mission_id, "research")
+    store.record_step_finished(mission_id, "research", result={"ok": True})
+
+    readiness = store.get_ready_steps(mission_id)
+
+    assert [item["step_id"] for item in readiness["ready_steps"]] == ["draft", "audit"]
+    assert readiness["waiting_steps"] == []
+
+
+def test_ready_step_summary_does_not_mark_running_or_completed_as_ready(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = _mission_with_dependency_steps(store)
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
+    store.record_step_started(mission_id, "research")
+
+    readiness = store.get_ready_steps(mission_id)
+
+    assert readiness["ready_steps"] == []
+    assert readiness["running_steps"] == ["research"]
+    assert readiness["waiting_steps"] == ["draft", "audit"]
+
+
+def test_ready_step_summary_returns_empty_for_all_completed_steps(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = _mission_with_dependency_steps(store)
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
+    for step_id in ("research", "draft", "audit"):
+        store.record_step_started(mission_id, step_id)
+        store.record_step_finished(mission_id, step_id, result={"ok": True})
+
+    readiness = store.get_ready_steps(mission_id)
+    assert readiness["ready_steps"] == []
+    assert readiness["waiting_steps"] == []
+    assert readiness["running_steps"] == []
+
+
+def test_ready_step_summary_rejects_unknown_mission(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    with pytest.raises(KeyError):
+        store.get_ready_steps(9876)
+
+
+def test_execution_snapshot_includes_dependency_readiness_metadata(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = _mission_with_dependency_steps(store)
+    snapshot = store.get_execution_snapshot(mission_id)
+    assert [item["step_id"] for item in snapshot["readiness"]["ready_steps"]] == ["research"]
+    assert snapshot["readiness"]["waiting_steps"] == ["draft", "audit"]
+    assert "secret_payload" not in repr(snapshot)
