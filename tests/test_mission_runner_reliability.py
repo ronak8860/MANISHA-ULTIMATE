@@ -265,3 +265,30 @@ def test_unexpected_error_after_step_commit_preserves_completed_result(tmp_path,
     result = runner.run(mission_id)
     assert result["status"] == "COMPLETED"
     assert calls == ["dispatch"]
+
+
+
+def test_runner_preserves_original_error_if_quarantine_storage_is_unavailable(tmp_path, monkeypatch):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Recovery storage unavailable", plan=one_step_plan())
+
+    def fail_finish(*args, **kwargs):
+        raise RuntimeError("original persistence failure")
+
+    def fail_recovery(*args, **kwargs):
+        raise RuntimeError("secondary recovery failure")
+
+    monkeypatch.setattr(store, "record_step_finished", fail_finish)
+    monkeypatch.setattr(store, "recover_running_mission", fail_recovery)
+    runner = MissionRunner(store, make_registry(lambda cap, payload: {"ok": True}))
+
+    with pytest.raises(RuntimeError, match="original persistence failure"):
+        runner.run(mission_id)
+
+    assert store.get(mission_id)["status"] == "RUNNING"
+    assert store.list_step_runs(mission_id)[0]["status"] == "RUNNING"
+
+    monkeypatch.setattr(store, "recover_running_mission", MissionStore.recover_running_mission.__get__(store))
+    recovered = runner.recover_interrupted_mission(mission_id)
+    assert recovered["status"] == "PAUSED"
+    assert recovered["interrupted_steps"] == ["lookup"]
