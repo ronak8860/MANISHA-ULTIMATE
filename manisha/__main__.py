@@ -279,6 +279,28 @@ class App:
             ),
         )
         registry.register(
+            name="excel.consolidate_workbooks",
+            description="Append all non-empty rows from up to six selected workbooks when the exact worksheet headers match. Creates a separate collision-safe workbook with a Source Workbook provenance column, summary counts and optional duplicate-key audit. Retains duplicate rows rather than deleting them; bounded to 100000 combined rows, 512 columns per file and 2000000 analyzed data cells.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "sheet": {"type": "string"},
+                    "key_column": {"type": "string", "description": "Optional exact key header for duplicate/blank-key reporting."},
+                    "max_rows": {"type": "integer", "minimum": 1, "maximum": 100000},
+                    "max_cells": {"type": "integer", "minimum": 1, "maximum": 2000000},
+                },
+                "required": ["sheet"],
+                "additionalProperties": False,
+            },
+            action={"kind": "write", "scope": "local", "reversible": True},
+            handler=lambda payload: ExcelBatchTools.consolidate_workbooks(
+                workbook_paths, payload["sheet"],
+                key_column=payload.get("key_column"),
+                max_rows=payload.get("max_rows", 100000),
+                max_cells=payload.get("max_cells", 2000000),
+            ),
+        )
+        registry.register(
             name="excel.export_reconciliation_report",
             description="Create a new collision-safe XLSX report from the read-only key comparison of 1–6 selected workbooks. Includes summary, missing keys, duplicate keys, blank keys, mismatches and bounded matched-record samples. Source files are never modified; formula values are not recalculated.",
             input_schema={
