@@ -48,6 +48,7 @@ from manisha.core.provider_health import check_provider_health
 from manisha.core.screen_capture import capture_active_window, capture_screen
 from manisha.core.vision import analyze_image, VisionError
 from manisha.core.vision_scene import VisionSession, scene_analysis_prompt
+from manisha.core.vision_tracking import OpenCVDnnDetector
 from manisha.core.vision_research import build_research_urls
 from manisha.core.document_tools import register_document_tools
 from manisha.core.calculator import register_calculator_tools
@@ -932,6 +933,23 @@ class App:
         ).pack(side="left")
         self._button(controls, "Start live scanning", self._start_vision, True).pack(side="left", padx=10)
         self._button(controls, "Stop camera", self._stop_vision).pack(side="left")
+        model_row = tk.Frame(panel, bg=PANEL)
+        model_row.pack(fill="x", pady=(14, 4))
+        self._label(model_row, "Local ONNX model (optional)", 9, MUTED, True).pack(side="left", padx=(0, 8))
+        self.vision_model_entry = ttk.Entry(model_row)
+        self.vision_model_entry.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        self._button(model_row, "Browse model", self._select_vision_model).pack(side="left")
+        labels_row = tk.Frame(panel, bg=PANEL)
+        labels_row.pack(fill="x", pady=4)
+        self._label(labels_row, "Model labels (.txt)", 9, MUTED, True).pack(side="left", padx=(0, 8))
+        self.vision_labels_entry = ttk.Entry(labels_row)
+        self.vision_labels_entry.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        self._button(labels_row, "Browse labels", self._select_vision_labels).pack(side="left")
+        self._label(
+            panel,
+            "Local detection uses a user-supplied YOLOv8 ONNX model and matching one-label-per-line text file. No model is downloaded. Local-only mode works without a cloud API key.",
+            8, MUTED,
+        ).pack(anchor="w", pady=(6, 0))
         self.vision_status = self._label(panel, "● CAMERA OFF", 9, MUTED, True)
         self.vision_status.pack(anchor="w", pady=(12, 0))
         self._label(
@@ -940,18 +958,56 @@ class App:
             9, MUTED,
         ).pack(anchor="w", pady=(14, 0))
 
+    def _select_vision_model(self):
+        path = filedialog.askopenfilename(
+            title="Select a trusted YOLOv8 ONNX model",
+            filetypes=[("ONNX model", "*.onnx")], parent=self.root,
+        )
+        if path:
+            self.vision_model_entry.delete(0, "end")
+            self.vision_model_entry.insert(0, path)
+
+    def _select_vision_labels(self):
+        path = filedialog.askopenfilename(
+            title="Select the model's plain-text labels file",
+            filetypes=[("Text labels", "*.txt")], parent=self.root,
+        )
+        if path:
+            self.vision_labels_entry.delete(0, "end")
+            self.vision_labels_entry.insert(0, path)
+
     def _start_vision(self):
         if self.vision_session is not None and self.vision_session.running:
             messagebox.showinfo("MANISHA VISION AI", "Live camera scanning is already active.")
             return
         config = self.settings.load()
         api_key = self.settings.get_api_key()
-        if not config.get("model") or not api_key:
-            messagebox.showwarning("MANISHA VISION AI", "Configure a vision-capable AI provider and API key in Settings first.")
+        cloud_enabled = bool(config.get("model") and api_key)
+        model_path = self.vision_model_entry.get().strip()
+        labels_path = self.vision_labels_entry.get().strip()
+        if bool(model_path) != bool(labels_path):
+            messagebox.showwarning("MANISHA VISION AI", "Select both an ONNX model and its matching labels file.")
+            return
+        local_detector = None
+        if model_path and labels_path:
+            try:
+                local_detector = OpenCVDnnDetector(model_path, labels_path)
+            except (OSError, ValueError, RuntimeError) as exc:
+                messagebox.showwarning("MANISHA local detector", str(exc))
+                return
+        if not cloud_enabled and local_detector is None:
+            messagebox.showwarning(
+                "MANISHA VISION AI",
+                "Configure a vision provider in Settings or select a local YOLOv8 ONNX model and labels file.",
+            )
             return
         if not messagebox.askyesno(
             "Allow camera access?",
-            "MANISHA will turn on the selected camera and send sampled frames to your configured AI provider for live scene analysis. Frames are held in memory only and are not recorded or saved. Continue?",
+            (
+                "MANISHA will turn on the selected camera. Sampled frames will be analyzed locally only."
+                if not cloud_enabled else
+                "MANISHA will turn on the selected camera and send sampled frames to your configured AI provider. Any selected local model also analyzes frames on this computer. Frames are held in memory only and are not recorded or saved. Continue?"
+            ),
             default="no",
         ):
             return
@@ -1001,9 +1057,12 @@ class App:
             self.vision_session = VisionSession(
                 camera_index=self.vision_camera_index.get(),
                 interval=2.0,
-                analyze_frame=lambda frame, previous: analyze_image(
-                    config, api_key, frame, scene_analysis_prompt(previous), timeout=20
-                ),
+                analyze_frame=(
+                    lambda frame, previous: analyze_image(
+                        config, api_key, frame, scene_analysis_prompt(previous), timeout=20
+                    )
+                ) if cloud_enabled else None,
+                local_detector=local_detector,
                 on_result=lambda result: self.root.after(
                     0, lambda item=result: self._show_vision_result(item)
                 ),

@@ -2,6 +2,8 @@
 import threading
 import time
 
+from manisha.core.vision_tracking import IoUTracker
+
 MAX_CAMERA_INDEX = 4
 MAX_FRAME_BYTES = 2 * 1024 * 1024
 MAX_FRAME_WIDTH = 1280
@@ -121,14 +123,23 @@ class VisionSession:
     """Throttled live scene analysis with an explicit start/stop lifecycle."""
 
     def __init__(
-        self, *, analyze_frame, on_result, on_error, camera_index=0,
+        self, *, analyze_frame=None, on_result, on_error, camera_index=0,
         interval=2.0, camera_factory=OpenCVCamera, clock=time.monotonic,
+        local_detector=None, tracker=None,
     ):
-        if not all(callable(item) for item in (analyze_frame, on_result, on_error)):
-            raise ValueError("Vision session callbacks must be callable.")
+        if not callable(on_result) or not callable(on_error):
+            raise ValueError("Vision session result and error callbacks must be callable.")
+        if analyze_frame is not None and not callable(analyze_frame):
+            raise ValueError("Vision analysis callback must be callable.")
+        if local_detector is not None and not callable(getattr(local_detector, "detect_jpeg", None)):
+            raise ValueError("Local detector must provide detect_jpeg(frame_bytes).")
+        if analyze_frame is None and local_detector is None:
+            raise ValueError("Configure a cloud analyzer or a local object detector.")
         self.camera_index = validate_camera_index(camera_index)
         self.interval = validate_analysis_interval(interval)
         self._analyze_frame = analyze_frame
+        self._local_detector = local_detector
+        self._tracker = tracker or IoUTracker()
         self._on_result = on_result
         self._on_error = on_error
         self._camera_factory = camera_factory
@@ -166,6 +177,18 @@ class VisionSession:
                 self._running = False
         return thread is None or not thread.is_alive()
 
+    @staticmethod
+    def _format_local_detections(detections):
+        if not detections:
+            return "Local object detection: no objects passed the confidence threshold."
+        lines = ["Local object detection:"]
+        for item in detections:
+            lines.append(
+                f"- {item.label} · ID {item.track_id} · {item.confidence:.0%} confidence "
+                f"· {item.movement} · box {item.box}"
+            )
+        return "\n".join(lines)
+
     def _run(self):
         camera = None
         previous_analysis = None
@@ -177,15 +200,32 @@ class VisionSession:
                 camera = None
                 if self._stop_event.is_set():
                     break
-                result = self._analyze_frame(frame, previous_analysis)
+                local_detections = []
+                if self._local_detector is not None:
+                    local_detections = self._tracker.update(self._local_detector.detect_jpeg(frame))
+                if self._analyze_frame is not None:
+                    result = self._analyze_frame(frame, previous_analysis)
+                    if not isinstance(result, str) or not result.strip():
+                        raise VisionCameraError("Vision provider returned an empty scene description.")
+                    result = result.strip()
+                    if self._local_detector is not None:
+                        result += "\n\n" + self._format_local_detections(local_detections)
+                else:
+                    result = self._format_local_detections(local_detections)
                 if self._stop_event.is_set():
                     break
-                if not isinstance(result, str) or not result.strip():
-                    raise VisionCameraError("Vision provider returned an empty scene description.")
-                previous_analysis = result.strip()[:2000]
+                previous_analysis = result[:2000]
                 self._on_result({
                     "frame": frame,
-                    "analysis": result.strip(),
+                    "analysis": result,
+                    "local_detections": [
+                        {
+                            "label": item.label, "confidence": item.confidence,
+                            "box": item.box, "track_id": item.track_id,
+                            "movement": item.movement,
+                        }
+                        for item in local_detections
+                    ],
                     "captured_at": self._clock(),
                 })
                 self._stop_event.wait(self.interval)

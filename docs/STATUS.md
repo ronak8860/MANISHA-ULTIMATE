@@ -519,3 +519,13 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Frames are sent to the configured vision provider for analysis. MANISHA does not record or persist them, but provider-side handling is governed by that provider's privacy and retention terms.
 - Added non-blocking follow-up Q&A against the latest in-memory camera frame. Added a research panel with user-entered topics and separate Web, Photos, Videos and News search actions; these open the user default browser and do not scrape, embed or verify third-party results inside MANISHA. Search topics are length-bounded and encoded into fixed HTTPS provider URLs.
 - Dedicated local object detection, persistent track IDs, frame-to-frame bounding-box tracking, and embedded/verified media cards remain future work. Added focused tests for camera bounds/lifecycle, JPEG provider payload, privacy prompt and research URL validation. Tests have not been executed in this session; hosted CI remains subject to the existing Actions allowance restriction. Real camera, permission, popup, browser and provider smoke tests remain pending.
+
+
+## Local Vision AI detection and tracking foundation — 2026-12-31
+
+- Added an optional OpenCV DNN adapter for user-supplied YOLOv8 ONNX models and plain-text label files. MANISHA does not download model weights; model files are loaded locally and camera frames are never sent to a detector service.
+- Added bounded model/label file checks, YOLOv8 output parsing for the documented 640×640 single-output layout, confidence filtering, class-aware non-maximum suppression, and a bounded greedy IoU tracker with stable IDs and movement labels.
+- Live camera sessions can combine the local detector with configured cloud scene analysis, or run local detection without a cloud provider. The Vision AI page now lets the user select a local ONNX model and its labels file; model selection is optional.
+- Local tracking IDs are session-scoped and are not biometric identity. The detector is a general object detector; it does not identify people.
+- Limitations: only YOLOv8-style ONNX output with four box values plus one score per supplied class is supported; YOLOv5/objectness outputs, segmentation, pose, custom dynamic input sizes, GPU acceleration and model downloads are not supported. Detection quality and speed depend on the user's chosen model and computer.
+- Added focused parser, non-maximum suppression, multi-object tracking, expiry and local-only session tests. Tests are added but have not been executed in this session; no pass is claimed. No Actions run was requested for this batch.
