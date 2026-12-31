@@ -489,3 +489,33 @@ def test_consolidate_workbooks_enforces_total_row_and_cell_bounds(tmp_path):
         ExcelBatchTools.consolidate_workbooks([first], "Orders", max_rows=1)
     with pytest.raises(ValueError, match="cell limit"):
         ExcelBatchTools.consolidate_workbooks([first], "Orders", max_cells=1)
+
+
+def test_consolidate_workbooks_uses_collision_safe_output_name(tmp_path):
+    first = make_workbook(tmp_path / "first.xlsx", [["SKU", "Qty"], ["A1", 2]])
+    existing = tmp_path / "first_MANISHA_Consolidated.xlsx"
+    existing.write_text("preserve", encoding="utf-8")
+
+    result = ExcelBatchTools.consolidate_workbooks([first], "Orders")
+
+    assert result["output_file"].endswith("_MANISHA_Consolidated_2.xlsx")
+    assert existing.read_text(encoding="utf-8") == "preserve"
+
+
+def test_consolidate_workbooks_rejects_reserved_provenance_header(tmp_path):
+    source = make_workbook(
+        tmp_path / "reserved.xlsx",
+        [["SKU", "Source Workbook"], ["A1", "manual"]],
+    )
+    with pytest.raises(ValueError, match="reserved"):
+        ExcelBatchTools.consolidate_workbooks([source], "Orders")
+    assert not list(tmp_path.glob("*Consolidated*.xlsx"))
+
+
+def test_consolidate_workbooks_rejects_unknown_duplicate_key_header(tmp_path):
+    source = make_workbook(tmp_path / "source.xlsx", [["SKU", "Qty"], ["A1", 2]])
+    with pytest.raises(ValueError, match="Unknown key column"):
+        ExcelBatchTools.consolidate_workbooks(
+            [source], "Orders", key_column="AWB",
+        )
+    assert not list(tmp_path.glob("*Consolidated*.xlsx"))
