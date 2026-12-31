@@ -177,3 +177,11 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Plan data is limited to depth 8, 4,096 total values, 128 keys per object, 256 items per array, 50,000 characters per string/key, finite numbers and string-only object keys; encoded storage remains capped at 256 KB.
 - Circular, deeply nested, oversized-structure and invalid-key plans are rejected before a mission or activity event is written.
 - Ten regression tests cover depth, total values, object keys, cycles, finite numbers, string length, encoded size, unsupported containers, detached persistence and absence of partial database state. Exact-head CI execution remains pending; no test-pass claim is made until the workflow actually runs.
+
+
+## Mission dependency and completion invariants — 2026-12-31
+
+- The persistent MissionStore now independently blocks a step from starting until every declared dependency is in COMPLETED state; failed, interrupted, pending or running prerequisites cannot be bypassed by calling the store directly.
+- Mission transition to COMPLETED is rejected while any persisted step is not COMPLETED. Legacy missions without persisted step rows retain their existing completion behavior.
+- Added regression tests for dependency ordering, dependency failure, successful dependent execution, premature completion rejection and valid completion after all steps finish.
+- Exact-head Windows CI execution remains pending because the hosted runner jobs have been failing before workflow steps are assigned. These tests are not yet reported as passing.
