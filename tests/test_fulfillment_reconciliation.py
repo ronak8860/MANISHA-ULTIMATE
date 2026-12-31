@@ -108,7 +108,7 @@ def test_duplicate_keys_are_reported_and_excluded_from_matching(tmp_path):
     )
     delivery = make_book(
         tmp_path / "v.xlsx", ["AWB", "Qty", "Status"],
-        [["DW1", 1, "Delivered"], ["DW2", 2, "Delivered"], ["DW2", 2, "Delivered"]],
+        [["DW1", 1, "Delivered"], ["DW1", 1, "Delivered"], ["DW2", 2, "Delivered"]],
     )
 
     result = run_flow(
