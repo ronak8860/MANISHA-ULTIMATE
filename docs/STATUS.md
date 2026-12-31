@@ -455,3 +455,12 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 
 
 - Consolidation memory bound tightened to 500,000 analyzed data cells (while retaining the 100,000 combined-row and 512-column caps); the read-only profiler retains its independent 2,000,000-cell limit.
+
+
+## Warehouse stock movement audit — 2026-12-31
+
+- Added `ExcelBatchTools.audit_stock_movement` and registered the read-only `excel.audit_stock_movement` tool for up to six selected workbooks.
+- Computes expected closing stock as Opening + Inward - Outward and variance as Actual Closing - Expected Closing; classifies exact matches, within-tolerance differences, shortages and surpluses.
+- Flags duplicate SKUs per workbook, blank SKUs and invalid quantities. Duplicate rows are never aggregated or silently deduplicated; formula cells, text, blanks, booleans and non-finite numbers are not coerced or recalculated.
+- Reports bounded row samples plus complete per-file and overall counts; sources remain unchanged. Limits are 100,000 data rows per workbook and 1,000 returned details.
+- Added five regression tests for variance/tolerance, data-quality exceptions, six-workbook support, invalid parameters and formula/non-finite quantity handling. Tests are committed but not executed in this session; GitHub Actions runner usage remains blocked, and no runtime pass is claimed.
