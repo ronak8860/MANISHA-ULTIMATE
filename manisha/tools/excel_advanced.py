@@ -375,10 +375,12 @@ class ExcelBatchTools:
             blanks.append([item["file_name"], item["row"]])
 
         mismatch_sheet = workbook.create_sheet("Mismatches")
-        mismatch_sheet.append(["Key", "Column", "Workbook", "Value"])
+        mismatch_sheet.append(["Key", "Column", *comparison["files"]])
         for item in comparison["mismatches"]:
-            for file_name, value in item["values"].items():
-                mismatch_sheet.append([item["key"], item["column"], file_name, value])
+            mismatch_sheet.append([
+                item["key"], item["column"],
+                *[item["values"].get(file_name) for file_name in comparison["files"]],
+            ])
 
         matched = workbook.create_sheet("Matched Records")
         matched.append(["Key", "Column", *comparison["files"]])
