@@ -206,6 +206,8 @@ def test_dashboard_export_creates_five_sheets_and_never_overwrites(tmp_path):
         "Summary", "Daily SLA", "Courier Exceptions", "Aging & RTO", "Shipment Details"
     ]
     assert report["Summary"]["B5"].value == 2
+    assert len(report["Summary"]._charts) == 1
+    assert len(report["Courier Exceptions"]._charts) == 1
     assert existing.read_bytes() == b"keep"
     assert result["report_created_without_overwriting"] is True
     report.close()
