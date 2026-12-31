@@ -772,7 +772,7 @@ class MissionStore:
             raise
 
     @_synchronized
-    def recover_running_mission(self, mission_id):
+    def recover_running_mission(self, mission_id, *, expected_worker_id=None):
         """Move a stale RUNNING mission to PAUSED and quarantine uncertain steps.
 
         This operation does not retry or replay any step. It is intended only
@@ -789,6 +789,13 @@ class MissionStore:
             if mission["status"] != "RUNNING":
                 raise InvalidMissionTransition(
                     "Only a RUNNING mission can be recovered from an uncertain process state."
+                )
+            if expected_worker_id is not None and (
+                not isinstance(expected_worker_id, str)
+                or mission["worker_id"] != expected_worker_id
+            ):
+                raise InvalidMissionTransition(
+                    "Recovery rejected because this worker no longer owns the mission."
                 )
             running = self.db.execute(
                 "SELECT step_id FROM mission_step_runs "
