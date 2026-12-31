@@ -1026,15 +1026,22 @@ class MissionStore:
                     raise InvalidMissionTransition(
                         "Mission cannot be completed until all persisted steps are completed."
                     )
+            final_status = (
+                "CANCELLED"
+                if new_status == "COMPLETED" and row["cancel_requested"]
+                else new_status
+            )
             clean_reason = reason.strip() if reason and reason.strip() else None
-            progress = 100 if new_status == "COMPLETED" else row["progress"]
+            if final_status == "CANCELLED" and not clean_reason:
+                clean_reason = "Mission cancellation was requested before completion."
+            progress = 100 if final_status == "COMPLETED" else row["progress"]
             self.db.execute(
                 "UPDATE missions SET status=?, detail=?, progress=?, updated_at=? WHERE id=?",
-                (new_status, clean_reason, progress, _now(), mission_id),
+                (final_status, clean_reason, progress, _now(), mission_id),
             )
             self._record_event(
                 mission_id, "status_changed", from_status=current,
-                to_status=new_status, progress=progress, detail=clean_reason,
+                to_status=final_status, progress=progress, detail=clean_reason,
             )
             self.db.commit()
         except Exception:
