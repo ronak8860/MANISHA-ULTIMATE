@@ -494,6 +494,55 @@ class MissionStore:
         }
 
     @_synchronized
+    def get_recovery_status(self, mission_id):
+        """Describe recovery state using safe step IDs and counts only."""
+        _validate_mission_id(mission_id)
+        mission = self.db.execute(
+            "SELECT status FROM missions WHERE id=?", (mission_id,)
+        ).fetchone()
+        if mission is None:
+            raise KeyError(mission_id)
+        rows = self.db.execute(
+            "SELECT step_id,status FROM mission_step_runs "
+            "WHERE mission_id=? ORDER BY ordinal",
+            (mission_id,),
+        ).fetchall()
+        counts = {
+            "PENDING": 0, "RUNNING": 0, "COMPLETED": 0,
+            "FAILED": 0, "INTERRUPTED": 0,
+        }
+        groups = {status.lower() + "_steps": [] for status in counts}
+        for row in rows:
+            status = row["status"]
+            if status in counts:
+                counts[status] += 1
+                groups[status.lower() + "_steps"].append(row["step_id"])
+        mission_status = mission["status"]
+        if mission_status in {"COMPLETED", "CANCELLED"}:
+            recovery_state = "terminal"
+        elif mission_status == "RUNNING":
+            recovery_state = (
+                "recovery_required" if counts["RUNNING"] or not rows else "running"
+            )
+        elif counts["INTERRUPTED"]:
+            recovery_state = "review_required"
+        elif mission_status == "FAILED" or counts["FAILED"]:
+            recovery_state = "failed"
+        elif mission_status == "BLOCKED":
+            recovery_state = "blocked"
+        elif mission_status == "PAUSED":
+            recovery_state = "resumable"
+        else:
+            recovery_state = "ready"
+        return {
+            "mission_id": mission_id,
+            "mission_status": mission_status,
+            "recovery_state": recovery_state,
+            "step_counts": counts,
+            **groups,
+        }
+
+    @_synchronized
     def get_execution_snapshot(self, mission_id, *, event_limit=20):
         """Return a bounded, read-only mission overview with no plan or step payloads."""
         _validate_mission_id(mission_id)
