@@ -265,6 +265,45 @@ class MissionStore:
         return [self._decode(row) for row in rows]
 
     @_synchronized
+    def get_overview(self, *, now=None, limit=20):
+        """Return bounded Mission Control counts and safe metadata for recent missions."""
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+            raise ValueError("Mission overview limit must be an integer from 1 to 100.")
+        cutoff = _normalize_utc_timestamp(
+            now if now is not None else datetime.now(timezone.utc),
+            "Current time",
+        )
+        status_counts = {status: 0 for status in sorted(MISSION_STATES)}
+        rows = self.db.execute(
+            "SELECT status,COUNT(*) AS count FROM missions GROUP BY status"
+        ).fetchall()
+        for row in rows:
+            if row["status"] in status_counts:
+                status_counts[row["status"]] = row["count"]
+        total = sum(status_counts.values())
+        active = sum(
+            status_counts[state]
+            for state in ("PLANNED", "AWAITING_APPROVAL", "RUNNING", "PAUSED", "BLOCKED")
+        )
+        due_count = self.db.execute(
+            "SELECT COUNT(*) FROM missions WHERE status='QUEUED' "
+            "AND (scheduled_at IS NULL OR scheduled_at<=?)",
+            (cutoff,),
+        ).fetchone()[0]
+        recent_rows = self.db.execute(
+            "SELECT id,title,status,progress,scheduled_at,created_at,updated_at "
+            "FROM missions ORDER BY id DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        return {
+            "total_missions": total,
+            "active_count": active,
+            "due_count": due_count,
+            "status_counts": status_counts,
+            "missions": [dict(row) for row in recent_rows],
+        }
+
+    @_synchronized
     def list_due_missions(self, *, now=None, limit=100):
         """Return queued missions whose schedule is due, with immediate work first."""
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
