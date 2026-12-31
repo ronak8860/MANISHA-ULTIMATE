@@ -156,6 +156,105 @@ class ExcelTools:
             workbook.close()
 
 
+    @staticmethod
+    def clean_text_copy(source, output, sheet, *, trim_outer_whitespace=True):
+        """Trim outer whitespace in literal text cells in a separate workbook copy."""
+        source = Path(source).expanduser().resolve()
+        output = Path(output).expanduser().resolve()
+        if source == output:
+            raise ValueError("Output must be a separate copy; source files are never overwritten.")
+        if output.exists():
+            raise FileExistsError(f"Output already exists: {output}")
+        if source.suffix.lower() not in {".xlsx", ".xlsm"}:
+            raise ValueError("Only .xlsx and .xlsm workbooks are supported for editing.")
+        if not isinstance(trim_outer_whitespace, bool):
+            raise ValueError("trim_outer_whitespace must be a boolean.")
+        workbook = ExcelTools._load(source)
+        changed = 0
+        scanned = 0
+        try:
+            worksheet = ExcelTools._sheet(workbook, sheet)
+            for row in worksheet.iter_rows():
+                for cell in row:
+                    scanned += 1
+                    if scanned > 500_000:
+                        raise ValueError("Cleaning scan exceeds the 500000-cell safety limit.")
+                    value = cell.value
+                    if (trim_outer_whitespace and isinstance(value, str)
+                            and not value.startswith("=")):
+                        cleaned = value.strip()
+                        if cleaned != value:
+                            cell.value = cleaned
+                            changed += 1
+            saved = ExcelTools._save(workbook, output)
+            return {
+                "output_file": saved,
+                "sheet": sheet,
+                "scanned_cells": scanned,
+                "changed_cells": changed,
+                "source_unchanged": True,
+                "cleaning": ["trim_outer_whitespace"] if trim_outer_whitespace else [],
+                "note": "Only outer whitespace in literal text cells was changed; formulas and identifiers remain text.",
+            }
+        finally:
+            workbook.close()
+
+    @staticmethod
+    def audit_formulas(source, sheet, *, max_cells=100_000, max_details=500):
+        """Inspect stored formulas and error cells without recalculating workbook formulas."""
+        if (isinstance(max_cells, bool) or not isinstance(max_cells, int)
+                or not 1 <= max_cells <= 500_000):
+            raise ValueError("max_cells must be between 1 and 500000.")
+        if (isinstance(max_details, bool) or not isinstance(max_details, int)
+                or not 1 <= max_details <= 1000):
+            raise ValueError("max_details must be between 1 and 1000.")
+        source = Path(source)
+        workbook = load_workbook(source, read_only=True, data_only=False, keep_links=False)
+        formulas = []
+        formula_errors = []
+        error_cells = []
+        formula_count = 0
+        error_count = 0
+        scanned = 0
+        try:
+            worksheet = ExcelTools._sheet(workbook, sheet)
+            for row in worksheet.iter_rows():
+                for cell in row:
+                    scanned += 1
+                    if scanned > max_cells:
+                        raise ValueError(f"Formula audit exceeds the {max_cells}-cell safety limit.")
+                    value = cell.value
+                    if isinstance(value, str) and value.startswith("="):
+                        formula_count += 1
+                        if len(formulas) < max_details:
+                            formulas.append({"cell": cell.coordinate, "formula": value})
+                        for error in ("#REF!", "#DIV/0!", "#VALUE!", "#NAME?", "#NUM!", "#N/A", "#NULL!", "#SPILL!", "#CALC!"):
+                            if error in value.upper():
+                                if len(formula_errors) < max_details:
+                                    formula_errors.append({"cell": cell.coordinate, "error": error})
+                                break
+                    elif getattr(cell, "data_type", None) == "e":
+                        error_count += 1
+                        if len(error_cells) < max_details:
+                            error_cells.append({"cell": cell.coordinate, "error": str(value)})
+            return {
+                "sheet": sheet,
+                "scanned_cells": scanned,
+                "formula_count": formula_count,
+                "formulas": formulas,
+                "formulas_truncated": formula_count > len(formulas),
+                "formula_errors_in_expression": formula_errors,
+                "formula_error_details_truncated": len(formula_errors) >= max_details,
+                "error_cell_count": error_count,
+                "error_cells": error_cells,
+                "error_cells_truncated": error_count > len(error_cells),
+                "recalculated": False,
+                "note": "This is a static formula/error scan. It does not calculate formulas or prove cached results are current.",
+            }
+        finally:
+            workbook.close()
+
+
 
     @staticmethod
     def format_workbook_copy(
