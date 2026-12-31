@@ -123,3 +123,16 @@ def test_report_is_seven_sheets_collision_safe_and_literal_safe(tmp_path):
     assert workbook["RTO Reasons"]["A2"].data_type == "s"
     assert existing.read_bytes() == b"preserve"
     workbook.close()
+
+
+
+def test_undelivered_and_failed_delivery_are_not_counted_as_delivered(tmp_path):
+    path = make_register(tmp_path / "delivery-status.xlsx", [
+        ["O1", "A", date(2026, 12, 1), "Undelivered", ""],
+        ["O2", "A", date(2026, 12, 2), "Not Delivered", ""],
+        ["O3", "B", date(2026, 12, 3), "Delivery Failed", ""],
+        ["O4", "B", date(2026, 12, 4), "Delivered", ""],
+    ])
+    result = analyze(path)
+    assert result["delivered_count"] == 1
+    assert result["exception_count"] == 3
