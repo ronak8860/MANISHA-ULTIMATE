@@ -86,7 +86,7 @@ class App:
         self.vision_latest_frame = None
         self.vision_latest_analysis = ""
         self.vision_question_busy = False
-        self.vision_question_busy = False
+        self.vision_question_generation = 0
         root.protocol("WM_DELETE_WINDOW", self._on_close)
         root.title("MANISHA ULTIMATE")
         root.geometry("1180x760")
@@ -1054,6 +1054,8 @@ class App:
             return
         config = self.settings.load()
         api_key = self.settings.get_api_key()
+        self.vision_question_generation += 1
+        request_generation = self.vision_question_generation
         self.vision_question_busy = True
         self.vision_ask_button.configure(state="disabled")
         prompt = (
@@ -1069,13 +1071,15 @@ class App:
             except Exception as exc:
                 answer = "I could not answer that question: " + str(exc)
             try:
-                self.root.after(0, lambda result=answer: self._finish_vision_question(result))
+                self.root.after(0, lambda result=answer, generation=request_generation: self._finish_vision_question(result, generation))
             except tk.TclError:
                 pass
 
         threading.Thread(target=worker, name="MANISHA-VisionQA", daemon=True).start()
 
-    def _finish_vision_question(self, answer):
+    def _finish_vision_question(self, answer, generation):
+        if generation != self.vision_question_generation:
+            return
         self.vision_question_busy = False
         popup = self.vision_popup
         if popup is None or not popup.winfo_exists():
@@ -1109,6 +1113,8 @@ class App:
         if session is not None:
             stopped = session.stop(timeout=2)
             self.vision_session = None if stopped else session
+        self.vision_question_generation += 1
+        self.vision_question_busy = False
         self.vision_latest_frame = None
         self.vision_latest_analysis = ""
         if hasattr(self, "vision_status") and self.vision_status.winfo_exists():
