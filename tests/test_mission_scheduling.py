@@ -132,3 +132,38 @@ def test_mission_create_tool_accepts_optional_schedule_and_due_queue_tool(tmp_pa
     listed = registry.call("mission.list_due", {}, autonomy_level=2)
     assert listed["status"] == "success"
     assert isinstance(listed["result"]["missions"], list)
+
+
+def test_failed_step_cannot_exceed_the_same_attempt_budget(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Bound failed retries")
+    store.initialize_step_runs(mission_id, [{
+        "id": "step", "title": "Step", "specialist": "research",
+        "capability": "research.lookup", "input": {},
+    }])
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
+
+    for _ in range(3):
+        store.record_step_started(mission_id, "step")
+        store.record_step_finished(mission_id, "step", error="Temporary failure")
+
+    with pytest.raises(ValueError, match="attempt limit"):
+        store.record_step_started(mission_id, "step")
+    assert store.list_step_runs(mission_id)[0]["attempts"] == 3
+
+
+def test_existing_mission_database_migrates_scheduled_at_column(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "legacy-scheduled.sqlite"
+    store = MissionStore(path)
+    mission_id = store.create("Legacy mission")
+    store.close()
+
+    with sqlite3.connect(path) as connection:
+        connection.execute("ALTER TABLE missions DROP COLUMN scheduled_at")
+
+    migrated = MissionStore(path)
+    assert migrated.get(mission_id)["scheduled_at"] is None
+    assert migrated.is_due(mission_id) is True
