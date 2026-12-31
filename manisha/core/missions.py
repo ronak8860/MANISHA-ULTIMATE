@@ -494,6 +494,36 @@ class MissionStore:
         }
 
     @_synchronized
+    def get_dispatch_plan(self, mission_id, *, max_workers=1):
+        """Return a bounded readiness plan; this method never starts specialist work."""
+        _validate_mission_id(mission_id)
+        if (isinstance(max_workers, bool) or not isinstance(max_workers, int)
+                or not 1 <= max_workers <= 4):
+            raise ValueError("max_workers must be an integer from 1 to 4.")
+        mission = self.db.execute(
+            "SELECT status FROM missions WHERE id=?", (mission_id,)
+        ).fetchone()
+        if mission is None:
+            raise KeyError(mission_id)
+        readiness = self.get_ready_steps(mission_id)
+        ready_ids = [item["step_id"] for item in readiness["ready_steps"]]
+        candidates = min(len(ready_ids), max_workers)
+        return {
+            "mission_id": mission_id,
+            "mission_status": mission["status"],
+            "ready_step_ids": ready_ids,
+            "waiting_step_ids": readiness["waiting_steps"],
+            "running_step_ids": readiness["running_steps"],
+            "ready_count": len(ready_ids),
+            "max_workers": max_workers,
+            "max_parallel_steps": candidates,
+            "dispatch_mode": (
+                "parallel_candidates" if candidates > 1 else "sequential"
+            ),
+            "dispatch_performed": False,
+        }
+
+    @_synchronized
     def get_recovery_status(self, mission_id):
         """Describe recovery state using safe step IDs and counts only."""
         _validate_mission_id(mission_id)
