@@ -286,3 +286,20 @@ def test_batch_clean_rolls_back_outputs_when_any_sheet_is_missing(tmp_path):
 
     assert not (tmp_path / "first_MANISHA.xlsx").exists()
     assert first.exists() and second.exists()
+
+
+def test_batch_formula_audit_reports_each_workbook_without_recalculation(tmp_path):
+    from openpyxl import load_workbook
+    paths = []
+    for index in range(2):
+        path = make_workbook(tmp_path / f"audit-{index}.xlsx", [["ID", "Qty"], [f"A{index}", index + 1]])
+        workbook = load_workbook(path)
+        workbook["Orders"]["C2"] = "=B2*2"
+        workbook.save(path)
+        paths.append(path)
+
+    result = ExcelBatchTools.audit_formulas_workbooks(paths, "Orders")
+
+    assert result["file_count"] == 2
+    assert [item["formula_count"] for item in result["workbooks"]] == [1, 1]
+    assert result["recalculated"] is False
