@@ -470,7 +470,7 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 
 - Added a dedicated read-only reconciliation engine in `manisha/tools/fulfillment_reconciliation.py` and registered `excel.reconcile_fulfillment_flow`.
 - Supports three distinct role-specific workbooks selected by index from 3–6 selected files. Matches Orders → Dispatch by Order ID and Dispatch → Delivery by AWB.
-- Compares ordered, dispatched and delivered quantities with configurable non-negative tolerance; classifies pending dispatch, cancelled/failed dispatch exceptions, in-transit/not-delivered, delivered, delivery exceptions and data exceptions.
+- Compares ordered, dispatched and delivered quantities with configurable non-negative tolerance; classifies pending dispatch, cancelled/failed dispatch exceptions (cancelled/canceled, void, failed, rejected), in-transit/not-delivered, delivered, delivery exceptions and data exceptions. Cancelled/failed dispatches are not counted as dispatched or delivered.
 - Flags duplicate/blank keys, duplicate dispatch AWBs and invalid quantities; duplicate keys/AWBs are excluded from joins. Blank dispatch AWBs are data exceptions. Formula values are not recalculated; source files remain unchanged.
 - Bounded to 100,000 rows and 512 columns per workbook, with up to 1,000 detail records. Assumes one row per order and one row per AWB; split shipments and multi-line orders require prior aggregation.
 - Added ten focused reconciliation tests, one cancelled-dispatch regression test and three MIS export tests (14 total) in `tests/test_fulfillment_reconciliation.py`. Tests are committed but not executed; hosted GitHub Actions remain blocked before workflow steps by the existing account runner-usage restriction.
