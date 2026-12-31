@@ -320,3 +320,24 @@ def test_parallel_team_calls_share_a_global_provider_concurrency_ceiling(monkeyp
     assert all(result["status"] == "success" for result in results)
     assert all(result["result"]["status"] == "completed" for result in results)
     assert peak <= 3
+
+
+def test_specialist_provider_slot_is_released_after_provider_exception(monkeypatch):
+    attempts = 0
+
+    def flaky_chat(settings, key, messages, timeout=45):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise RuntimeError("provider unavailable")
+        return "Recovered provider response."
+
+    monkeypatch.setattr("manisha.core.specialists.chat_completion", flaky_chat)
+    registry = register_specialist_tools(ToolRegistry(), {"model": "test"}, "key", timeout=2)
+
+    failed = registry.call("specialist.research", {"task": "First attempt"}, autonomy_level=1)
+    recovered = registry.call("specialist.research", {"task": "Second attempt"}, autonomy_level=1)
+
+    assert failed["status"] == "error"
+    assert recovered["status"] == "success"
+    assert recovered["result"]["analysis"] == "Recovered provider response."
