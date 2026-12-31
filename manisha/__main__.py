@@ -992,7 +992,7 @@ class App:
         if model_path and labels_path:
             try:
                 local_detector = OpenCVDnnDetector(model_path, labels_path)
-            except (OSError, ValueError, RuntimeError) as exc:
+            except Exception as exc:
                 messagebox.showwarning("MANISHA local detector", str(exc))
                 return
         if not cloud_enabled and local_detector is None:

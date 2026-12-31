@@ -126,3 +126,25 @@ def test_vision_session_can_run_local_detection_without_cloud_provider():
     assert "bottle" in received[0]["analysis"]
     assert received[0]["local_detections"][0]["track_id"] == 1
     assert received[0]["local_detections"][0]["movement"] == "new"
+
+
+@pytest.mark.parametrize("confidence", [-0.1, 1.1, float("nan"), True])
+def test_detection_rejects_invalid_confidence(confidence):
+    with pytest.raises(ValueError):
+        VisionDetection("car", confidence, (0, 0, 10, 10))
+
+
+def test_detection_rejects_invalid_boxes_and_track_ids():
+    with pytest.raises(ValueError):
+        VisionDetection("car", 0.9, (10, 10, 5, 5))
+    with pytest.raises(ValueError):
+        VisionDetection("car", 0.9, (0, 0, 10, 10), track_id=-1)
+
+
+def test_tracker_reset_starts_a_fresh_track_id_sequence():
+    tracker = IoUTracker()
+    first = tracker.update([VisionDetection("car", 0.9, (0, 0, 20, 20))])
+    assert first[0].track_id == 1
+    tracker.reset()
+    restarted = tracker.update([VisionDetection("car", 0.9, (0, 0, 20, 20))])
+    assert restarted[0].track_id == 1

@@ -159,6 +159,7 @@ class VisionSession:
             if self._thread is not None and self._thread.is_alive():
                 raise RuntimeError("Vision session is already running.")
             self._stop_event.clear()
+            self._tracker.reset()
             self._running = True
             self._thread = threading.Thread(
                 target=self._run, name="MANISHA-LiveVision", daemon=True

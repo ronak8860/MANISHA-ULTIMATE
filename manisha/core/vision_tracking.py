@@ -23,6 +23,23 @@ class VisionDetection:
     track_id: int = 0
     movement: str = "new"
 
+    def __post_init__(self):
+        if not isinstance(self.label, str) or not self.label.strip() or len(self.label) > 80:
+            raise ValueError("Detection labels must be non-empty text up to 80 characters.")
+        if not _finite_number(self.confidence) or not 0.0 <= self.confidence <= 1.0:
+            raise ValueError("Detection confidence must be between 0 and 1.")
+        if (
+            not isinstance(self.box, tuple) or len(self.box) != 4
+            or any(isinstance(value, bool) or not isinstance(value, int) for value in self.box)
+            or self.box[0] < 0 or self.box[1] < 0
+            or self.box[2] <= self.box[0] or self.box[3] <= self.box[1]
+        ):
+            raise ValueError("Detection boxes must be positive integer (left, top, right, bottom) coordinates.")
+        if isinstance(self.track_id, bool) or not isinstance(self.track_id, int) or self.track_id < 0:
+            raise ValueError("Track IDs must be non-negative integers.")
+        if self.movement not in ("new", "moved", "stationary"):
+            raise ValueError("Detection movement must be new, moved or stationary.")
+
 
 def _finite_number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
@@ -93,7 +110,7 @@ def parse_yolov8_output(
         scores = row[4:]
         class_index = max(range(len(scores)), key=scores.__getitem__)
         confidence = float(scores[class_index])
-        if confidence < confidence_threshold:
+        if confidence < confidence_threshold or confidence > 1.0:
             continue
         center_x, center_y, width, height = map(float, row[:4])
         if width <= 0 or height <= 0:
