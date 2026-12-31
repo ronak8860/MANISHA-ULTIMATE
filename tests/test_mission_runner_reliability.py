@@ -104,9 +104,9 @@ def test_two_runner_instances_cannot_dispatch_one_mission_concurrently(tmp_path)
     for store in (first_store, second_store):
         original_claim = store.claim_for_run
 
-        def synchronized_claim(mission_id, original=original_claim):
+        def synchronized_claim(mission_id, *args, original=original_claim, **kwargs):
             claim_barrier.wait(timeout=5)
-            return original(mission_id)
+            return original(mission_id, *args, **kwargs)
 
         store.claim_for_run = synchronized_claim
 
