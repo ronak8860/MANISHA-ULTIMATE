@@ -185,7 +185,7 @@ class App:
             self._label(self.content, f"  #{task_id}   {title}   ·   {state}", 10, TEXT).pack(anchor="w", pady=5)
 
     def _excel_page(self):
-        self._heading("Excel Workspace", "Inspect, format, calculate and chart in a safe output copy. The selected source workbook is never overwritten.")
+        self._heading("Excel Workspace", "Inspect, clean, batch-format, audit formulas, calculate and chart in safe output copies. The selected source workbook is never overwritten.")
         panel = tk.Frame(self.content, bg=PANEL, padx=20, pady=20)
         panel.pack(fill="x")
         self._label(panel, "ACTIVE WORKBOOK", 9, MUTED, True).pack(anchor="w")
@@ -193,7 +193,7 @@ class App:
         self.workbook_label = self._label(panel, selected_label, 10, TEXT)
         self.workbook_label.pack(anchor="w", pady=(8, 14))
         self._button(panel, "Choose 1–6 Excel workbooks", self.choose_workbook, True).pack(anchor="w")
-        self._label(self.content, "In AI Chat: inspect one or multiple workbooks, reconcile rows by a shared ID/SKU, format professional report copies, write formulas, create charts and native PivotTables. Multi-file comparison is read-only; edits to a workbook are saved to a new _MANISHA copy.", 9, MUTED).pack(anchor="w", pady=16)
+        self._label(self.content, "In AI Chat: inspect up to six workbooks, reconcile by shared ID/SKU/AWB, batch-clean text, batch-format reports, audit formulas, write formulas, create charts and native PivotTables. Batch edits create separate _MANISHA copies; source files remain unchanged. Formula auditing is static and does not recalculate formulas.", 9, MUTED).pack(anchor="w", pady=16)
 
     def choose_workbook(self):
         selected = filedialog.askopenfilenames(
@@ -256,6 +256,78 @@ class App:
             handler=lambda payload: ExcelBatchTools.compare_by_key(
                 workbook_paths, payload["sheet"], payload["key_column"], payload["compare_columns"]
             ),
+        )
+        registry.register(
+            name="excel.batch_format_reports",
+            description="Format the exact worksheet in all 1–6 selected workbooks into separate _MANISHA copies. Validates headers for AutoFilter, applies readable headers, freeze panes and bounded column widths. Rolls back completed outputs if a later workbook fails; never edits sources.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "sheet": {"type": "string", "description": "Exact worksheet name present in every selected workbook."},
+                    "header_row": {"type": "integer", "minimum": 1, "maximum": 1048576},
+                    "freeze_header": {"type": "boolean"},
+                    "autofilter": {"type": "boolean"},
+                    "auto_width": {"type": "boolean"},
+                },
+                "required": ["sheet"],
+                "additionalProperties": False,
+            },
+            action={"kind": "write", "scope": "local", "reversible": True},
+            handler=lambda payload: ExcelBatchTools.format_workbooks(
+                workbook_paths, payload["sheet"],
+                header_row=payload.get("header_row", 1),
+                freeze_header=payload.get("freeze_header", True),
+                autofilter=payload.get("autofilter", True),
+                auto_width=payload.get("auto_width", True),
+            ),
+        )
+        registry.register(
+            name="excel.batch_clean_text",
+            description="Trim outer whitespace in literal text cells in all 1–6 selected workbooks, saving separate copies. Formula expressions and source files are preserved. The batch removes completed outputs if a later workbook fails.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "sheet": {"type": "string", "description": "Exact worksheet name present in every selected workbook."},
+                    "trim_outer_whitespace": {"type": "boolean"},
+                },
+                "required": ["sheet"],
+                "additionalProperties": False,
+            },
+            action={"kind": "write", "scope": "local", "reversible": True},
+            handler=lambda payload: ExcelBatchTools.clean_text_workbooks(
+                workbook_paths, payload["sheet"],
+                trim_outer_whitespace=payload.get("trim_outer_whitespace", True),
+            ),
+        )
+        registry.register(
+            name="excel.batch_audit_formulas",
+            description="Statically inspect formulas and stored error cells in the exact worksheet across all 1–6 selected workbooks. Does not recalculate formulas.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "sheet": {"type": "string", "description": "Exact worksheet name present in every selected workbook."},
+                },
+                "required": ["sheet"],
+                "additionalProperties": False,
+            },
+            action={"kind": "read", "scope": "local"},
+            handler=lambda payload: ExcelBatchTools.audit_formulas_workbooks(
+                workbook_paths, payload["sheet"]
+            ),
+        )
+        registry.register(
+            name="excel.audit_formulas",
+            description="Statically inspect formula expressions and stored error cells in the active workbook's exact worksheet. Does not recalculate formulas.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "sheet": {"type": "string", "description": "Exact worksheet name."},
+                },
+                "required": ["sheet"],
+                "additionalProperties": False,
+            },
+            action={"kind": "read", "scope": "local"},
+            handler=lambda payload: ExcelTools.audit_formulas(workbook_path, payload["sheet"]),
         )
         registry.register(
             name="excel.workbook_info",
@@ -810,6 +882,7 @@ class App:
                     "and anchor ranges. Read workbook structure/ranges first when needed. "
                     "All edits are saved to a new sibling file ending in _MANISHA; never "
                     "overwrite the selected source workbook. Report the actual output path. "
+                    "For batch work across the selected 1–6 workbooks, use excel.batch_format_reports for presentation-only formatting, excel.batch_clean_text for trimming outer whitespace in literal text cells, and excel.batch_audit_formulas for static formula/error scans. These create separate copies where they write. Audit does not recalculate formulas. Always inspect all selected workbooks first, confirm sheet names/headers match, and explain any skipped file or rollback. " 
                     "For professional report formatting, use excel.format_report_copy only after inspecting the target sheet and confirming its exact header row. It creates a separate copy, styles the header, optionally freezes it, enables AutoFilter only with unique non-empty headers, and bounds column widths. Never overwrite a source or existing output. " 
                     "For a native PivotTable, use excel.create_native_pivot only with an "
                     "exact source range and exact column headers. Use Field:sum, count, "
