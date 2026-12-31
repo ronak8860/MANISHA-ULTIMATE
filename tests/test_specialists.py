@@ -341,3 +341,24 @@ def test_specialist_provider_slot_is_released_after_provider_exception(monkeypat
     assert failed["status"] == "error"
     assert recovered["status"] == "success"
     assert recovered["result"]["analysis"] == "Recovered provider response."
+
+
+def test_excel_specialist_prompt_has_broad_spreadsheet_domain_knowledge(monkeypatch):
+    captured = {}
+
+    def fake_chat(settings, key, messages, timeout=45):
+        captured["system"] = messages[0]["content"]
+        return "Analysis complete."
+
+    monkeypatch.setattr("manisha.core.specialists.chat_completion", fake_chat)
+    registry = register_specialist_tools(ToolRegistry(), {"model": "test"}, "key")
+    result = registry.call("specialist.excel", {"task": "Plan a multi-file warehouse report"}, autonomy_level=1)
+
+    assert result["status"] == "success"
+    prompt = captured["system"]
+    for knowledge_area in (
+        "XLOOKUP", "SUMIFS", "Power Query", "PivotTables",
+        "formula recalculation", "data validation", "reconciliation",
+        "CSV", "macro-enabled", "source files unchanged",
+    ):
+        assert knowledge_area.casefold() in prompt.casefold()
