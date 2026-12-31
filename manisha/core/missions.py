@@ -186,12 +186,12 @@ class MissionStore:
             raise ValueError("Mission title must contain 1–200 characters.")
         if plan is not None and not isinstance(plan, dict):
             raise ValueError("Mission plan must be an object.")
-        try:
-            plan_json = json.dumps(plan, ensure_ascii=False, allow_nan=False) if plan is not None else None
-        except (TypeError, ValueError) as exc:
-            raise ValueError("Mission plan must contain finite JSON-compatible values.") from exc
-        if plan_json is not None and len(plan_json.encode("utf-8")) > 256 * 1024:
-            raise ValueError("Mission plan exceeds the 256 KB storage limit.")
+        plan_json = (
+            _encode_bounded_json(
+                plan, max_bytes=256 * 1024, label="Mission plan"
+            )
+            if plan is not None else None
+        )
         now = _now()
         cursor = self.db.execute(
             """INSERT INTO missions
