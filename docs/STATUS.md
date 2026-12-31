@@ -316,3 +316,12 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Added regression coverage for invalid limits, pause/resume without replay, exact-boundary completion and preserving the pending step's attempt count.
 - These tests are committed but not executed in this session. GitHub Actions currently fails before a runner is assigned; this feature is not claimed as test-verified.
 - The step budget does not forcibly terminate a specialist handler already in progress. It is enforced only between steps so external side effects are not abandoned mid-operation.
+
+
+## Mission wall-clock execution budgets — 2026-12-31
+
+- MissionRunner now applies a strict per-invocation wall-clock budget (default 60 seconds; accepted range 1–300 seconds) in addition to the existing 1–100 step budget.
+- Elapsed time is measured with a monotonic clock and checked only at safe step boundaries. A specialist call already in progress is not forcibly killed; it may finish after the budget and its result is persisted before the next boundary pauses the mission.
+- Budget exhaustion pauses the mission with a safe reason and budget_exhausted=max_duration_seconds; completed work is preserved and the next explicit run resumes without replay.
+- Invalid booleans, strings, non-finite values and out-of-range limits are rejected before mission state changes.
+- Added regression tests for elapsed-time pause, invalid values and normal completion within budget. Tests are committed but have not been executed; exact-head CI and Windows runtime checks remain release gates.
