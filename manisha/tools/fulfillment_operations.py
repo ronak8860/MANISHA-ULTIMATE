@@ -4,6 +4,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 from openpyxl import Workbook, load_workbook
+from openpyxl.chart import BarChart, Reference
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Alignment, Font, PatternFill
 
@@ -388,6 +389,39 @@ def export_fulfillment_operations_dashboard(source, **options):
         ]
         for item in result["records"]:
             append_row(details, [item[field] for field in fields])
+
+        kpi_chart = BarChart()
+        kpi_chart.type = "bar"
+        kpi_chart.style = 10
+        kpi_chart.title = "Fulfillment KPIs"
+        kpi_chart.y_axis.title = "Metric"
+        kpi_chart.x_axis.title = "Shipments"
+        kpi_chart.height = 7
+        kpi_chart.width = 14
+        kpi_chart.add_data(
+            Reference(summary, min_col=2, min_row=5, max_row=11),
+            titles_from_data=False,
+        )
+        kpi_chart.set_categories(Reference(summary, min_col=1, min_row=5, max_row=11))
+        summary.add_chart(kpi_chart, "D2")
+
+        if courier.max_row > 1:
+            courier_chart = BarChart()
+            courier_chart.type = "bar"
+            courier_chart.style = 10
+            courier_chart.title = "Courier Exceptions"
+            courier_chart.y_axis.title = "Courier"
+            courier_chart.x_axis.title = "Exceptions"
+            courier_chart.height = 7
+            courier_chart.width = 14
+            courier_chart.add_data(
+                Reference(courier, min_col=5, min_row=1, max_row=courier.max_row),
+                titles_from_data=True,
+            )
+            courier_chart.set_categories(
+                Reference(courier, min_col=1, min_row=2, max_row=courier.max_row)
+            )
+            courier.add_chart(courier_chart, "H2")
 
         for target in (summary, daily, courier, aging, details):
             target.auto_filter.ref = target.dimensions
