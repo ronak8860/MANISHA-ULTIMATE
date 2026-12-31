@@ -1,0 +1,28 @@
+name: Runner Allocation Probe
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/master-release-browser-controls]
+    paths: ['.github/workflows/runner-allocation-probe.yml']
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/runner-allocation-probe.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  hosted-runner-probe:
+    name: Probe ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 3
+    steps:
+      - name: Confirm hosted runner assignment
+        run: echo "MANISHA_RUNNER_PROBE_OK"
+      - name: Report runtime
+        run: python --version
