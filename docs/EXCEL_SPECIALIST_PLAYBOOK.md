@@ -239,3 +239,14 @@ Example warehouse reconciliation:
 - Invalid and future order dates are counted as data-quality exceptions and excluded from period totals. The explicit as-of date makes future-date checks reproducible. Formula dates are not recalculated.
 - Use `excel.export_courier_mis_report` for a separate collision-safe workbook with Summary, Daily MIS, Weekly MIS, Monthly MIS, Courier Ranking, RTO Reasons and Shipment Details sheets. Detail rows are capped at 1,000; aggregate metrics cover the full analyzed population.
 - Source workbooks remain unchanged. Existing reports are never overwritten, and formula-like identifiers/reasons are stored as literal text.
+
+
+## 21. Exportable multi-workbook stock movement audit
+
+- Use `excel.export_stock_movement_audit_report` after selecting 1–6 stock ledger workbooks and confirming the exact shared worksheet and five distinct headers: SKU, Opening, Inward, Outward and Closing.
+- The tool first runs the read-only stock movement audit, then creates a separate workbook with Summary, Workbook Summary and Stock Details sheets.
+- Summary includes aggregate counts for all scanned rows: workbook/row totals, exact matches, within-tolerance rows, shortage/surplus/variance counts, duplicate/blank SKUs, invalid quantities and skipped blank rows.
+- Workbook Summary retains per-source counts. Stock Details contains only the bounded detail sample returned by the audit; aggregate counts are not limited by detail truncation.
+- The formula is Expected Closing = Opening + Inward - Outward; variance is Actual Closing - Expected Closing. A shortage or surplus is an arithmetic variance, not proof of physical loss or a direction to adjust inventory.
+- Existing reports are never overwritten. Output filenames are reserved exclusively, and formula-like source identifiers are written as literal text.
+- Source workbooks remain unchanged. Formula cells are not recalculated; they are reported as invalid quantities. Review source transactions and confirm physical stock before posting any adjustment.

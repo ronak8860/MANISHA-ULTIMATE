@@ -497,3 +497,12 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Invalid/future order dates are counted and excluded from period totals; formulas are not recalculated; source workbooks remain unchanged.
 - Export creates seven sheets with a 1,000-row detail sample, collision-safe output naming and literal-safe source strings.
 - Added eight focused regression tests covering ISO week grouping, reason grouping, courier rates/ranking, invalid/future dates, validation, formula dates, and export safety. Tests have not yet been executed; no pass is claimed.
+
+
+## Exportable multi-workbook stock movement audit — 2026-12-31
+
+- Added `manisha/tools/stock_audit_report.py` and registered `excel.export_stock_movement_audit_report`.
+- The new export workflow runs the existing read-only stock movement audit across up to six selected workbooks and writes a separate three-sheet report: Summary, Workbook Summary and Stock Details.
+- Summary includes 13 aggregate metrics; per-workbook counts are retained and row-level details remain bounded to the audit's existing sample limit.
+- Output allocation is collision-safe; source files are unchanged; formula-like identifiers are stored as literal strings. The report warns that arithmetic variances are not proof of physical loss.
+- Added three focused export tests. Tests are committed but not executed; CI allowance/restriction status remains to be checked before claiming test results.

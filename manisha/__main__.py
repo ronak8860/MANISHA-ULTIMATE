@@ -36,6 +36,7 @@ from manisha.tools.fulfillment_operations import (
     analyze_fulfillment_operations, export_fulfillment_operations_dashboard,
 )
 from manisha.tools.fulfillment_mis import analyze_courier_mis, export_courier_mis_report
+from manisha.tools.stock_audit_report import export_stock_movement_audit_report
 from manisha.core.memory import MemoryStore, MemoryValidationError
 from manisha.core.skill_factory import SkillProposalStore, SkillProposalError
 from manisha.core.skill_sandbox import WindowsSkillSandbox, SkillSandboxError
@@ -610,6 +611,38 @@ class App:
                 payload["outward_column"], payload["closing_column"],
                 tolerance=payload.get("tolerance", 0),
                 max_rows=payload.get("max_rows", 100000),
+            ),
+        )
+        registry.register(
+            name="excel.export_stock_movement_audit_report",
+            description="Export the stock movement audit across up to six selected workbooks into a separate collision-safe Excel report with aggregate KPIs, per-workbook summaries and bounded row-level details. Source workbooks are never modified; formula-like identifiers are stored as literal text.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "sheet": {"type": "string"},
+                    "sku_column": {"type": "string"},
+                    "opening_column": {"type": "string"},
+                    "inward_column": {"type": "string"},
+                    "outward_column": {"type": "string"},
+                    "closing_column": {"type": "string"},
+                    "tolerance": {"type": "number", "minimum": 0},
+                    "max_rows": {"type": "integer", "minimum": 1, "maximum": 100000},
+                    "filename_stem": {"type": "string", "maxLength": 80},
+                },
+                "required": ["sheet", "sku_column", "opening_column", "inward_column", "outward_column", "closing_column"],
+                "additionalProperties": False,
+            },
+            action={"kind": "write", "scope": "local", "reversible": True},
+            handler=lambda payload: export_stock_movement_audit_report(
+                ExcelBatchTools.audit_stock_movement(
+                    workbook_paths, payload["sheet"], payload["sku_column"],
+                    payload["opening_column"], payload["inward_column"],
+                    payload["outward_column"], payload["closing_column"],
+                    tolerance=payload.get("tolerance", 0),
+                    max_rows=payload.get("max_rows", 100000),
+                ),
+                Path(workbook_paths[0]).parent,
+                stem=payload.get("filename_stem", "MANISHA"),
             ),
         )
         registry.register(
