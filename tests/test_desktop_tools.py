@@ -474,3 +474,10 @@ def test_browser_navigation_rejects_page_suggested_url_even_when_public():
     with pytest.raises(DesktopControlError, match="explicitly provide"):
         call(registry, "desktop.open_url", {"url": "https://other.example/redirect"}, session)
     assert backend.actions == []
+
+
+def test_browser_navigation_does_not_accept_a_url_that_is_only_a_prefix():
+    registry, backend, session = make_registry("Open https://example.com/help.evil in browser.")
+    with pytest.raises(DesktopControlError, match="explicitly provide"):
+        call(registry, "desktop.open_url", {"url": "https://example.com/help"}, session)
+    assert backend.actions == []
