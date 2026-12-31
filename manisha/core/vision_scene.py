@@ -1,4 +1,5 @@
 """Privacy-first bounded live-camera scene understanding."""
+import math
 import threading
 import time
 
@@ -167,8 +168,9 @@ class VisionSession:
             self._thread.start()
 
     def stop(self, timeout=2.0):
-        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout < 0:
-            raise ValueError("Stop timeout must be a non-negative number.")
+        if (isinstance(timeout, bool) or not isinstance(timeout, (int, float))
+                or not math.isfinite(timeout) or timeout < 0):
+            raise ValueError("Stop timeout must be a finite non-negative number.")
         self._stop_event.set()
         thread = self._thread
         if thread is not None and thread is not threading.current_thread():

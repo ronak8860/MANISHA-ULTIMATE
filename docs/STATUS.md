@@ -550,3 +550,9 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 ## Advanced Excel range-limit hardening — 2026-12-31
 - The multi-workbook range reader now validates its per-workbook cell budget as a strict integer from 1 to 500. Booleans, strings, floats, null, zero, negative and oversized values fail closed before workbook iteration.
 - Added regression cases for invalid limits and the exact 500-cell boundary. Tests have been added but have not been executed; exact-head CI remains deferred until the planned allowance reset and approval.
+
+
+## Vision session timeout validation — 2026-12-31
+- Hardened the camera-session Stop timeout contract: values must be finite, non-negative numbers. NaN, infinities, booleans and non-numeric values are rejected before thread-join behavior can become ambiguous.
+- Added regression tests for NaN, boolean, string and null timeout inputs. Tests are committed but have not been executed in this session.
+- Updated the README to describe the implemented local YOLOv8 ONNX detection/tracking, preview overlays and local OCR accurately; clarified that Uniware and GeM are outside the current project scope.
