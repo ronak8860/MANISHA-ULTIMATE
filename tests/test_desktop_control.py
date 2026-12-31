@@ -767,3 +767,39 @@ def test_windows_backend_drag_cleanup_does_not_mask_emergency_stop():
 
     with pytest.raises(TaskCancelledError, match="emergency_stop"):
         backend.drag(0, 0, 100, 100, 0.1)
+
+
+@pytest.mark.parametrize("url", [
+    "http://localhost./admin",
+    "http://service.localhost./admin",
+    "http://printer.local./status",
+    "http://127.0.0.1./admin",
+    "http://192.168.1.10./",
+    "http://[::1]/",
+])
+def test_browser_navigation_rejects_local_destinations_with_trailing_dot(url):
+    backend = FakeBackend()
+    backend.open_url = lambda value: backend.actions.append(("open_url", value))
+    desktop = controller(backend)
+    with pytest.raises(DesktopControlError, match="public HTTP"):
+        desktop.open_url(url)
+    assert backend.actions == []
+
+
+def test_browser_navigation_rejects_embedded_credentials_and_non_http_schemes():
+    backend = FakeBackend()
+    backend.open_url = lambda value: backend.actions.append(("open_url", value))
+    desktop = controller(backend)
+    for url in ("https://user:pass@example.com/", "file:///C:/Windows/win.ini",
+                "ftp://example.com/file"):
+        with pytest.raises(DesktopControlError, match="public HTTP"):
+            desktop.open_url(url)
+    assert backend.actions == []
+
+
+def test_browser_navigation_accepts_public_http_url_and_calls_backend():
+    backend = FakeBackend()
+    backend.open_url = lambda value: backend.actions.append(("open_url", value))
+    desktop = controller(backend)
+    desktop.open_url("https://example.com/help")
+    assert backend.actions == [("open_url", "https://example.com/help")]
