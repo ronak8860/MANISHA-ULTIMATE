@@ -5,7 +5,7 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 | Area | Status | Notes |
 |---|---|---|
 | Windows desktop GUI | IMPLEMENTED | Tkinter control center; Windows runtime smoke test still required. |
-| Local task store and Mission Control | PARTIALLY IMPLEMENTED | SQLite mission state, validated transitions, persisted progress, append-only activity events, sequential runner, safe paginated audit, aggregate step summaries, bounded snapshots, dependency-ready specialist summaries, bounded read-only dispatch planning (default one worker), snapshot dispatch metadata, scheduler outcome diagnostics, read-only recovery classification and step-ID groups; unexpected runner/persistence errors quarantine in-flight steps as INTERRUPTED and pause instead of leaving an unsafe automatic retry path; exact-head CI pending. |
+| Local task store and Mission Control | PARTIALLY IMPLEMENTED | SQLite mission state, validated transitions, persisted progress, append-only activity events, sequential runner, safe paginated audit, aggregate step summaries, bounded snapshots, dependency-ready specialist summaries, bounded read-only dispatch planning (default one worker), snapshot dispatch metadata, scheduler outcome diagnostics, read-only recovery classification and step-ID groups, persisted worker identity and heartbeat timestamps, owner-checked heartbeat refresh, read-only stale-worker diagnostics, and safe-boundary runner heartbeat refresh; stale status never auto-recovers or replays work. Exact-head CI pending. |
 | AI chat and provider routing | NEEDS CONFIGURATION | OpenAI-compatible provider support; user must configure a provider and key locally. Free-tier availability is provider-dependent. |
 | Tool calling | IMPLEMENTED / HARDENED — EXACT-HEAD CI PENDING | Typed tool registry, strict action metadata and schema validation, finite numeric checks, JSON-only payloads, 50,000-character field cap, 256 KiB total payload cap, nesting/node/object/array bounds, strict enum typing and detached handler payload copies. Regression tests added; exact-head execution remains pending. |
 | Full Control Mode | IMPLEMENTED / WINDOWS TEST PENDING | Single task-scoped Full Control path permits ordinary local and external task actions without repeated approval; payment/password/credential tasks remain blocked, as do arbitrary code execution and disabling security controls. Emergency Stop and active-task scope remain mandatory. |
@@ -325,3 +325,14 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Budget exhaustion pauses the mission with a safe reason and budget_exhausted=max_duration_seconds; completed work is preserved and the next explicit run resumes without replay.
 - Invalid booleans, strings, non-finite values and out-of-range limits are rejected before mission state changes.
 - Added regression tests for elapsed-time pause, invalid values and normal completion within budget. Tests are committed but have not been executed; exact-head CI and Windows runtime checks remain release gates.
+
+
+## Mission worker lifecycle and heartbeat diagnostics — 2026-12-31
+
+- Added additive SQLite columns for worker identity, worker start time and last heartbeat time; existing mission databases are migrated without replacing mission records.
+- MissionRunner now claims work with a unique per-runner worker ID and refreshes its heartbeat at safe execution boundaries, before dispatch and after a specialist returns.
+- Heartbeat refresh requires the exact active worker identity and a RUNNING mission; mismatched or stale workers cannot refresh another worker's claim.
+- Added bounded read-only worker diagnostics with heartbeat age and an explicit stale classification. The diagnostic API and `mission.worker_status` tool never reclaim a mission, change its status or replay work.
+- Staleness is a warning signal only: a long-running specialist call may exceed the heartbeat threshold because no background heartbeat thread is started. Recovery remains an explicit action and uncertain side effects remain quarantined.
+- Regression tests cover additive migration, worker identity, heartbeat ownership, stale classification, no automatic reclaim, input bounds, runner integration and read-only tool registration.
+- These tests are committed but have not been executed in this session. Exact-head GitHub Actions and Windows runtime verification remain required; no test-pass claim is made.
