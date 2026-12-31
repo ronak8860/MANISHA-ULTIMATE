@@ -214,5 +214,5 @@ Example warehouse reconciliation:
 - Use `excel.export_fulfillment_mis_report` after selecting the three role workbooks and confirming their exact worksheet/header names.
 - Creates a new `*_Fulfillment_MIS.xlsx` beside the Orders workbook with Summary, Order Details and Data Quality sheets.
 - Summary contains complete aggregate counts; Order Details contains up to 1,000 bounded row-level records and clearly marks when detail output is truncated.
-- Data Quality summarizes source row counts, duplicate keys and blank keys. The report uses literal text cells for source strings so formula-like Order IDs/AWBs are not executed as formulas.
+- Data Quality summarizes source row counts, duplicate keys/AWBs, blank keys/AWBs and invalid quantity counts for each stage. The report uses literal text cells for source strings so formula-like Order IDs/AWBs are not executed as formulas.
 - Output names are collision-safe and created exclusively; an existing report or source workbook is never overwritten. The source workbooks remain unchanged.
