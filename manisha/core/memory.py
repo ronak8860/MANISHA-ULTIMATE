@@ -347,7 +347,14 @@ class MemoryStore:
         ranked.sort(key=lambda entry: (entry[0], entry[1]), reverse=True)
         lines = []
         used = 0
-        for _, _, item in ranked[:limit]:
+        seen_content = set()
+        for _, _, item in ranked:
+            # Exact semantic duplicates (case/whitespace-insensitive) add noise.
+            # Since ranking is already descending, keep the strongest/newest copy.
+            normalized_content = " ".join(item["content"].casefold().split())
+            if normalized_content in seen_content:
+                continue
+            seen_content.add(normalized_content)
             line = (
                 f"- [{item['category']}; source {item['source']}; "
                 f"confidence {item['confidence']:.2f}; saved {item['created_at'][:10]}] "
@@ -357,6 +364,8 @@ class MemoryStore:
                 break
             lines.append(line)
             used += len(line) + 1
+            if len(lines) >= limit:
+                break
         return "\n".join(lines)
 
     def purge_expired(self, now=None):
