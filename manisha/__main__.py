@@ -223,6 +223,25 @@ class App:
             handler=lambda payload: ExcelBatchTools.inspect_workbooks(workbook_paths),
         )
         registry.register(
+            name="excel.profile_workbooks",
+            description="Run a bounded read-only data-quality profile across every sheet in up to six selected XLSX/XLSM workbooks. Reports row/column counts, blanks, duplicate rows, unique values, data types, numeric totals/ranges, date ranges, formulas, stored error cells, whitespace anomalies and leading-zero text identifiers. Formula results are not recalculated.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "max_rows": {"type": "integer", "minimum": 1, "maximum": 100000},
+                    "max_columns": {"type": "integer", "minimum": 1, "maximum": 512},
+                },
+                "required": [],
+                "additionalProperties": False,
+            },
+            action={"kind": "read", "scope": "local"},
+            handler=lambda payload: ExcelBatchTools.profile_workbooks(
+                workbook_paths,
+                max_rows=payload.get("max_rows", 100000),
+                max_columns=payload.get("max_columns", 512),
+            ),
+        )
+        registry.register(
             name="excel.batch_read_range",
             description="Read the same range (up to 500 cells per workbook) from every explicitly selected workbook. Read-only; formulas are returned as stored expressions.",
             input_schema={
