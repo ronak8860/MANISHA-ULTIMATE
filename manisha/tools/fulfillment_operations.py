@@ -248,7 +248,11 @@ def analyze_fulfillment_operations(
             "duplicate_order_id_count": len(duplicate_order_ids),
             "duplicate_awb_count": len(duplicate_awbs),
             "aging_buckets": [
-                {"bucket": label, "count": aging.get(label, 0)}
+                {
+                    "bucket": label, "count": aging.get(label, 0),
+                    "rto_count": aging_rto.get(label, 0),
+                    "sla_breach_count": aging_breaches.get(label, 0),
+                }
                 for label, _, _ in _AGE_BUCKETS
             ],
             "daily_sla": [daily[key] for key in sorted(daily)],
@@ -348,9 +352,9 @@ def export_fulfillment_operations_dashboard(source, **options):
 
         prepare_sheet(aging, ["Age Bucket", "Shipments", "RTO Shipments", "SLA Breaches"])
         for item in result["aging_buckets"]:
-            bucket = item["bucket"]
             append_row(aging, [
-                bucket, item["count"], aging_rto[bucket], aging_breaches[bucket],
+                item["bucket"], item["count"], item["rto_count"],
+                item["sla_breach_count"],
             ])
 
         detail_headers = [
