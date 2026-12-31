@@ -520,3 +520,20 @@ def test_cancellation_during_failed_step_preserves_failure_and_cancels_mission(t
     assert step["status"] == "FAILED"
     assert step["error"] == "Step execution failed; details were withheld."
 
+
+
+def test_cancel_request_wins_atomically_over_final_completion(tmp_path):
+    store = MissionStore(tmp_path / "cancel-completion-race.sqlite")
+    plan = {"steps": [{"id": "only", "title": "Only", "specialist": "research",
+                       "capability": "research.lookup", "input": {}}]}
+    mission_id = store.create("Completion cancellation race", plan=plan)
+    store.initialize_step_runs(mission_id, plan["steps"])
+    assert store.claim_for_run(mission_id) is True
+    assert store.record_step_started(mission_id, "only") == 1
+    store.record_step_finished(mission_id, "only", result={"ok": True})
+    assert store.request_cancel(mission_id) is True
+    final = store.transition(mission_id, "COMPLETED")
+    assert final["status"] == "CANCELLED"
+    assert final["progress"] == 0
+    assert store.list_step_runs(mission_id)[0]["result"] == {"ok": True}
+
