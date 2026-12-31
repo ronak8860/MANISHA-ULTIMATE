@@ -223,6 +223,23 @@ class App:
             handler=lambda payload: ExcelBatchTools.inspect_workbooks(workbook_paths),
         )
         registry.register(
+            name="excel.batch_read_range",
+            description="Read the same range (up to 500 cells per workbook) from every explicitly selected workbook. Read-only; formulas are returned as stored expressions.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "sheet": {"type": "string", "description": "Exact worksheet name present in every selected workbook."},
+                    "cell_range": {"type": "string", "description": "Same bounded range in every workbook, e.g. A1:D20."},
+                },
+                "required": ["sheet", "cell_range"],
+                "additionalProperties": False,
+            },
+            action={"kind": "read", "scope": "local"},
+            handler=lambda payload: ExcelBatchTools.read_range(
+                workbook_paths, payload["sheet"], payload["cell_range"]
+            ),
+        )
+        registry.register(
             name="excel.compare_workbooks",
             description="Read-only reconciliation across 1–6 selected workbooks using an exact worksheet, shared key column and comparison columns. Reports missing keys, duplicate/blank keys and value mismatches; never edits source files.",
             input_schema={
@@ -755,7 +772,8 @@ class App:
                 "content": (
                     "The selected Excel workbook(s) are available through registered Excel tools. "
                     "When multiple workbooks are selected, use excel.batch_workbook_info to inspect "
-                    "their sheets and excel.compare_workbooks for read-only reconciliation. Ask for "
+                    "their sheets, excel.batch_read_range to read a common bounded range, and "
+                    "excel.compare_workbooks for read-only key reconciliation. Ask for "
                     "the exact common worksheet, key column and comparison columns if any are unclear. "
                     "Never assume unrelated files share a schema. Compare by exact headers and report "
                     "missing keys, duplicates, blank keys and mismatches separately. "
