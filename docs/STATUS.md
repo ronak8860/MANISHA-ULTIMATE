@@ -432,3 +432,11 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - It reports blank rows/cells, exact duplicate rows and bounded row samples, per-column unique/non-empty counts, type distributions, numeric totals/min/max, date ranges, formula counts, stored error-cell counts, outer-whitespace anomalies and leading-zero text signals.
 - Each sheet is bounded to 100,000 data rows, 512 columns and 2,000,000 analyzed data cells by default; header names must be nonblank and unique. The profiler never edits source files, removes duplicates, normalizes identifiers or recalculates formulas.
 - Added regression tests for multi-file profiling, data-quality metrics, formulas/errors, row/column bounds and invalid headers. Tests are committed but not yet executed because GitHub Actions hosted runners are blocked by exhausted included Actions compute usage; local execution has not yet been performed in this session.
+
+
+## Excel reconciliation report export — 2026-12-31
+
+- Added `ExcelBatchTools.create_reconciliation_report` and registered `excel.export_reconciliation_report`.
+- Creates a new collision-safe XLSX beside the first selected workbook with Summary, Missing Keys, Duplicate Keys, Blank Keys, Mismatches and Matched Records sheets.
+- Reuses the read-only key reconciliation semantics: blank/duplicate keys are excluded rather than guessed; detail samples are bounded; source workbooks remain unchanged; formulas are not recalculated.
+- Added tests for exported report content, collision-safe naming, and invalid-column rejection. Tests are committed but not executed yet because hosted Actions compute is exhausted; no runtime pass is claimed.
