@@ -11,6 +11,17 @@ _SENSITIVE_TASK_TERMS = re.compile(
 )
 
 
+def _url_was_explicitly_supplied(request, url):
+    """Match a complete URL token from the original user request."""
+    if not isinstance(url, str) or not url:
+        return False
+    for match in re.finditer(r"https?://[^\\s<>\\\"']+", request, re.IGNORECASE):
+        candidate = match.group(0).rstrip(".,;:!?)]}")
+        if candidate == url:
+            return True
+    return False
+
+
 def _contains_user_coordinate_pair(request, x, y):
     patterns = (
         r"\bcoordinates?\b[^0-9-]*(-?\d+)\s*[,;/ ]+\s*(-?\d+)",
@@ -145,7 +156,7 @@ def register_desktop_tools(registry, controller, *, user_request):
                 "Browser navigation is disabled for payment or credential tasks."
             )
         url = payload["url"]
-        if not isinstance(url, str) or url not in request:
+        if not _url_was_explicitly_supplied(request, url):
             raise DesktopControlError(
                 "The user must explicitly provide the exact URL before MANISHA navigates to it."
             )
