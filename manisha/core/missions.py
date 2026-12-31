@@ -284,6 +284,23 @@ class MissionStore:
         return [self._decode(row) for row in rows]
 
     @_synchronized
+    def is_due(self, mission_id, *, now=None):
+        """Check whether a queued mission is eligible for execution."""
+        _validate_mission_id(mission_id)
+        cutoff = _normalize_utc_timestamp(
+            now if now is not None else datetime.now(timezone.utc),
+            "Current time",
+        )
+        row = self.db.execute(
+            "SELECT status,scheduled_at FROM missions WHERE id=?", (mission_id,)
+        ).fetchone()
+        if row is None:
+            raise KeyError(mission_id)
+        return row["status"] == "QUEUED" and (
+            row["scheduled_at"] is None or row["scheduled_at"] <= cutoff
+        )
+
+    @_synchronized
     def reschedule(self, mission_id, scheduled_at):
         """Change a queued mission's due time without changing its execution state."""
         _validate_mission_id(mission_id)
