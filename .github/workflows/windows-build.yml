@@ -8,6 +8,20 @@ on:
     branches: [main, 'feature/master-release-browser-controls']
     paths: ['manisha/**','tests/**','installer/**','pyproject.toml','native/**','rust/**','.github/workflows/windows-build.yml']
 jobs:
+  runner-probe:
+    name: "Hosted runner probe (${{ matrix.os }})"
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    timeout-minutes: 3
+    steps:
+      - name: Confirm hosted runner assignment
+        run: echo "MANISHA_RUNNER_PROBE_OK"
+      - name: Report runtime
+        run: python --version
+
   build:
     runs-on: windows-latest
     steps:
