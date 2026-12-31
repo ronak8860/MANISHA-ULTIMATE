@@ -230,7 +230,7 @@ class App:
                 "properties": {
                     "sheet": {"type": "string", "description": "Exact worksheet name present in every selected workbook."},
                     "key_column": {"type": "string", "description": "Exact shared unique identifier header, such as Order ID, SKU or AWB."},
-                    "compare_columns": {"type": "array", "description": "Exact column headers to compare across files."},
+                    "compare_columns": {"type": "array", "items": {"type": "string"}, "description": "Exact column headers to compare across files."},
                 },
                 "required": ["sheet", "key_column", "compare_columns"],
                 "additionalProperties": False,
