@@ -216,3 +216,15 @@ Example warehouse reconciliation:
 - Summary contains complete aggregate counts, including cancelled/failed dispatch exceptions; Order Details contains up to 1,000 bounded row-level records and clearly marks when detail output is truncated.
 - Data Quality summarizes source row counts, duplicate keys/AWBs, blank keys/AWBs and invalid quantity counts for each stage. The report uses literal text cells for source strings so formula-like Order IDs/AWBs are not executed as formulas.
 - Output names are collision-safe and created exclusively; an existing report or source workbook is never overwritten. The source workbooks remain unchanged.
+
+
+## 19. Date-wise SLA, ageing, courier exceptions and RTO dashboard
+
+- Use `excel.analyze_fulfillment_operations` on one selected shipment-register workbook after inspecting its exact worksheet and eight distinct headers: Order ID, AWB, Courier, Order Date, SLA Due Date, Dispatch Date, Delivered Date and Status. The actual header names are passed explicitly.
+- An explicit `as_of_date` is required so open-shipment SLA and ageing results are reproducible. Date inputs support Excel date cells and ISO, DD-MM-YYYY, DD/MM/YYYY or YYYY/MM/DD text. Formula date cells are not recalculated and are reported as invalid dates.
+- SLA is ON_TIME when delivered on/before due date, BREACHED when delivered after due date or still open after its due date, OPEN when not yet due, and UNKNOWN when required dates are invalid/missing.
+- Ageing starts from Dispatch Date (or Order Date if dispatch date is missing) and ends at Delivered Date (or as-of date for open shipments). Buckets: 0–2, 3–5, 6–7 and 8+ days.
+- Courier summary groups shipment count, delivered, SLA breaches, status exceptions and RTO. RTO and exception detection uses conservative status text markers; it is an analysis of the supplied register, not live carrier tracking.
+- Duplicate Order IDs/AWBs and blank identifiers are counted and flagged; records are not silently removed. Rows with invalid date values are surfaced; invalid date cells and negative date sequences are counted.
+- Bounded to 100,000 non-empty data rows, 512 columns and 1,000 returned detail records. Aggregate daily/courier/ageing counts cover the full analyzed population, even when detail rows are truncated.
+- Use `excel.export_fulfillment_operations_dashboard` to create a separate collision-safe workbook with Summary, Daily SLA, Courier Exceptions, Aging & RTO and Shipment Details sheets. Source files are never modified; formula-like identifiers are written as literal text and existing output files are never overwritten.
