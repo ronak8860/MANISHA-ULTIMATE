@@ -331,3 +331,48 @@ def test_relevant_context_uses_reference_time_for_expiry_visibility(tmp_path):
     assert store.relevant_context(
         "MANISHA recovery", now=now + timedelta(days=2),
     ) == ""
+
+
+
+def test_relevant_context_suppresses_exact_duplicate_memories(tmp_path):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    store.add("semantic", "MANISHA mission recovery checklist", source="older")
+    store.add("project", "MANISHA mission recovery checklist", source="newer")
+
+    context = store.relevant_context("MANISHA mission recovery")
+
+    assert context.count("MANISHA mission recovery checklist") == 1
+
+
+def test_relevant_context_duplicate_suppression_ignores_case_and_whitespace(tmp_path):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    store.add("semantic", "MANISHA   mission recovery checklist", confidence=0.7)
+    store.add("semantic", "manisha mission recovery CHECKLIST", confidence=0.95)
+
+    context = store.relevant_context("MANISHA mission recovery")
+
+    assert context.count("mission recovery") == 1
+    assert "confidence 0.95" in context
+
+
+def test_relevant_context_keeps_distinct_memories_with_shared_terms(tmp_path):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    store.add("project", "MANISHA mission recovery checklist")
+    store.add("project", "MANISHA mission scheduling checklist")
+
+    context = store.relevant_context("MANISHA mission checklist")
+
+    assert "recovery checklist" in context
+    assert "scheduling checklist" in context
+
+
+def test_relevant_context_applies_limit_after_duplicate_suppression(tmp_path):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    store.add("semantic", "MANISHA mission recovery checklist", confidence=0.7)
+    store.add("semantic", "MANISHA mission recovery checklist", confidence=0.9)
+    store.add("project", "MANISHA mission scheduling checklist")
+
+    context = store.relevant_context("MANISHA mission checklist", limit=2)
+
+    assert context.count("MANISHA mission recovery checklist") == 1
+    assert context.count("MANISHA mission scheduling checklist") == 1
