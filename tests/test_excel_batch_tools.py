@@ -584,7 +584,7 @@ def test_audit_stock_movement_calculates_closing_variance_and_tolerance(tmp_path
         [
             ["SKU", "Opening", "Inward", "Outward", "Closing"],
             ["SKU-1", 10, 5, 3, 12],
-            ["SKU-2", 8, 0, 2, 7],
+            ["SKU-2", 8, 0, 2, 5],
             ["SKU-3", 4, 1, 1, 4.5],
         ],
     )
