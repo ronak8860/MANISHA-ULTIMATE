@@ -411,19 +411,28 @@ class MissionScheduler:
         if should_stop is not None and not callable(should_stop):
             raise ValueError("Mission scheduler stop guard must be callable.")
         stop_guard = should_stop if should_stop is not None else (lambda: False)
-        try:
-            if bool(stop_guard()):
-                return {"status": "PAUSED", "processed": 0, "results": []}
-        except Exception:
-            return {"status": "PAUSED", "processed": 0, "results": []}
+
+        def check_stop():
+            try:
+                return bool(stop_guard()), None
+            except Exception:
+                # Never include exception text from a failed safety guard in output.
+                return True, "stop_guard_error"
+
+        stopped, stop_reason = check_stop()
+        if stopped:
+            return {
+                "status": "PAUSED", "processed": 0, "results": [],
+                "outcome_counts": {}, "completed": 0, "failed": 0,
+                "stop_reason": stop_reason or "stop_requested",
+            }
 
         due = self.store.list_due_missions(limit=limit)
         results = []
         for mission in due:
-            try:
-                if bool(stop_guard()):
-                    break
-            except Exception:
+            stopped, reason = check_stop()
+            if stopped:
+                stop_reason = reason or "stop_requested"
                 break
             try:
                 result = self.runner.run(mission["id"], should_stop=stop_guard)
@@ -435,15 +444,29 @@ class MissionScheduler:
                 "mission_id": mission["id"],
                 "status": result_status,
             })
-        if not results and not due:
+
+        outcome_counts = {}
+        for item in results:
+            outcome_counts[item["status"]] = outcome_counts.get(item["status"], 0) + 1
+        completed = outcome_counts.get("COMPLETED", 0)
+        failed = outcome_counts.get("ERROR", 0) + outcome_counts.get("BLOCKED", 0)
+        if not results and not due and stop_reason is None:
             status = "IDLE"
-        elif len(results) < len(due):
+        elif stop_reason is not None or len(results) < len(due):
             status = "PAUSED"
         elif all(item["status"] == "COMPLETED" for item in results):
             status = "COMPLETED"
         else:
             status = "PARTIAL"
-        return {"status": status, "processed": len(results), "results": results}
+        return {
+            "status": status,
+            "processed": len(results),
+            "results": results,
+            "outcome_counts": dict(sorted(outcome_counts.items())),
+            "completed": completed,
+            "failed": failed,
+            "stop_reason": stop_reason,
+        }
 
 
 def register_mission_tools(tool_registry, mission_store, permission_context=None, user_request=""):
