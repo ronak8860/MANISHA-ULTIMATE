@@ -13,7 +13,7 @@ ALWAYS_DENIED = {
 ROUTINE_ACTIONS = {"read", "launch_app"}
 ALLOWED_ACTION_KINDS = {
     "read", "launch_app", "write", "scheduled", "external_send",
-    "install_software", "admin_change", "share_data", "permanent_delete",
+    "install_software", "admin_change", "share_data", "permanent_delete", "cancel",
 }
 
 
