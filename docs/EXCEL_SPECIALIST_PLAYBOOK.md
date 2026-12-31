@@ -172,3 +172,14 @@ Example warehouse reconciliation:
 - Duplicate-key rows and blank-key rows are excluded from valid matching, exactly as in the read-only comparison. Never silently choose one duplicate as authoritative.
 - Detail rows are bounded by the existing comparison sample caps (up to 1,000 issue details and 100 matched-record samples); the result explicitly reports when details were truncated.
 - The report is a static snapshot of stored workbook values. It does not recalculate formulas, edit source files or resolve business discrepancies automatically. Explain that a human should review mismatches before stock/order corrections.
+
+
+## 15. Safe multi-workbook consolidation
+
+- Use `excel.consolidate_workbooks` to append rows from 1–6 selected workbooks when the same exact worksheet name and identical ordered headers exist in every file.
+- All non-empty data rows are retained. The output adds a `Source Workbook` column so each record keeps provenance; this reserved header is rejected if already present.
+- Optional exact `key_column` reports duplicate and blank keys. Duplicate records are never removed or automatically selected as authoritative.
+- Output is a new collision-safe `*_MANISHA_Consolidated.xlsx` beside the first source workbook, with Consolidated Data, Summary and Duplicate Keys sheets. Existing files are never overwritten.
+- The combined output is bounded to 100,000 data rows, 512 columns per source sheet and 2,000,000 analyzed data cells. Completely blank rows are skipped and counted.
+- Headers must match exactly; do not auto-map or reorder columns. If schemas differ, stop and ask for an explicit mapping rather than guessing.
+- Formula expressions are copied as stored and are not recalculated. Review duplicate/blank-key counts and totals before using the consolidated workbook for operational changes.
