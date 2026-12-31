@@ -1968,7 +1968,7 @@ class App:
             ("Task management", "IMPLEMENTED", GREEN),
             ("Math calculator · bounded Decimal arithmetic", "IMPLEMENTED", GREEN),
             ("Excel · formulas / fill / charts", "PARTIAL · OUTPUT COPY", GREEN),
-            ("Excel · multi-workbook reconciliation (up to 6)", "PARTIAL · READ ONLY", "#e8b86b"),
+            ("Excel · multi-workbook profiling + reconciliation (up to 6)", "PARTIAL · READ ONLY", "#e8b86b"),
             ("Native C++ screen analysis", "PARTIAL · CI VERIFYING", "#e8b86b"),
             ("English / Hindi OCR", "PARTIAL · WINDOWS BUNDLE", "#e8b86b"),
             ("Cloud AI chat", "NEEDS CONFIGURATION", "#e8b86b"),
