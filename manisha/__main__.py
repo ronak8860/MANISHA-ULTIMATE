@@ -495,6 +495,7 @@ class App:
             input_schema={
                 "type": "object",
                 "properties": {
+                    "file_index": {"type": "integer", "minimum": 0, "maximum": 5},
                     "sheet": {"type": "string"},
                     "order_id_column": {"type": "string"},
                     "awb_column": {"type": "string"},
@@ -516,7 +517,7 @@ class App:
             },
             action={"kind": "write", "scope": "local", "reversible": True},
             handler=lambda payload: export_fulfillment_operations_dashboard(
-                workbook_paths[0],
+                _selected_operations_workbook(payload),
                 sheet=payload["sheet"],
                 order_id_column=payload["order_id_column"],
                 awb_column=payload["awb_column"],
