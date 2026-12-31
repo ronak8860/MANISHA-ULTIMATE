@@ -417,8 +417,10 @@ class MissionRunner:
                     )
                     self.store.transition(mission_id, "PAUSED", reason=reason)
                     return {"status": "PAUSED", "mission": self.store.get(mission_id)}
-            self.store.transition(mission_id, "COMPLETED", reason="All mission steps completed.")
-            return {"status": "COMPLETED", "mission": self.store.get(mission_id)}
+            mission = self.store.transition(
+                mission_id, "COMPLETED", reason="All mission steps completed."
+            )
+            return {"status": mission["status"], "mission": mission}
         except Exception:
             # An unexpected runner/persistence error may happen after a specialist
             # performed an external side effect but before its outcome was saved.
