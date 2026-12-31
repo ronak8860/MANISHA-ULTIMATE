@@ -542,3 +542,7 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Local overlay tests cover rendering, source-frame immutability, coordinate clamping, malformed detection handling and invalid image input. Tests have not been executed in this session.
 ## Project scope update — 2026-12-31
 - User has explicitly excluded Uniware and GeM integrations from MANISHA's future scope. Do not build or prioritize those integrations. Continue with Vision AI, Advanced Excel, general-purpose automation, reliability and security.
+## Local live-camera OCR — 2026-12-31
+- Added an explicit user-triggered OCR action for the latest in-memory camera frame. OCR runs locally with Tesseract/pytesseract; it does not send the frame or recognized text to a cloud provider.
+- Supports English, Hindi or combined language packs when installed. Input is restricted to PNG/JPEG, 2 MB and 16 megapixels; returned text is capped at 4,000 characters. OCR output is labeled as untrusted visible content and is never executed as instructions.
+- OCR work runs off the UI thread and stale results are discarded when the camera session stops. Tests cover image validation, payload/pixel/text limits, language validation and unavailable OCR engines; they have not been executed in this session.

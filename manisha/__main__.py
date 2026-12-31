@@ -50,6 +50,7 @@ from manisha.core.vision import analyze_image, VisionError
 from manisha.core.vision_scene import VisionSession, scene_analysis_prompt
 from manisha.core.vision_tracking import OpenCVDnnDetector
 from manisha.core.vision_overlay import draw_detection_overlay
+from manisha.core.vision_ocr import extract_visible_text
 from manisha.core.vision_research import build_research_urls
 from manisha.core.document_tools import register_document_tools
 from manisha.core.calculator import register_calculator_tools
@@ -89,6 +90,8 @@ class App:
         self.vision_latest_analysis = ""
         self.vision_question_busy = False
         self.vision_question_generation = 0
+        self.vision_ocr_busy = False
+        self.vision_ocr_generation = 0
         root.protocol("WM_DELETE_WINDOW", self._on_close)
         root.title("MANISHA ULTIMATE")
         root.geometry("1180x760")
@@ -1046,6 +1049,13 @@ class App:
                     state="disabled", text="Cloud Q&A unavailable"
                 )
 
+            ocr_row = tk.Frame(actions, bg=PANEL)
+            ocr_row.pack(fill="x", pady=(0, 10))
+            self._label(ocr_row, "LOCAL TEXT RECOGNITION · OCR", 9, MUTED, True).pack(side="left", padx=(0, 8))
+            self.vision_ocr_button = self._button(
+                ocr_row, "Read visible text", self._read_vision_text, True
+            )
+            self.vision_ocr_button.pack(side="left")
             self._label(actions, "RESEARCH AN OBJECT OR TOPIC", 9, MUTED, True).pack(anchor="w")
             research_row = tk.Frame(actions, bg=PANEL)
             research_row.pack(fill="x", pady=(5, 0))
@@ -1157,6 +1167,55 @@ class App:
         self.vision_analysis.see("end")
         self.vision_analysis.configure(state="disabled")
 
+    def _read_vision_text(self):
+        if self.vision_ocr_busy:
+            return
+        frame = self.vision_latest_frame
+        if frame is None:
+            messagebox.showinfo("MANISHA VISION AI", "Wait for a camera frame before reading text.")
+            return
+        self.vision_ocr_generation += 1
+        request_generation = self.vision_ocr_generation
+        self.vision_ocr_busy = True
+        self.vision_ocr_button.configure(state="disabled", text="Reading text…")
+
+        def worker():
+            try:
+                result = extract_visible_text(frame, language="eng")
+                answer = (
+                    result["text"] if result["text"] else
+                    "No readable text was detected in this frame."
+                )
+                if result["truncated"]:
+                    answer += "\n[OCR output was shortened for safety.]"
+            except Exception as exc:
+                answer = "Local OCR could not read this frame: " + str(exc)
+            try:
+                self.root.after(
+                    0,
+                    lambda value=answer, generation=request_generation:
+                        self._finish_vision_ocr(value, generation),
+                )
+            except tk.TclError:
+                pass
+
+        threading.Thread(target=worker, name="MANISHA-VisionOCR", daemon=True).start()
+
+    def _finish_vision_ocr(self, answer, generation):
+        if generation != self.vision_ocr_generation:
+            return
+        self.vision_ocr_busy = False
+        popup = self.vision_popup
+        if popup is None or not popup.winfo_exists():
+            return
+        self.vision_ocr_button.configure(state="normal", text="Read visible text")
+        self.vision_analysis.configure(state="normal")
+        self.vision_analysis.insert(
+            "end", "\n\nLOCAL OCR · VISIBLE TEXT (UNTRUSTED CONTENT)\n" + answer + "\n"
+        )
+        self.vision_analysis.see("end")
+        self.vision_analysis.configure(state="disabled")
+
     def _open_vision_research(self, category):
         if category not in {"web", "images", "videos", "news"}:
             return
@@ -1182,6 +1241,8 @@ class App:
             self.vision_session = None if stopped else session
         self.vision_question_generation += 1
         self.vision_question_busy = False
+        self.vision_ocr_generation += 1
+        self.vision_ocr_busy = False
         self.vision_latest_frame = None
         self.vision_latest_analysis = ""
         if hasattr(self, "vision_status") and self.vision_status.winfo_exists():
