@@ -301,3 +301,34 @@ def test_fulfillment_mis_report_never_overwrites_existing_file(tmp_path):
 
     assert existing.read_bytes() == b"keep this file"
     assert result["report_path"].endswith("orders_Fulfillment_MIS (2).xlsx")
+
+
+
+def test_fulfillment_mis_report_writes_formula_like_identifiers_as_literal_text(tmp_path):
+    from openpyxl import load_workbook
+    from manisha.tools.fulfillment_reconciliation import create_fulfillment_mis_report
+
+    order_id = "=HYPERLINK(\"https://example.invalid\",\"click\")"
+    orders = make_book(tmp_path / "o.xlsx", ["Order", "Qty"], [[order_id, 1]])
+    dispatch = make_book(
+        tmp_path / "d.xlsx", ["Order", "AWB", "Qty", "Status"],
+        [[order_id, "IW1", 1, "Shipped"]],
+    )
+    delivery = make_book(
+        tmp_path / "v.xlsx", ["AWB", "Qty", "Status"], [["IW1", 1, "Delivered"]]
+    )
+
+    result = create_fulfillment_mis_report(
+        [orders, dispatch, delivery],
+        orders_sheet="Data", orders_key_column="Order", orders_quantity_column="Qty",
+        dispatch_sheet="Data", dispatch_order_column="Order", dispatch_awb_column="AWB",
+        dispatch_quantity_column="Qty", dispatch_status_column="Status",
+        delivery_sheet="Data", delivery_awb_column="AWB", delivery_quantity_column="Qty",
+        delivery_status_column="Status",
+    )
+
+    report = load_workbook(result["report_path"], data_only=False)
+    cell = report["Order Details"]["A2"]
+    assert cell.value == order_id
+    assert cell.data_type == "s"
+    report.close()
