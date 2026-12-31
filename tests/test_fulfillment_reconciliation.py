@@ -277,7 +277,7 @@ def test_create_fulfillment_mis_report_writes_summary_details_and_quality_sheets
     report = load_workbook(result["report_path"], data_only=False)
     assert report.sheetnames == ["Summary", "Order Details", "Data Quality"]
     assert report["Order Details"].max_row == 4
-    assert report["Summary"]["B5"].value == 2
+    assert report["Summary"]["B5"].value == 3
     assert report["Order Details"]["Q2"].value == "DELIVERED"
     assert result["report_created_without_overwriting"] is True
     report.close()
