@@ -166,6 +166,14 @@ def analyze_fulfillment_operations(
                 values[field] not in (None, "") and parsed_dates[field] is None
                 for field in ("order_date", "sla_due", "dispatch_date", "delivered_date")
             )
+            date_sequence_exception = bool(
+                (order_date and due_date and due_date < order_date)
+                or (order_date and dispatch_date and dispatch_date < order_date)
+                or (dispatch_date and delivered_date and delivered_date < dispatch_date)
+            )
+            if date_sequence_exception:
+                date_exception = True
+                totals["invalid_date_count"] += 1
 
             if due_date is None or date_exception:
                 sla_status = "UNKNOWN"
@@ -211,8 +219,9 @@ def analyze_fulfillment_operations(
             age_end = delivered_date or cutoff
             age_days = (age_end - age_start).days if age_start else None
             if age_days is not None and age_days < 0:
+                if not date_exception:
+                    totals["invalid_date_count"] += 1
                 date_exception = True
-                totals["invalid_date_count"] += 1
                 age_days = None
             if age_days is not None:
                 bucket = next(
