@@ -1,7 +1,6 @@
 """Read-only date-wise SLA, shipment ageing, courier exception and RTO analytics."""
 from collections import Counter, defaultdict
 from datetime import date, datetime
-import math
 from pathlib import Path
 
 from openpyxl import Workbook, load_workbook
@@ -117,9 +116,12 @@ def analyze_fulfillment_operations(
             "sla_breaches": 0, "delivered": 0,
         })
         aging = Counter()
+        aging_rto = Counter()
+        aging_breaches = Counter()
         totals = {
             "delivered_count": 0, "sla_breach_count": 0, "rto_count": 0,
-            "exception_count": 0, "invalid_date_count": 0,
+            "exception_count": 0, "open_within_sla_count": 0,
+            "unknown_sla_count": 0, "invalid_date_count": 0,
             "blank_order_id_count": 0, "blank_awb_count": 0,
         }
         row_count = 0
@@ -178,6 +180,10 @@ def analyze_fulfillment_operations(
                 totals["delivered_count"] += 1
             if sla_breached:
                 totals["sla_breach_count"] += 1
+            elif sla_status == "OPEN":
+                totals["open_within_sla_count"] += 1
+            elif sla_status == "UNKNOWN":
+                totals["unknown_sla_count"] += 1
             if is_rto:
                 totals["rto_count"] += 1
             if is_exception:
@@ -212,6 +218,8 @@ def analyze_fulfillment_operations(
                     if age_days >= lower and (upper is None or age_days <= upper)
                 )
                 aging[bucket] += 1
+                aging_rto[bucket] += int(is_rto)
+                aging_breaches[bucket] += int(sla_breached)
 
             record = {
                 "source_row": row_number, "order_id": order_id or None,
@@ -313,6 +321,8 @@ def export_fulfillment_operations_dashboard(source, **options):
             ("Total shipments", result["total_shipments"]),
             ("Delivered", result["delivered_count"]),
             ("SLA breaches", result["sla_breach_count"]),
+            ("Open within SLA", result["open_within_sla_count"]),
+            ("Unknown SLA dates", result["unknown_sla_count"]),
             ("Courier exceptions", result["exception_count"]),
             ("RTO shipments", result["rto_count"]),
             ("Duplicate Order IDs", result["duplicate_order_id_count"]),
@@ -337,15 +347,11 @@ def export_fulfillment_operations_dashboard(source, **options):
                                  item["sla_breaches"], item["exceptions"], item["rto"]])
 
         prepare_sheet(aging, ["Age Bucket", "Shipments", "RTO Shipments", "SLA Breaches"])
-        rto_by_bucket = Counter()
-        breach_by_bucket = Counter()
-        for item in result["records"]:
-            if item["age_bucket"]:
-                rto_by_bucket[item["age_bucket"]] += int(item["is_rto"])
-                breach_by_bucket[item["age_bucket"]] += int(item["sla_breached"])
         for item in result["aging_buckets"]:
-            append_row(aging, [item["bucket"], item["count"],
-                               rto_by_bucket[item["bucket"]], breach_by_bucket[item["bucket"]]])
+            bucket = item["bucket"]
+            append_row(aging, [
+                bucket, item["count"], aging_rto[bucket], aging_breaches[bucket],
+            ])
 
         detail_headers = [
             "Order ID", "AWB", "Courier", "Status", "Order Date", "SLA Due Date",
