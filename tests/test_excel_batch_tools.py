@@ -561,3 +561,17 @@ def test_reconciliation_report_never_turns_source_text_into_formulas(tmp_path):
 
     assert mismatch["C2"].value == '=HYPERLINK("https://example.com","click")'
     assert mismatch["C2"].data_type == "s"
+
+
+def test_consolidate_workbooks_preserves_native_date_values(tmp_path):
+    from datetime import date
+    from openpyxl import load_workbook
+    source = make_workbook(
+        tmp_path / "dates.xlsx",
+        [["SKU", "Dispatch Date"], ["A1", date(2026, 12, 31)]],
+    )
+
+    result = ExcelBatchTools.consolidate_workbooks([source], "Orders")
+    output = load_workbook(result["output_file"], data_only=True)["Consolidated Data"]
+
+    assert output["B2"].value == date(2026, 12, 31)
