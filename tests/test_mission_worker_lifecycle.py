@@ -1,4 +1,5 @@
 import pytest
+from datetime import datetime, timedelta
 
 from manisha.core.missions import InvalidMissionTransition, MissionStore
 from manisha.core.orchestration import MissionRunner, SpecialistRegistry, register_mission_tools
@@ -17,8 +18,12 @@ def test_claim_persists_worker_identity_and_initial_heartbeat(tmp_path):
 
     assert store.claim_for_run(mission_id, worker_id="worker-alpha") is True
 
+    heartbeat_at = datetime.fromisoformat(
+        store.get(mission_id)["worker_heartbeat_at"]
+    )
     status = store.get_worker_status(
-        mission_id, now="2026-12-31T10:00:30+00:00", stale_after_seconds=60
+        mission_id, now=heartbeat_at + timedelta(seconds=30),
+        stale_after_seconds=60,
     )
     assert status["worker_id"] == "worker-alpha"
     assert status["started_at"] == status["heartbeat_at"]
