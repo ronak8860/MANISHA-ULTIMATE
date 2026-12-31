@@ -314,3 +314,20 @@ def test_relevant_context_freshness_does_not_override_stronger_relevance(tmp_pat
 
     context = store.relevant_context("MANISHA recovery", now=now)
     assert context.index("MANISHA recovery MANISHA recovery") < context.index("MANISHA recovery]")
+
+
+def test_relevant_context_uses_reference_time_for_expiry_visibility(tmp_path):
+    from datetime import datetime, timedelta, timezone
+
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    now = datetime(2027, 1, 10, tzinfo=timezone.utc)
+    store.add(
+        "project", "MANISHA recovery checklist",
+        expires_at=(now + timedelta(days=1)).isoformat(),
+    )
+    assert "MANISHA recovery checklist" in store.relevant_context(
+        "MANISHA recovery", now=now,
+    )
+    assert store.relevant_context(
+        "MANISHA recovery", now=now + timedelta(days=2),
+    ) == ""
