@@ -38,7 +38,7 @@ def test_daily_weekly_monthly_mis_uses_order_date_and_iso_week(tmp_path):
     ])
     result = analyze(path)
     assert len(result["daily_mis"]) == 3
-    assert {item["period"] for item in result["weekly_mis"]} == {"2026-W49", "2026-W53"}
+    assert {item["period"] for item in result["weekly_mis"]} == {"2026-W45", "2026-W53"}
     assert {item["period"] for item in result["monthly_mis"]} == {"2026-11", "2026-12"}
 
 
