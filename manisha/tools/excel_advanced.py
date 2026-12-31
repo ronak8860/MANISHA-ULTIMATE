@@ -4,6 +4,8 @@ from datetime import date, datetime, time, timedelta
 
 from openpyxl import load_workbook
 
+from manisha.tools.excel import ExcelTools
+
 
 _MAX_WORKBOOKS = 6
 _DEFAULT_MAX_ROWS = 100_000
@@ -82,6 +84,50 @@ class ExcelBatchTools:
             finally:
                 workbook.close()
         return {"file_count": len(workbooks), "workbooks": workbooks}
+
+    @staticmethod
+    def read_range(sources, sheet, cell_range, *, max_cells=500):
+        """Read the same bounded range from every selected workbook."""
+        paths = _selected_paths(sources)
+        min_col, min_row, max_col, max_row = ExcelTools._cell_range(cell_range)
+        cell_count = (max_col - min_col + 1) * (max_row - min_row + 1)
+        if cell_count > max_cells:
+            raise ValueError(f"Read range is too large; limit is {max_cells} cells per workbook.")
+        if not isinstance(sheet, str) or not sheet.strip():
+            raise ValueError("Provide an exact worksheet name.")
+        display_names = _display_names(paths)
+        results = []
+        for path, display_name in zip(paths, display_names):
+            workbook = load_workbook(
+                path, read_only=True, data_only=False,
+                keep_links=False,
+            )
+            try:
+                if sheet not in workbook.sheetnames:
+                    raise KeyError(f"Worksheet {sheet!r} does not exist in {display_name}.")
+                worksheet = workbook[sheet]
+                rows = [
+                    [_json_value(value) for value in row]
+                    for row in worksheet.iter_rows(
+                        min_row=min_row, max_row=max_row,
+                        min_col=min_col, max_col=max_col,
+                        values_only=True,
+                    )
+                ]
+                results.append({
+                    "file_name": display_name,
+                    "sheet": sheet,
+                    "range": cell_range.strip().upper(),
+                    "rows": rows,
+                })
+            finally:
+                workbook.close()
+        return {
+            "file_count": len(results),
+            "workbooks": results,
+            "read_only": True,
+            "note": "Formula cells are returned as stored formula expressions; this tool does not recalculate formulas.",
+        }
 
     @staticmethod
     def compare_by_key(
