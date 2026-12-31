@@ -449,7 +449,7 @@ class MissionScheduler:
         for item in results:
             outcome_counts[item["status"]] = outcome_counts.get(item["status"], 0) + 1
         completed = outcome_counts.get("COMPLETED", 0)
-        failed = outcome_counts.get("ERROR", 0) + outcome_counts.get("BLOCKED", 0)
+        failed = sum(outcome_counts.get(state, 0) for state in ("ERROR", "FAILED", "BLOCKED"))
         if not results and not due and stop_reason is None:
             status = "IDLE"
         elif stop_reason is not None or len(results) < len(due):
