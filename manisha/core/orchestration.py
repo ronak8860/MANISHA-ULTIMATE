@@ -8,6 +8,7 @@ import json
 import math
 import re
 import time
+import uuid
 from manisha.core.task_session import TaskCancelledError
 
 
@@ -259,6 +260,7 @@ class MissionRunner:
     def __init__(self, mission_store, specialists):
         self.store = mission_store
         self.specialists = specialists
+        self.worker_id = uuid.uuid4().hex
 
     def run(self, mission_id, should_stop=None, *, max_steps=20, max_duration_seconds=60):
         if isinstance(max_steps, bool) or not isinstance(max_steps, int) or not 1 <= max_steps <= 100:
@@ -307,7 +309,7 @@ class MissionRunner:
                 "reason": "An interrupted step has an uncertain outcome. Review it and explicitly request retry before continuing.",
                 "mission": self.store.get(mission_id),
             }
-        if not self.store.claim_for_run(mission_id):
+        if not self.store.claim_for_run(mission_id, worker_id=self.worker_id):
             current = self.store.get(mission_id)
             if current["status"] == "QUEUED" and not self.store.is_due(mission_id):
                 return {
@@ -379,6 +381,7 @@ class MissionRunner:
                         "executed_steps": executed_steps,
                         "reason": reason, "mission": self.store.get(mission_id),
                     }
+                self.store.heartbeat(mission_id, self.worker_id)
                 started_attempt = self.store.record_step_started(mission_id, step["id"])
                 if started_attempt is None:
                     mission = self.store.finalize_cancellation(mission_id)
@@ -386,6 +389,7 @@ class MissionRunner:
                 executed_steps += 1
                 try:
                     result = self.specialists.dispatch(step["specialist"], step["capability"], step["input"])
+                    self.store.heartbeat(mission_id, self.worker_id)
                     safe_result = _bounded_result(result)
                     if safe_result is None:
                         safe_result = {"value": None}
