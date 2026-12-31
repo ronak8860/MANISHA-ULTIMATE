@@ -494,9 +494,10 @@ class ExcelBatchTools:
                     raise ValueError(f"{display_name} exceeds the {max_rows} data row limit.")
                 if (worksheet.max_column or 0) > 512:
                     raise ValueError(f"{display_name} exceeds the 512 column limit.")
-                iterator = worksheet.iter_rows(values_only=True)
+                iterator = worksheet.iter_rows(values_only=False)
                 try:
-                    raw_headers = next(iterator)
+                    raw_header_cells = next(iterator)
+                    raw_headers = [cell.value for cell in raw_header_cells]
                 except StopIteration:
                     raise ValueError(f"{display_name} has no header row.") from None
                 headers = [
@@ -521,7 +522,9 @@ class ExcelBatchTools:
                 key_index = headers.index(key_column.strip()) if key_column else None
                 file_row_count = 0
                 for row_number, row in enumerate(iterator, start=2):
-                    values = list(row[:len(headers)])
+                    cells = list(row[:len(headers)])
+                    values = [cell.value for cell in cells]
+                    source_types = [cell.data_type for cell in cells]
                     if all(value is None for value in values):
                         skipped_blank_rows += 1
                         continue
