@@ -334,3 +334,27 @@ def test_fulfillment_mis_report_writes_formula_like_identifiers_as_literal_text(
     assert cell.value == order_id
     assert cell.data_type == "s"
     report.close()
+
+
+
+def test_cancelled_dispatch_is_not_counted_as_dispatched_or_delivered(tmp_path):
+    orders = make_book(tmp_path / "o.xlsx", ["Order", "Qty"], [["C1", 1]])
+    dispatch = make_book(
+        tmp_path / "d.xlsx", ["Order", "AWB", "Qty", "Status"],
+        [["C1", "CW1", 1, "Cancelled"]],
+    )
+    delivery = make_book(tmp_path / "v.xlsx", ["AWB", "Qty", "Status"], [["CW1", 1, "Delivered"]])
+
+    result = run_flow(
+        [orders, dispatch, delivery],
+        orders_key_column="Order", orders_quantity_column="Qty",
+        dispatch_order_column="Order", dispatch_quantity_column="Qty",
+        dispatch_status_column="Status", delivery_quantity_column="Qty",
+        delivery_status_column="Status",
+    )
+
+    assert result["dispatched_order_count"] == 0
+    assert result["delivered_order_count"] == 0
+    assert result["dispatch_exception_count"] == 1
+    assert result["records"][0]["status"] == "DISPATCH_EXCEPTION"
+    assert result["records"][0]["delivery_status"] is None
