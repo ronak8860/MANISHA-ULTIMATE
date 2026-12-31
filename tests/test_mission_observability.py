@@ -40,16 +40,20 @@ def test_event_page_cursor_walks_back_without_duplicates_or_gaps(tmp_path):
     store.update_progress(mission_id, 20)
     store.update_progress(mission_id, 30)
 
-    first = store.list_event_page(mission_id, limit=2)
-    second = store.list_event_page(
-        mission_id, before_id=first["next_before_id"], limit=2
-    )
-    all_ids = [event["id"] for event in second["events"] + first["events"]]
+    pages = []
+    cursor = None
+    while True:
+        page = store.list_event_page(mission_id, before_id=cursor, limit=2)
+        pages.append(page)
+        if not page["has_more"]:
+            break
+        cursor = page["next_before_id"]
 
+    all_ids = [event["id"] for page in pages for event in page["events"]]
     assert all_ids == sorted(all_ids)
-    assert len(all_ids) == len(set(all_ids)) == 4
-    assert second["has_more"] is False
-    assert second["next_before_id"] is None
+    assert len(all_ids) == len(set(all_ids)) == 8
+    assert pages[-1]["has_more"] is False
+    assert pages[-1]["next_before_id"] is None
 
 
 def test_event_page_exact_page_boundary_has_no_extra_page(tmp_path):
@@ -400,7 +404,7 @@ def test_dashboard_overview_active_count_includes_only_live_work_states(tmp_path
     assert store.get_overview()["active_count"] == 5
 
 
-def test_dashboard_overview_respects_zero_mission_limit_boundaries(tmp_path):
+def test_dashboard_overview_returns_one_item_for_limit_of_one(tmp_path):
     store = MissionStore(tmp_path / "missions.sqlite")
     store.create("One")
     assert store.get_overview(limit=1)["total_missions"] == 1
