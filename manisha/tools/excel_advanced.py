@@ -1,0 +1,215 @@
+"""Bounded, read-only analysis across up to six explicitly selected workbooks."""
+from pathlib import Path
+from datetime import date, datetime, time, timedelta
+
+from openpyxl import load_workbook
+
+
+_MAX_WORKBOOKS = 6
+_DEFAULT_MAX_ROWS = 100_000
+
+
+def _json_value(value):
+    if isinstance(value, (date, datetime, time)):
+        return value.isoformat()
+    if isinstance(value, timedelta):
+        return value.total_seconds()
+    if isinstance(value, (str, int, float, bool)) or value is None:
+        return value
+    return str(value)
+
+
+def _selected_paths(sources):
+    if not isinstance(sources, (list, tuple)) or not 1 <= len(sources) <= _MAX_WORKBOOKS:
+        raise ValueError("Select 1 to 6 Excel workbooks.")
+    paths = []
+    seen = set()
+    for source in sources:
+        path = Path(source).expanduser().resolve()
+        if path.suffix.casefold() not in {".xlsx", ".xlsm"}:
+            raise ValueError("Only .xlsx and .xlsm workbooks are supported.")
+        if not path.is_file():
+            raise FileNotFoundError(f"Workbook not found: {path}")
+        identity = str(path).casefold()
+        if identity in seen:
+            raise ValueError("The same workbook cannot be selected more than once.")
+        seen.add(identity)
+        paths.append(path)
+    return paths
+
+
+class ExcelBatchTools:
+    """Read-only multi-workbook inspection and key-based reconciliation."""
+
+    @staticmethod
+    def inspect_workbooks(sources):
+        paths = _selected_paths(sources)
+        workbooks = []
+        for path in paths:
+            workbook = load_workbook(
+                path, read_only=True, data_only=False,
+                keep_links=False,
+            )
+            try:
+                workbooks.append({
+                    "file_name": path.name,
+                    "sheets": [
+                        {
+                            "name": sheet.title,
+                            "max_row": sheet.max_row,
+                            "max_column": sheet.max_column,
+                        }
+                        for sheet in workbook.worksheets
+                    ],
+                })
+            finally:
+                workbook.close()
+        return {"file_count": len(workbooks), "workbooks": workbooks}
+
+    @staticmethod
+    def compare_by_key(
+        sources, sheet, key_column, compare_columns, *, max_rows=_DEFAULT_MAX_ROWS,
+    ):
+        """Compare selected columns across workbooks using one unique row key.
+
+        Duplicate keys and blank keys are reported and excluded from comparison;
+        the first duplicate is never silently treated as authoritative.
+        """
+        paths = _selected_paths(sources)
+        if not isinstance(sheet, str) or not sheet.strip():
+            raise ValueError("Provide an exact worksheet name.")
+        if not isinstance(key_column, str) or not key_column.strip():
+            raise ValueError("Provide an exact key column header.")
+        if (isinstance(max_rows, bool) or not isinstance(max_rows, int)
+                or not 1 <= max_rows <= _DEFAULT_MAX_ROWS):
+            raise ValueError("The row limit must be between 1 and 100000.")
+        if (not isinstance(compare_columns, (list, tuple)) or not compare_columns
+                or any(not isinstance(item, str) or not item.strip()
+                       for item in compare_columns)):
+            raise ValueError("Provide one or more exact column headers to compare.")
+        columns = list(dict.fromkeys(item.strip() for item in compare_columns))
+        if len(columns) != len(compare_columns):
+            raise ValueError("Comparison columns must be unique.")
+        if key_column.strip() in columns:
+            raise ValueError("The key column must not also be a comparison column.")
+
+        file_rows = {}
+        duplicate_keys = []
+        blank_key_rows = []
+        all_keys = set()
+
+        for path in paths:
+            workbook = load_workbook(
+                path, read_only=True, data_only=False,
+                keep_links=False,
+            )
+            try:
+                if sheet not in workbook.sheetnames:
+                    raise KeyError(f"Worksheet {sheet!r} does not exist in {path.name}.")
+                worksheet = workbook[sheet]
+                if worksheet.max_row is not None and worksheet.max_row - 1 > max_rows:
+                    raise ValueError(
+                        f"{path.name} exceeds the {max_rows} data row limit."
+                    )
+                rows = worksheet.iter_rows(values_only=True)
+                try:
+                    header_values = next(rows)
+                except StopIteration:
+                    raise ValueError(f"{path.name} has no header row.") from None
+                headers = [
+                    str(value).strip() if value is not None else ""
+                    for value in header_values
+                ]
+                if any(not value for value in headers):
+                    raise ValueError(f"{path.name} has a blank column header.")
+                folded_headers = [value.casefold() for value in headers]
+                if len(set(folded_headers)) != len(folded_headers):
+                    raise ValueError(f"{path.name} column headers must be unique.")
+                required = [key_column.strip(), *columns]
+                missing = [name for name in required if name not in headers]
+                if missing:
+                    raise ValueError(
+                        f"Unknown column(s) in {path.name}: " + ", ".join(missing)
+                    )
+                positions = {name: headers.index(name) for name in required}
+                records = {}
+                duplicates = set()
+                for row_number, row in enumerate(rows, start=2):
+                    if row_number - 1 > max_rows:
+                        raise ValueError(
+                            f"{path.name} exceeds the {max_rows} data row limit."
+                        )
+                    raw_key = row[positions[key_column.strip()]] if positions[key_column.strip()] < len(row) else None
+                    key = _json_value(raw_key)
+                    if key is None or (isinstance(key, str) and not key.strip()):
+                        blank_key_rows.append({
+                            "file_name": path.name, "row": row_number,
+                        })
+                        continue
+                    if isinstance(key, str):
+                        key = key.strip()
+                    if key in records or key in duplicates:
+                        if key not in duplicates:
+                            duplicate_keys.append({
+                                "file_name": path.name, "key": key,
+                            })
+                            duplicates.add(key)
+                            records.pop(key, None)
+                        continue
+                    values = {}
+                    for column in columns:
+                        index = positions[column]
+                        values[column] = _json_value(row[index] if index < len(row) else None)
+                    records[key] = values
+                file_rows[path.name] = records
+                all_keys.update(records)
+            finally:
+                workbook.close()
+
+        ordered_keys = sorted(all_keys, key=lambda value: (type(value).__name__, str(value)))
+        missing_keys = {}
+        for path in paths:
+            present = file_rows[path.name]
+            missing_keys[path.name] = [
+                key for key in ordered_keys if key not in present
+            ]
+
+        records_output = []
+        mismatches = []
+        for key in ordered_keys:
+            field_values = {}
+            for column in columns:
+                values = {
+                    path.name: file_rows[path.name][key][column]
+                    for path in paths if key in file_rows[path.name]
+                }
+                field_values[column] = values
+                distinct = []
+                for value in values.values():
+                    if value not in distinct:
+                        distinct.append(value)
+                if len(distinct) > 1:
+                    mismatches.append({
+                        "key": key, "column": column, "values": values,
+                    })
+            records_output.append({"key": key, "values": field_values})
+
+        return {
+            "file_count": len(paths),
+            "files": [path.name for path in paths],
+            "sheet": sheet,
+            "key_column": key_column.strip(),
+            "comparison_columns": columns,
+            "unique_key_count": len(ordered_keys),
+            "missing_keys": missing_keys,
+            "duplicate_keys": duplicate_keys,
+            "blank_key_rows": blank_key_rows,
+            "mismatches": mismatches,
+            "records": records_output,
+            "read_only": True,
+            "row_limit_per_file": max_rows,
+            "note": (
+                "Duplicate-key rows and blank-key rows are reported and excluded "
+                "from reconciliation; source workbooks are never modified."
+            ),
+        }
