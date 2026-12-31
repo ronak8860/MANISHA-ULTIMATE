@@ -686,3 +686,22 @@ def test_audit_stock_movement_rejects_non_finite_values_and_formula_cells(tmp_pa
     assert result["invalid_quantity_count"] == 2
     assert all(item["status"] == "INVALID_QUANTITY" for item in result["records"])
     assert load_workbook(source, data_only=False)["Orders"]["C3"].data_type == "f"
+
+
+
+def test_audit_stock_movement_marks_arithmetic_overflow_invalid(tmp_path):
+    source = make_workbook(
+        tmp_path / "overflow.xlsx",
+        [
+            ["SKU", "Opening", "Inward", "Outward", "Closing"],
+            ["S1", 1e308, 1e308, 0, 1],
+        ],
+    )
+
+    result = ExcelBatchTools.audit_stock_movement(
+        [source], "Orders", "SKU", "Opening", "Inward", "Outward", "Closing",
+    )
+
+    assert result["invalid_quantity_count"] == 1
+    assert result["records"][0]["status"] == "INVALID_QUANTITY"
+    assert result["records"][0]["expected_closing"] is None
