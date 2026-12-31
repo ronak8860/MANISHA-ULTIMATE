@@ -261,3 +261,13 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Added read-only `mission.recovery_status` diagnostics with safe status classification, bounded counts and step IDs. It does not expose plans, inputs, results or error details.
 - Regression tests cover failures before step-result persistence, failures after a completed result, recovery-storage failure, safe status classification and tool payload privacy.
 - These tests are committed but have not been executed locally or by GitHub Actions in this session. Exact-head CI remains required before treating the batch as verified.
+
+
+
+## Dependency dispatch planning and memory retrieval quality — latest batch
+
+- Added `MissionStore.get_dispatch_plan` and read-only `mission.dispatch_plan`: returns dependency-ready step IDs, waiting/running IDs and a caller-supplied worker ceiling bounded to 1–4.
+- Dispatch planning is metadata only. It never starts specialist work or enables concurrent execution. Default worker ceiling is 1; a multi-worker candidate plan is only a future coordination hint, not a runtime guarantee.
+- Added exact duplicate suppression to ranked memory context. Matching content is normalized by case and whitespace; the strongest-ranked copy is retained, and distinct memories with shared terms remain separate.
+- Regression coverage added for dependency-ready dispatch metadata, bounded worker settings, failed dependency handling, read-only tool registration and duplicate memory suppression.
+- This remains a development-only source change. No local test execution, Windows runtime verification or release packaging is claimed; exact-head CI is still required.
