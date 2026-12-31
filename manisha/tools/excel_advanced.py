@@ -133,6 +133,187 @@ class ExcelBatchTools:
 
 
     @staticmethod
+    def profile_workbooks(sources, *, max_rows=_DEFAULT_MAX_ROWS, max_columns=512):
+        """Profile every sheet in up to six workbooks without changing source files.
+
+        Reports bounded data-quality indicators; formulas are counted as formulas,
+        not evaluated. Rows are streamed to keep memory bounded.
+        """
+        paths = _selected_paths(sources)
+        if (isinstance(max_rows, bool) or not isinstance(max_rows, int)
+                or not 1 <= max_rows <= _DEFAULT_MAX_ROWS):
+            raise ValueError("The row limit must be between 1 and 100000.")
+        if (isinstance(max_columns, bool) or not isinstance(max_columns, int)
+                or not 1 <= max_columns <= 512):
+            raise ValueError("The column limit must be between 1 and 512.")
+
+        workbooks = []
+        for path, display_name in zip(paths, _display_names(paths)):
+            workbook = load_workbook(
+                path, read_only=True, data_only=False, keep_links=False,
+            )
+            try:
+                sheet_reports = []
+                for worksheet in workbook.worksheets:
+                    row_limit = worksheet.max_row or 0
+                    column_limit = worksheet.max_column or 0
+                    if row_limit > max_rows + 1:
+                        raise ValueError(
+                            f"{display_name}/{worksheet.title} exceeds the {max_rows} data row limit."
+                        )
+                    if column_limit > max_columns:
+                        raise ValueError(
+                            f"{display_name}/{worksheet.title} exceeds the {max_columns} column limit."
+                        )
+                    if row_limit == 0 or column_limit == 0:
+                        sheet_reports.append({
+                            "sheet": worksheet.title, "header_row": 1,
+                            "data_row_count": 0, "blank_row_count": 0,
+                            "duplicate_row_count": 0, "formula_count": 0,
+                            "error_cell_count": 0, "columns": [],
+                            "duplicate_row_samples": [],
+                        })
+                        continue
+
+                    iterator = worksheet.iter_rows(
+                        min_row=1, max_row=row_limit,
+                        min_col=1, max_col=column_limit,
+                    )
+                    try:
+                        header_cells = next(iterator)
+                    except StopIteration:
+                        header_cells = ()
+                    headers = [
+                        str(cell.value).strip() if cell.value is not None else ""
+                        for cell in header_cells
+                    ]
+                    if any(not header for header in headers):
+                        raise ValueError(
+                            f"{display_name}/{worksheet.title} has a blank column header."
+                        )
+                    folded = [header.casefold() for header in headers]
+                    if len(set(folded)) != len(folded):
+                        raise ValueError(
+                            f"{display_name}/{worksheet.title} column headers must be unique."
+                        )
+
+                    stats = []
+                    for header in headers:
+                        stats.append({
+                            "header": header, "non_empty_count": 0,
+                            "blank_count": 0, "unique_count": 0,
+                            "data_types": {}, "numeric_count": 0,
+                            "numeric_sum": 0, "numeric_min": None,
+                            "numeric_max": None, "date_min": None,
+                            "date_max": None, "formula_count": 0,
+                            "error_count": 0, "outer_whitespace_count": 0,
+                            "leading_zero_text_count": 0,
+                            "_unique": set(),
+                        })
+
+                    data_rows = 0
+                    blank_rows = 0
+                    duplicate_rows = 0
+                    formula_count = 0
+                    error_count = 0
+                    seen_rows = set()
+                    duplicate_samples = []
+                    for row_number, row in enumerate(iterator, start=2):
+                        data_rows += 1
+                        if all(cell.value is None for cell in row):
+                            blank_rows += 1
+                            continue
+                        normalized_row = tuple(_json_value(cell.value) for cell in row)
+                        try:
+                            duplicate_key = normalized_row
+                            hash(duplicate_key)
+                        except TypeError:
+                            duplicate_key = tuple(repr(value) for value in normalized_row)
+                        if duplicate_key in seen_rows:
+                            duplicate_rows += 1
+                            if len(duplicate_samples) < 50:
+                                duplicate_samples.append(row_number)
+                        else:
+                            seen_rows.add(duplicate_key)
+
+                        for index, cell in enumerate(row):
+                            value = cell.value
+                            item = stats[index]
+                            if value is None:
+                                item["blank_count"] += 1
+                                continue
+                            item["non_empty_count"] += 1
+                            kind = (
+                                "formula" if cell.data_type == "f"
+                                else "error" if cell.data_type == "e"
+                                else "boolean" if isinstance(value, bool)
+                                else "number" if isinstance(value, (int, float))
+                                else "date" if isinstance(value, (date, datetime))
+                                else "text" if isinstance(value, str)
+                                else "other"
+                            )
+                            types = item["data_types"]
+                            types[kind] = types.get(kind, 0) + 1
+                            if cell.data_type == "f":
+                                item["formula_count"] += 1
+                                formula_count += 1
+                            if cell.data_type == "e":
+                                item["error_count"] += 1
+                                error_count += 1
+                            if isinstance(value, str):
+                                if value != value.strip():
+                                    item["outer_whitespace_count"] += 1
+                                if len(value) > 1 and value.startswith("0") and value.isdigit():
+                                    item["leading_zero_text_count"] += 1
+                            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                                item["numeric_count"] += 1
+                                item["numeric_sum"] += value
+                                item["numeric_min"] = value if item["numeric_min"] is None else min(item["numeric_min"], value)
+                                item["numeric_max"] = value if item["numeric_max"] is None else max(item["numeric_max"], value)
+                            if isinstance(value, (date, datetime)):
+                                iso_value = value.isoformat()
+                                item["date_min"] = iso_value if item["date_min"] is None else min(item["date_min"], iso_value)
+                                item["date_max"] = iso_value if item["date_max"] is None else max(item["date_max"], iso_value)
+                            normalized = _json_value(value)
+                            try:
+                                item["_unique"].add(normalized)
+                            except TypeError:
+                                item["_unique"].add(repr(normalized))
+
+                    for item in stats:
+                        item["unique_count"] = len(item.pop("_unique"))
+                        item["numeric_sum"] = _json_value(item["numeric_sum"])
+                    sheet_reports.append({
+                        "sheet": worksheet.title,
+                        "header_row": 1,
+                        "data_row_count": data_rows,
+                        "blank_row_count": blank_rows,
+                        "duplicate_row_count": duplicate_rows,
+                        "formula_count": formula_count,
+                        "error_cell_count": error_count,
+                        "columns": stats,
+                        "duplicate_row_samples": duplicate_samples,
+                        "duplicate_row_samples_truncated": duplicate_rows > len(duplicate_samples),
+                        "row_limit": max_rows,
+                        "column_limit": max_columns,
+                        "formula_results_recalculated": False,
+                    })
+                workbooks.append({"file_name": display_name, "sheets": sheet_reports})
+            finally:
+                workbook.close()
+        return {
+            "file_count": len(workbooks),
+            "workbooks": workbooks,
+            "read_only": True,
+            "source_files_unchanged": True,
+            "note": (
+                "Profile includes blanks, duplicate rows, unique counts, data types, "
+                "numeric/date ranges, formula/error counts, whitespace and leading-zero "
+                "identifier signals. Formula results are not recalculated."
+            ),
+        }
+
+    @staticmethod
     def put_formula_workbooks(sources, sheet, cell, formula):
         """Write the same explicitly requested formula to one exact cell in up to six output copies."""
         paths = _selected_paths(sources)
