@@ -533,6 +533,19 @@ def register_mission_tools(tool_registry, mission_store, permission_context=None
         handler=run_due_missions,
     )
 
+    def mission_overview(payload):
+        return mission_store.get_overview(limit=payload.get("limit", 20))
+
+    tool_registry.register(
+        name="mission.overview",
+        description="Read Mission Control dashboard counts, due queue size and bounded recent mission metadata; excludes plans and execution payloads.",
+        input_schema={"type": "object", "properties": {
+            "limit": {"type": "integer"},
+        }, "additionalProperties": False},
+        action={"kind": "read", "scope": "local", "reversible": True},
+        handler=mission_overview,
+    )
+
     def mission_snapshot(payload):
         return mission_store.get_execution_snapshot(
             payload["mission_id"], event_limit=payload.get("event_limit", 20),
