@@ -19,6 +19,16 @@ def _json_value(value):
     return str(value)
 
 
+def _display_names(paths):
+    counts = {}
+    names = []
+    for path in paths:
+        count = counts.get(path.name.casefold(), 0) + 1
+        counts[path.name.casefold()] = count
+        names.append(path.name if count == 1 else f"{path.stem} ({count}){path.suffix}")
+    return names
+
+
 def _selected_paths(sources):
     if not isinstance(sources, (list, tuple)) or not 1 <= len(sources) <= _MAX_WORKBOOKS:
         raise ValueError("Select 1 to 6 Excel workbooks.")
@@ -45,14 +55,15 @@ class ExcelBatchTools:
     def inspect_workbooks(sources):
         paths = _selected_paths(sources)
         workbooks = []
-        for path in paths:
+        display_names = _display_names(paths)
+        for path, display_name in zip(paths, display_names):
             workbook = load_workbook(
                 path, read_only=True, data_only=False,
                 keep_links=False,
             )
             try:
                 workbooks.append({
-                    "file_name": path.name,
+                    "file_name": display_name,
                     "sheets": [
                         {
                             "name": sheet.title,
@@ -94,18 +105,19 @@ class ExcelBatchTools:
             raise ValueError("The key column must not also be a comparison column.")
 
         file_rows = {}
+        display_names = _display_names(paths)
         duplicate_keys = []
         blank_key_rows = []
         all_keys = set()
 
-        for path in paths:
+        for path, display_name in zip(paths, display_names):
             workbook = load_workbook(
                 path, read_only=True, data_only=False,
                 keep_links=False,
             )
             try:
                 if sheet not in workbook.sheetnames:
-                    raise KeyError(f"Worksheet {sheet!r} does not exist in {path.name}.")
+                    raise KeyError(f"Worksheet {sheet!r} does not exist in {display_name}.")
                 worksheet = workbook[sheet]
                 if worksheet.max_row is not None and worksheet.max_row - 1 > max_rows:
                     raise ValueError(
@@ -143,7 +155,7 @@ class ExcelBatchTools:
                     key = _json_value(raw_key)
                     if key is None or (isinstance(key, str) and not key.strip()):
                         blank_key_rows.append({
-                            "file_name": path.name, "row": row_number,
+                            "file_name": display_name, "row": row_number,
                         })
                         continue
                     if isinstance(key, str):
@@ -151,7 +163,7 @@ class ExcelBatchTools:
                     if key in records or key in duplicates:
                         if key not in duplicates:
                             duplicate_keys.append({
-                                "file_name": path.name, "key": key,
+                                "file_name": display_name, "key": key,
                             })
                             duplicates.add(key)
                             records.pop(key, None)
@@ -161,16 +173,16 @@ class ExcelBatchTools:
                         index = positions[column]
                         values[column] = _json_value(row[index] if index < len(row) else None)
                     records[key] = values
-                file_rows[path.name] = records
+                file_rows[display_name] = records
                 all_keys.update(records)
             finally:
                 workbook.close()
 
         ordered_keys = sorted(all_keys, key=lambda value: (type(value).__name__, str(value)))
         missing_keys = {}
-        for path in paths:
-            present = file_rows[path.name]
-            missing_keys[path.name] = [
+        for display_name in display_names:
+            present = file_rows[display_name]
+            missing_keys[display_name] = [
                 key for key in ordered_keys if key not in present
             ]
 
@@ -196,7 +208,7 @@ class ExcelBatchTools:
 
         return {
             "file_count": len(paths),
-            "files": [path.name for path in paths],
+            "files": display_names,
             "sheet": sheet,
             "key_column": key_column.strip(),
             "comparison_columns": columns,
