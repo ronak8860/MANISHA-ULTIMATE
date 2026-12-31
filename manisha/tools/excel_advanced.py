@@ -1051,7 +1051,7 @@ class ExcelBatchTools:
                         row[positions[name]] if positions[name] < len(row) else None
                         for name in requested
                     ]
-                    if all(value is None for value in raw_values):
+                    if all(value is None for value in row):
                         file_counts["blank_rows_skipped"] += 1
                         continue
                     file_counts["row_count"] += 1
