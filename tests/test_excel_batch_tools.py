@@ -726,3 +726,21 @@ def test_audit_stock_movement_does_not_skip_rows_with_other_data(tmp_path):
     assert result["invalid_quantity_count"] == 1
     assert result["blank_rows_skipped"] == 0
     assert result["records"][0]["status"] == "INVALID_QUANTITY"
+
+
+
+@pytest.mark.parametrize("max_cells", [True, False, 0, -1, 501, 1.5, "500", None])
+def test_batch_read_range_rejects_invalid_cell_limits(tmp_path, max_cells):
+    source = make_workbook(tmp_path / "source.xlsx", [["ID"]])
+    with pytest.raises(ValueError, match="between 1 and 500"):
+        ExcelBatchTools.read_range(
+            [source], "Orders", "A1", max_cells=max_cells,
+        )
+
+
+def test_batch_read_range_accepts_the_maximum_cell_limit(tmp_path):
+    source = make_workbook(tmp_path / "source.xlsx", [["ID"]])
+    result = ExcelBatchTools.read_range(
+        [source], "Orders", "A1:Z20", max_cells=500,
+    )
+    assert result["workbooks"][0]["rows"][0][0] == "ID"
