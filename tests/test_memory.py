@@ -248,3 +248,69 @@ def test_update_rejects_non_finite_confidence_without_changing_record(tmp_path):
     saved = store.list()[0]
     assert saved["content"] == "Keep this fact"
     assert saved["confidence"] == pytest.approx(0.75)
+
+
+def test_relevant_context_prefers_recent_memory_when_relevance_is_equal(tmp_path):
+    from datetime import datetime, timedelta, timezone
+
+    database = tmp_path / "memory.sqlite3"
+    store = MemoryStore(database)
+    old = store.add("semantic", "MANISHA mission recovery policy", scope="global")
+    fresh = store.add("semantic", "MANISHA mission recovery policy", scope="global")
+    import sqlite3
+    now = datetime(2027, 1, 10, tzinfo=timezone.utc)
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE memories SET created_at=? WHERE id=?",
+            ((now - timedelta(days=400)).isoformat(), old["id"]),
+        )
+        connection.execute(
+            "UPDATE memories SET created_at=? WHERE id=?",
+            ((now - timedelta(days=2)).isoformat(), fresh["id"]),
+        )
+
+    context = store.relevant_context("MANISHA mission recovery", now=now)
+
+    assert context.index("saved 2027-01-08") < context.index("saved 2025-12-06")
+
+
+def test_relevant_context_accepts_timezone_aware_reference_time(tmp_path):
+    from datetime import datetime, timezone
+
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    store.add("project", "MANISHA recovery workflow", scope="global")
+    context = store.relevant_context(
+        "MANISHA recovery",
+        now=datetime(2027, 1, 1, tzinfo=timezone.utc),
+    )
+    assert "MANISHA recovery workflow" in context
+
+
+@pytest.mark.parametrize("now", ["2027-01-01T00:00:00", "bad-time", 123, True])
+def test_relevant_context_rejects_invalid_reference_time(tmp_path, now):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    with pytest.raises(MemoryValidationError, match="timezone-aware"):
+        store.relevant_context("MANISHA recovery", now=now)
+
+
+def test_relevant_context_uses_freshness_only_as_a_tie_breaker(tmp_path):
+    from datetime import datetime, timedelta, timezone
+    import sqlite3
+
+    database = tmp_path / "memory.sqlite3"
+    store = MemoryStore(database)
+    weaker = store.add("semantic", "MANISHA recovery", confidence=0.1, scope="global")
+    stronger = store.add("semantic", "MANISHA recovery MANISHA recovery", confidence=1.0, scope="global")
+    now = datetime(2027, 1, 10, tzinfo=timezone.utc)
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE memories SET created_at=? WHERE id=?",
+            ((now - timedelta(days=500)).isoformat(), weaker["id"]),
+        )
+        connection.execute(
+            "UPDATE memories SET created_at=? WHERE id=?",
+            ((now - timedelta(days=1)).isoformat(), stronger["id"]),
+        )
+
+    context = store.relevant_context("MANISHA recovery", now=now)
+    assert context.index("MANISHA recovery MANISHA recovery") < context.index("MANISHA recovery]")
