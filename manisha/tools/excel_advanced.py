@@ -130,6 +130,22 @@ class ExcelBatchTools:
         }
 
 
+
+    @staticmethod
+    def audit_formulas_workbooks(sources, sheet, *, max_cells=100_000):
+        """Run bounded static formula/error audits for each selected workbook."""
+        paths = _selected_paths(sources)
+        results = []
+        for path in paths:
+            audit = ExcelTools.audit_formulas(path, sheet, max_cells=max_cells)
+            results.append({"file_name": path.name, **audit})
+        return {
+            "file_count": len(results),
+            "workbooks": results,
+            "recalculated": False,
+            "note": "Static formula and stored error scan only; no workbook formulas were recalculated.",
+        }
+
     @staticmethod
     def format_workbooks(
         sources, sheet, *, header_row=1, freeze_header=True,
