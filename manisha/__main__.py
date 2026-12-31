@@ -230,6 +230,7 @@ class App:
                 "properties": {
                     "max_rows": {"type": "integer", "minimum": 1, "maximum": 100000},
                     "max_columns": {"type": "integer", "minimum": 1, "maximum": 512},
+                    "max_cells": {"type": "integer", "minimum": 1, "maximum": 2000000},
                 },
                 "required": [],
                 "additionalProperties": False,
@@ -239,6 +240,7 @@ class App:
                 workbook_paths,
                 max_rows=payload.get("max_rows", 100000),
                 max_columns=payload.get("max_columns", 512),
+                max_cells=payload.get("max_cells", 2000000),
             ),
         )
         registry.register(
