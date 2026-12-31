@@ -537,3 +537,24 @@ def test_cancel_request_wins_atomically_over_final_completion(tmp_path):
     assert final["progress"] == 0
     assert store.list_step_runs(mission_id)[0]["result"] == {"ok": True}
 
+
+
+def test_pending_cancel_is_finalized_after_crash_recovery_without_retry(tmp_path):
+    store = MissionStore(tmp_path / "cancel-recovery.sqlite")
+    plan = {"steps": [{"id": "only", "title": "Only", "specialist": "research",
+                       "capability": "research.lookup", "input": {}}]}
+    mission_id = store.create("Cancel then recover", plan=plan)
+    store.initialize_step_runs(mission_id, plan["steps"])
+    assert store.claim_for_run(mission_id) is True
+    assert store.record_step_started(mission_id, "only") == 1
+    assert store.request_cancel(mission_id) is True
+
+    recovered = store.recover_running_mission(mission_id)
+    assert recovered["status"] == "PAUSED"
+    assert recovered["interrupted_steps"] == ["only"]
+    assert store.request_cancel(mission_id) is True
+
+    assert store.get(mission_id)["status"] == "CANCELLED"
+    assert store.list_step_runs(mission_id)[0]["status"] == "INTERRUPTED"
+    assert store.list_step_runs(mission_id)[0]["attempts"] == 1
+
