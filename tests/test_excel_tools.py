@@ -338,3 +338,55 @@ def test_format_workbook_copy_validates_header_row_and_width_limit(tmp_path):
         ExcelTools.format_workbook_copy(source, tmp_path / "bad.xlsx", "Orders", header_row=0)
     with pytest.raises(ValueError, match="max_width"):
         ExcelTools.format_workbook_copy(source, tmp_path / "bad2.xlsx", "Orders", max_width=500)
+
+
+def test_clean_text_copy_trims_text_without_changing_identifiers_or_formulas(tmp_path):
+    source = workbook_file(tmp_path)
+    workbook = load_workbook(source)
+    sheet = workbook["Orders"]
+    sheet["A1"] = " SKU "
+    sheet["A2"] = " 000123 "
+    sheet["B2"] = "  Ready to dispatch  "
+    sheet["C3"] = "=A2&B2"
+    workbook.save(source)
+    output = tmp_path / "cleaned.xlsx"
+
+    result = ExcelTools.clean_text_copy(source, output, "Orders", trim_outer_whitespace=True)
+
+    cleaned = load_workbook(output, data_only=False)["Orders"]
+    original = load_workbook(source, data_only=False)["Orders"]
+    assert result["changed_cells"] == 3
+    assert cleaned["A1"].value == "SKU"
+    assert cleaned["A2"].value == "000123"
+    assert cleaned["B2"].value == "Ready to dispatch"
+    assert cleaned["C3"].value == "=A2&B2"
+    assert original["A2"].value == " 000123 "
+    assert original["B2"].value == "  Ready to dispatch  "
+
+
+def test_clean_text_copy_never_overwrites_existing_output_or_source(tmp_path):
+    source = workbook_file(tmp_path)
+    with pytest.raises(ValueError, match="separate copy"):
+        ExcelTools.clean_text_copy(source, source, "Orders")
+    output = tmp_path / "existing.xlsx"
+    output.write_text("keep")
+    with pytest.raises(FileExistsError):
+        ExcelTools.clean_text_copy(source, output, "Orders")
+    assert output.read_text() == "keep"
+
+
+def test_formula_audit_reports_formulas_and_error_cells_without_recalculation(tmp_path):
+    source = workbook_file(tmp_path)
+    workbook = load_workbook(source)
+    sheet = workbook["Orders"]
+    sheet["D2"] = "=A2*B2"
+    sheet["D3"] = "=#REF!"
+    sheet["E2"] = "#N/A"
+    workbook.save(source)
+
+    result = ExcelTools.audit_formulas(source, "Orders")
+
+    assert result["formula_count"] == 2
+    assert result["formula_errors_in_expression"] == [{"cell": "D3", "error": "#REF!"}]
+    assert result["error_cells"] == [{"cell": "E2", "error": "#N/A"}]
+    assert result["recalculated"] is False
