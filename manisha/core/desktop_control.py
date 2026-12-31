@@ -6,6 +6,7 @@ moving a real mouse or typing into the user's desktop.
 from __future__ import annotations
 
 import ipaddress
+import re
 import webbrowser
 from urllib.parse import urlsplit
 
@@ -233,6 +234,13 @@ class DesktopController:
                 address = None
             if address is not None and not address.is_global:
                 raise ValueError("Non-public IP destinations are not allowed.")
+            if address is None and re.fullmatch(
+                r"(?:0x[0-9a-f]+|[0-9]+)(?:\\.(?:0x[0-9a-f]+|[0-9]+)){0,3}",
+                normalized_host,
+            ):
+                # WHATWG URL parsers accept decimal, octal and hexadecimal
+                # IPv4 forms that ipaddress intentionally rejects.
+                raise ValueError("Non-canonical numeric IP destinations are not allowed.")
         except ValueError as exc:
             raise DesktopControlError("Only public HTTP(S) URLs without embedded credentials are allowed.") from exc
         self.backend.open_url(url)
