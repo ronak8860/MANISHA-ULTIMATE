@@ -1,5 +1,5 @@
 import math
-from threading import Event, Thread
+from threading import Barrier, Event, Thread
 
 import pytest
 
@@ -21,6 +21,34 @@ def make_registry(handler):
     registry = SpecialistRegistry()
     registry.register("research", {"research.lookup"}, handler)
     return registry
+
+
+
+def test_atomic_mission_claim_allows_only_one_runner_across_store_instances(tmp_path):
+    database = tmp_path / "shared-missions.sqlite"
+    first_store = MissionStore(database)
+    mission_id = first_store.create("Atomic claim", plan=one_step_plan())
+    first_store.initialize_step_runs(mission_id, one_step_plan()["steps"])
+    second_store = MissionStore(database)
+    barrier = Barrier(2)
+    outcomes = []
+
+    def claim(store):
+        barrier.wait(timeout=5)
+        outcomes.append(store.claim_for_run(mission_id))
+
+    workers = [
+        Thread(target=claim, args=(first_store,)),
+        Thread(target=claim, args=(second_store,)),
+    ]
+    for worker in workers:
+        worker.start()
+    for worker in workers:
+        worker.join(5)
+    assert all(not worker.is_alive() for worker in workers)
+    assert sorted(outcomes) == [False, True]
+    assert first_store.get(mission_id)["status"] == "RUNNING"
+    assert first_store.list_step_runs(mission_id)[0]["status"] == "PENDING"
 
 
 def test_runner_refuses_to_join_an_already_running_mission(tmp_path):
