@@ -405,3 +405,35 @@ def test_runner_rejects_invalid_step_budget_before_claim(tmp_path, limit):
 
     assert store.get(mission_id)["status"] == "QUEUED"
     assert store.list_step_runs(mission_id) == []
+
+
+def test_step_budget_does_not_consume_attempt_for_the_next_pending_step(tmp_path):
+    store = MissionStore(tmp_path / "budget-attempts.sqlite")
+    plan = {"steps": [
+        {"id": "one", "title": "One", "specialist": "research",
+         "capability": "research.lookup", "input": {}},
+        {"id": "two", "title": "Two", "specialist": "research",
+         "capability": "research.lookup", "input": {}},
+    ]}
+    mission_id = store.create("Preserve pending attempt", plan=plan)
+    runner = MissionRunner(store, make_registry(lambda cap, payload: {"ok": True}))
+
+    result = runner.run(mission_id, max_steps=1)
+    steps = {item["step_id"]: item for item in store.list_step_runs(mission_id)}
+
+    assert result["status"] == "PAUSED"
+    assert steps["one"]["attempts"] == 1
+    assert steps["two"]["attempts"] == 0
+    assert steps["two"]["status"] == "PENDING"
+
+
+def test_single_step_mission_completes_at_exact_step_budget(tmp_path):
+    store = MissionStore(tmp_path / "exact-budget.sqlite")
+    mission_id = store.create("Exact budget", plan=one_step_plan())
+    calls = []
+    runner = MissionRunner(store, make_registry(lambda cap, payload: calls.append(1) or {"ok": True}))
+
+    result = runner.run(mission_id, max_steps=1)
+
+    assert result["status"] == "COMPLETED"
+    assert calls == [1]
