@@ -376,3 +376,46 @@ def test_relevant_context_applies_limit_after_duplicate_suppression(tmp_path):
 
     assert context.count("MANISHA mission recovery checklist") == 1
     assert context.count("MANISHA mission scheduling checklist") == 1
+
+
+
+def test_relevant_context_can_be_filtered_to_selected_memory_categories(tmp_path):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    store.add("project", "MANISHA release workflow project detail")
+    store.add("preference", "MANISHA release workflow concise preference")
+    store.add("semantic", "MANISHA release workflow architecture fact")
+
+    context = store.relevant_context(
+        "MANISHA release workflow", categories=["project", "semantic"],
+    )
+
+    assert "project detail" in context
+    assert "architecture fact" in context
+    assert "concise preference" not in context
+
+
+def test_relevant_context_empty_category_filter_returns_empty_context(tmp_path):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    store.add("project", "MANISHA release workflow project detail")
+    assert store.relevant_context(
+        "MANISHA release workflow", categories=[],
+    ) == ""
+
+
+@pytest.mark.parametrize("categories", [
+    "project", ["unknown"], ["project", 1], [None], True, 123,
+])
+def test_relevant_context_rejects_invalid_category_filters(tmp_path, categories):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    with pytest.raises(MemoryValidationError, match="category"):
+        store.relevant_context("MANISHA release workflow", categories=categories)
+
+
+def test_relevant_context_category_filter_does_not_change_saved_memories(tmp_path):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    store.add("project", "MANISHA release workflow project detail")
+    store.add("preference", "MANISHA release workflow preference detail")
+
+    store.relevant_context("MANISHA release workflow", categories=["project"])
+
+    assert len(store.list()) == 2
