@@ -449,3 +449,6 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Retains duplicates, skips/counts fully blank rows, and writes a new collision-safe workbook with Consolidated Data, Summary and Duplicate Keys sheets.
 - Bounds combined rows to 100,000 and analyzed data cells to 2,000,000; source files remain unchanged and formula expressions are not recalculated.
 - Added regression tests for six-source append, duplicate key reporting, schema mismatch rejection and row/cell limits. Tests are committed but not executed.
+
+
+- Follow-up hardening: reconciliation report strings are emitted as literal text, preventing source values that resemble formulas from executing. Consolidation preserves native date/value types and distinguishes stored formula cells from literal formula-like text. Added regression coverage for both cases. The full Excel batch test file now contains 38 test functions; none of the new cases has been executed in this session.
