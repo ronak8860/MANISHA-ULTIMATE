@@ -424,3 +424,11 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 
 
 - Follow-up on the latest code commit `5ed6c2ca7b7bf5ba7fa6207e144dc55c3e43f1ee`: Push run `52898816148` and PR run `52898822293` both completed as failures. Each run shows `runner_id: 0`, empty `runner_name`, and `steps: []` for the Ubuntu probe, Windows probe and Windows build. Each failed check has one annotation, but its message is not exposed by the connected GitHub read tool. The run detail pages are the place to inspect that annotation.
+
+
+## Excel data-quality profiler — 2026-12-31
+
+- Added `excel.profile_workbooks`, a read-only profiler for every worksheet across up to six selected XLSX/XLSM files.
+- It reports blank rows/cells, exact duplicate rows and bounded row samples, per-column unique/non-empty counts, type distributions, numeric totals/min/max, date ranges, formula counts, stored error-cell counts, outer-whitespace anomalies and leading-zero text signals.
+- Each sheet is bounded to 100,000 data rows and 512 columns by default; header names must be nonblank and unique. The profiler never edits source files, removes duplicates, normalizes identifiers or recalculates formulas.
+- Added regression tests for multi-file profiling, data-quality metrics, formulas/errors, row/column bounds and invalid headers. Tests are committed but not yet executed because GitHub Actions hosted runners are blocked by exhausted included Actions compute usage; local execution has not yet been performed in this session.
