@@ -366,3 +366,42 @@ def test_runner_preserves_original_error_if_quarantine_storage_is_unavailable(tm
     recovered = runner.recover_interrupted_mission(mission_id)
     assert recovered["status"] == "PAUSED"
     assert recovered["interrupted_steps"] == ["lookup"]
+
+
+def test_runner_pauses_at_per_invocation_step_budget_and_resumes_without_replay(tmp_path):
+    store = MissionStore(tmp_path / "step-budget.sqlite")
+    plan = {"steps": [
+        {"id": f"step-{index}", "title": f"Step {index}", "specialist": "research",
+         "capability": "research.lookup", "input": {"index": index}}
+        for index in range(3)
+    ]}
+    mission_id = store.create("Bound one invocation", plan=plan)
+    calls = []
+    runner = MissionRunner(
+        store, make_registry(lambda cap, payload: calls.append(payload["index"]) or {"ok": True})
+    )
+
+    first = runner.run(mission_id, max_steps=2)
+    assert first["status"] == "PAUSED"
+    assert first["budget_exhausted"] == "max_steps"
+    assert [item["status"] for item in store.list_step_runs(mission_id)] == [
+        "COMPLETED", "COMPLETED", "PENDING"
+    ]
+    assert calls == [0, 1]
+
+    second = runner.run(mission_id, max_steps=2)
+    assert second["status"] == "COMPLETED"
+    assert calls == [0, 1, 2]
+
+
+@pytest.mark.parametrize("limit", [0, 101, True, 1.5, "2", None])
+def test_runner_rejects_invalid_step_budget_before_claim(tmp_path, limit):
+    store = MissionStore(tmp_path / "invalid-step-budget.sqlite")
+    mission_id = store.create("Invalid budget", plan=one_step_plan())
+    runner = MissionRunner(store, make_registry(lambda cap, payload: {"ok": True}))
+
+    with pytest.raises(ValueError, match="max_steps"):
+        runner.run(mission_id, max_steps=limit)
+
+    assert store.get(mission_id)["status"] == "QUEUED"
+    assert store.list_step_runs(mission_id) == []
