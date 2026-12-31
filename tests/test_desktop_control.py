@@ -812,3 +812,17 @@ def test_browser_navigation_normalizes_unicode_dns_dot_before_local_host_check()
     with pytest.raises(DesktopControlError, match="public HTTP"):
         desktop.open_url("http://localhost。/admin")
     assert backend.actions == []
+
+
+@pytest.mark.parametrize("url", [
+    "http://2130706433/admin",
+    "http://0x7f000001/admin",
+    "http://0177.0.0.1/admin",
+])
+def test_browser_navigation_rejects_noncanonical_numeric_loopback_hosts(url):
+    backend = FakeBackend()
+    backend.open_url = lambda value: backend.actions.append(("open_url", value))
+    desktop = controller(backend)
+    with pytest.raises(DesktopControlError, match="public HTTP"):
+        desktop.open_url(url)
+    assert backend.actions == []
