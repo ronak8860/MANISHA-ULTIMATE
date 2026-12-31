@@ -360,5 +360,7 @@ def test_excel_specialist_prompt_has_broad_spreadsheet_domain_knowledge(monkeypa
         "XLOOKUP", "SUMIFS", "Power Query", "PivotTables",
         "formula recalculation", "data validation", "reconciliation",
         "CSV", "macro-enabled", "source files unchanged",
+        "excel.batch_clean_text", "excel.batch_format_reports",
+        "excel.batch_put_formula", "excel.batch_audit_formulas", "excel.create_dashboard",
     ):
         assert knowledge_area.casefold() in prompt.casefold()
