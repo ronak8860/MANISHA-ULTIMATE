@@ -91,6 +91,52 @@ def test_runner_concurrent_second_invocation_cannot_dispatch_same_step(tmp_path)
     assert store.list_step_runs(mission_id)[0]["attempts"] == 1
 
 
+
+def test_two_runner_instances_cannot_dispatch_one_mission_concurrently(tmp_path):
+    database = tmp_path / "two-runners.sqlite"
+    first_store = MissionStore(database)
+    mission_id = first_store.create("Cross-instance run", plan=one_step_plan())
+    second_store = MissionStore(database)
+    claim_barrier = Barrier(2)
+    entered, release = Event(), Event()
+    calls = []
+
+    for store in (first_store, second_store):
+        original_claim = store.claim_for_run
+
+        def synchronized_claim(mission_id, original=original_claim):
+            claim_barrier.wait(timeout=5)
+            return original(mission_id)
+
+        store.claim_for_run = synchronized_claim
+
+    def handler(capability, payload):
+        calls.append(payload["topic"])
+        entered.set()
+        assert release.wait(5)
+        return {"ok": True}
+
+    registry = make_registry(handler)
+    runners = [MissionRunner(first_store, registry), MissionRunner(second_store, registry)]
+    results = []
+    workers = [
+        Thread(target=lambda runner=runner: results.append(runner.run(mission_id)))
+        for runner in runners
+    ]
+    for worker in workers:
+        worker.start()
+    assert entered.wait(5)
+    release.set()
+    for worker in workers:
+        worker.join(5)
+    assert all(not worker.is_alive() for worker in workers)
+    assert calls == ["dispatch"]
+    assert sum(result["status"] == "COMPLETED" for result in results) == 1
+    assert sum(result["status"] == "ALREADY_RUNNING" for result in results) == 1
+    assert first_store.get(mission_id)["status"] == "COMPLETED"
+    assert first_store.list_step_runs(mission_id)[0]["attempts"] == 1
+
+
 def test_none_specialist_result_is_persisted_as_explicit_null_value(tmp_path):
     store = MissionStore(tmp_path / "missions.sqlite")
     mission_id = store.create("Null result", plan=one_step_plan())
