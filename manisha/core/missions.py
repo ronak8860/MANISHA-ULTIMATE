@@ -344,6 +344,97 @@ class MissionStore:
         return [dict(row) for row in reversed(rows)]
 
     @_synchronized
+    def list_event_page(self, mission_id, *, before_id=None, limit=100):
+        """Return a cursor-paginated audit page without exposing event detail payloads."""
+        _validate_mission_id(mission_id)
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 200:
+            raise ValueError("Mission event page limit must be an integer from 1 to 200.")
+        if before_id is not None and (
+            isinstance(before_id, bool) or not isinstance(before_id, int) or before_id <= 0
+        ):
+            raise ValueError("Mission event cursor must be a positive integer or null.")
+        if self.db.execute(
+            "SELECT 1 FROM missions WHERE id=?", (mission_id,)
+        ).fetchone() is None:
+            raise KeyError(mission_id)
+        query = (
+            "SELECT id,mission_id,event_type,from_status,to_status,progress,created_at "
+            "FROM mission_events WHERE mission_id=?"
+        )
+        values = [mission_id]
+        if before_id is not None:
+            query += " AND id < ?"
+            values.append(before_id)
+        query += " ORDER BY id DESC LIMIT ?"
+        values.append(limit + 1)
+        rows = self.db.execute(query, values).fetchall()
+        has_more = len(rows) > limit
+        selected = [dict(row) for row in rows[:limit]]
+        events = list(reversed(selected))
+        next_before_id = events[0]["id"] if has_more and events else None
+        return {
+            "events": events,
+            "has_more": has_more,
+            "next_before_id": next_before_id,
+        }
+
+    @_synchronized
+    def get_step_summary(self, mission_id):
+        """Return aggregate step state only; never expose step inputs or results."""
+        _validate_mission_id(mission_id)
+        if self.db.execute(
+            "SELECT 1 FROM missions WHERE id=?", (mission_id,)
+        ).fetchone() is None:
+            raise KeyError(mission_id)
+        counts = {
+            "PENDING": 0, "RUNNING": 0, "COMPLETED": 0,
+            "FAILED": 0, "INTERRUPTED": 0,
+        }
+        rows = self.db.execute(
+            "SELECT status,COUNT(*) AS count FROM mission_step_runs "
+            "WHERE mission_id=? GROUP BY status",
+            (mission_id,),
+        ).fetchall()
+        for row in rows:
+            if row["status"] in counts:
+                counts[row["status"]] = row["count"]
+        attempts = self.db.execute(
+            "SELECT COALESCE(SUM(attempts),0) FROM mission_step_runs WHERE mission_id=?",
+            (mission_id,),
+        ).fetchone()[0]
+        total = sum(counts.values())
+        return {
+            "mission_id": mission_id,
+            "step_count": total,
+            "status_counts": counts,
+            "completed": counts["COMPLETED"],
+            "unfinished": total - counts["COMPLETED"],
+            "total_attempts": attempts,
+        }
+
+    @_synchronized
+    def get_execution_snapshot(self, mission_id, *, event_limit=20):
+        """Return a bounded, read-only mission overview with no plan or step payloads."""
+        _validate_mission_id(mission_id)
+        if isinstance(event_limit, bool) or not isinstance(event_limit, int) or not 1 <= event_limit <= 200:
+            raise ValueError("Mission snapshot event limit must be an integer from 1 to 200.")
+        row = self.db.execute(
+            "SELECT id,title,status,progress,scheduled_at,created_at,updated_at "
+            "FROM missions WHERE id=?",
+            (mission_id,),
+        ).fetchone()
+        if row is None:
+            raise KeyError(mission_id)
+        page = self.list_event_page(mission_id, limit=event_limit)
+        return {
+            "mission": dict(row),
+            "step_summary": self.get_step_summary(mission_id),
+            "recent_events": page["events"],
+            "events_has_more": page["has_more"],
+            "next_event_before_id": page["next_before_id"],
+        }
+
+    @_synchronized
     def initialize_step_runs(self, mission_id, steps):
         """Persist a validated plan once; retries reuse its original step definitions."""
         _validate_mission_id(mission_id)
