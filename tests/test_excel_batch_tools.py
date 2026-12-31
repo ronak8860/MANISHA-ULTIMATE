@@ -141,3 +141,22 @@ def test_same_basename_files_get_distinct_labels(tmp_path):
     assert result["mismatches"][0]["values"] == {
         "report.xlsx": 1, "report (2).xlsx": 2
     }
+
+
+def test_compare_by_key_bounds_detail_payload_for_large_reports(tmp_path):
+    first_rows = [["ID", "Qty"]]
+    second_rows = [["ID", "Qty"]]
+    for index in range(1001):
+        first_rows.append([f"ID-{index}", index])
+        second_rows.append([f"ID-{index}", index + 1])
+    first = make_workbook(tmp_path / "first.xlsx", first_rows)
+    second = make_workbook(tmp_path / "second.xlsx", second_rows)
+
+    result = ExcelBatchTools.compare_by_key(
+        [first, second], "Orders", "ID", ["Qty"]
+    )
+
+    assert result["mismatch_count"] == 1001
+    assert len(result["mismatches"]) == 1000
+    assert result["records_truncated"] is True
+    assert len(result["records"]) == 100
