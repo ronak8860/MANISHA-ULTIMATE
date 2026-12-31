@@ -419,3 +419,79 @@ class MemoryStore:
             ensure_ascii=False,
             indent=2,
         )
+
+
+    def get_summary(self, *, scope=None, now=None):
+        """Return bounded aggregate memory counts without exposing memory content."""
+        if scope is not None and (not isinstance(scope, str) or not scope.strip()):
+            raise MemoryValidationError("Scope must be a non-empty string.")
+        if now is None:
+            cutoff = datetime.now(timezone.utc)
+        else:
+            try:
+                cutoff = self._parse_time(now)
+            except MemoryValidationError as exc:
+                raise MemoryValidationError(
+                    "Reference time must be a valid timezone-aware ISO date/time."
+                ) from exc
+        clauses, values = [], []
+        if scope is not None:
+            clauses.append("scope = ?")
+            values.append(scope.strip())
+        where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+        with self._connection() as connection:
+            rows = connection.execute(
+                "SELECT category,scope,expires_at FROM memories" + where,
+                values,
+            ).fetchall()
+        by_category, by_scope = {}, {}
+        expired = 0
+        for row in rows:
+            by_category[row["category"]] = by_category.get(row["category"], 0) + 1
+            by_scope[row["scope"]] = by_scope.get(row["scope"], 0) + 1
+            if self._is_expired(row["expires_at"], cutoff):
+                expired += 1
+        total = len(rows)
+        return {
+            "total": total,
+            "active": total - expired,
+            "expired": expired,
+            "by_category": dict(sorted(by_category.items())),
+            "by_scope": dict(sorted(by_scope.items())),
+        }
+
+    def delete_many(self, memory_ids, *, scope=None):
+        """Atomically delete an explicit, bounded set of IDs, optionally scope-restricted."""
+        if (not isinstance(memory_ids, (list, tuple)) or not 1 <= len(memory_ids) <= 100
+                or any(isinstance(item, bool) or not isinstance(item, int) or item <= 0
+                       for item in memory_ids)
+                or len(set(memory_ids)) != len(memory_ids)):
+            raise MemoryValidationError(
+                "Memory IDs must be a unique list of 1–100 positive integers."
+            )
+        if scope is not None and (not isinstance(scope, str) or not scope.strip()):
+            raise MemoryValidationError("Scope must be a non-empty string.")
+        placeholders = ",".join("?" for _ in memory_ids)
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            if scope is None:
+                rows = connection.execute(
+                    f"SELECT id FROM memories WHERE id IN ({placeholders})",
+                    list(memory_ids),
+                ).fetchall()
+            else:
+                rows = connection.execute(
+                    f"SELECT id FROM memories WHERE id IN ({placeholders}) AND scope=?",
+                    [*memory_ids, scope.strip()],
+                ).fetchall()
+            found = {row["id"] for row in rows}
+            if scope is None and found != set(memory_ids):
+                raise MemoryValidationError("One or more requested memory IDs were not found.")
+            deleted = [memory_id for memory_id in memory_ids if memory_id in found]
+            if deleted:
+                delete_placeholders = ",".join("?" for _ in deleted)
+                connection.execute(
+                    f"DELETE FROM memories WHERE id IN ({delete_placeholders})",
+                    deleted,
+                )
+        return deleted
