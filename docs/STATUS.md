@@ -452,3 +452,6 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 
 
 - Follow-up hardening: reconciliation report strings are emitted as literal text, preventing source values that resemble formulas from executing. Consolidation preserves native date/value types and distinguishes stored formula cells from literal formula-like text. Added regression coverage for both cases. The full Excel batch test file now contains 38 test functions; none of the new cases has been executed in this session.
+
+
+- Consolidation memory bound tightened to 500,000 analyzed data cells (while retaining the 100,000 combined-row and 512-column caps); the read-only profiler retains its independent 2,000,000-cell limit.
