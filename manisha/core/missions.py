@@ -696,12 +696,20 @@ class MissionStore:
         return result
 
     @_synchronized
-    def record_step_interrupted(self, mission_id, step_id):
+    def record_step_interrupted(self, mission_id, step_id, *, worker_id=None):
         """Persist an uncertain in-flight outcome; never silently retry it."""
         _validate_mission_id(mission_id)
         _validate_step_id(step_id)
         self.db.execute("BEGIN IMMEDIATE")
         try:
+            if worker_id is not None:
+                mission = self.db.execute(
+                    "SELECT status,worker_id FROM missions WHERE id=?", (mission_id,)
+                ).fetchone()
+                if mission is None:
+                    raise KeyError(mission_id)
+                if mission["status"] != "RUNNING" or mission["worker_id"] != worker_id:
+                    raise InvalidMissionTransition("Worker does not own the running mission.")
             row = self.db.execute(
                 "SELECT status FROM mission_step_runs WHERE mission_id=? AND step_id=?",
                 (mission_id, step_id),
@@ -837,17 +845,21 @@ class MissionStore:
             raise
 
     @_synchronized
-    def record_step_started(self, mission_id, step_id):
+    def record_step_started(self, mission_id, step_id, *, worker_id=None):
         _validate_mission_id(mission_id)
         _validate_step_id(step_id)
         self.db.execute("BEGIN IMMEDIATE")
         try:
             mission = self.db.execute(
-                "SELECT status,cancel_requested FROM missions WHERE id=?",
+                "SELECT status,cancel_requested,worker_id FROM missions WHERE id=?",
                 (mission_id,),
             ).fetchone()
             if mission is None:
                 raise KeyError(mission_id)
+            if worker_id is not None and (
+                mission["status"] != "RUNNING" or mission["worker_id"] != worker_id
+            ):
+                raise InvalidMissionTransition("Worker does not own the running mission.")
             if mission["status"] != "RUNNING":
                 raise InvalidMissionTransition(
                     "Mission steps can start only while the mission is RUNNING."
@@ -905,7 +917,7 @@ class MissionStore:
             raise
 
     @_synchronized
-    def record_step_finished(self, mission_id, step_id, *, result=None, error=None):
+    def record_step_finished(self, mission_id, step_id, *, result=None, error=None, worker_id=None):
         _validate_mission_id(mission_id)
         _validate_step_id(step_id)
         if (result is None) == (error is None):
@@ -922,6 +934,14 @@ class MissionStore:
         status = "COMPLETED" if error is None else "FAILED"
         self.db.execute("BEGIN IMMEDIATE")
         try:
+            if worker_id is not None:
+                mission = self.db.execute(
+                    "SELECT status,worker_id FROM missions WHERE id=?", (mission_id,)
+                ).fetchone()
+                if mission is None:
+                    raise KeyError(mission_id)
+                if mission["status"] != "RUNNING" or mission["worker_id"] != worker_id:
+                    raise InvalidMissionTransition("Worker does not own the running mission.")
             row = self.db.execute(
                 "SELECT status FROM mission_step_runs WHERE mission_id=? AND step_id=?",
                 (mission_id, step_id),
@@ -945,7 +965,7 @@ class MissionStore:
             raise
 
     @_synchronized
-    def update_progress(self, mission_id, progress, detail=None):
+    def update_progress(self, mission_id, progress, detail=None, *, worker_id=None):
         _validate_mission_id(mission_id)
         if isinstance(progress, bool) or not isinstance(progress, int) or not 0 <= progress <= 100:
             raise ValueError("Mission progress must be an integer from 0 to 100.")
@@ -954,10 +974,14 @@ class MissionStore:
         self.db.execute("BEGIN IMMEDIATE")
         try:
             row = self.db.execute(
-                "SELECT status FROM missions WHERE id=?", (mission_id,)
+                "SELECT status,worker_id FROM missions WHERE id=?", (mission_id,)
             ).fetchone()
             if row is None:
                 raise KeyError(mission_id)
+            if worker_id is not None and (
+                row["status"] != "RUNNING" or row["worker_id"] != worker_id
+            ):
+                raise InvalidMissionTransition("Worker does not own the running mission.")
             if row["status"] != "RUNNING":
                 raise InvalidMissionTransition(
                     "Mission progress can only change while the mission is RUNNING."
@@ -977,7 +1001,7 @@ class MissionStore:
         return self.get(mission_id)
 
     @_synchronized
-    def transition(self, mission_id, new_status, expected_status=None, reason=None):
+    def transition(self, mission_id, new_status, expected_status=None, reason=None, *, expected_worker_id=None):
         _validate_mission_id(mission_id)
         if not isinstance(new_status, str) or new_status not in MISSION_STATES:
             raise InvalidMissionTransition(f"Unknown mission status: {new_status}")
@@ -995,6 +1019,9 @@ class MissionStore:
             if row is None:
                 raise KeyError(mission_id)
             current = row["status"]
+            if (expected_worker_id is not None and current == "RUNNING"
+                    and row["worker_id"] != expected_worker_id):
+                raise InvalidMissionTransition("Worker does not own the running mission.")
             if expected_status is not None and current != expected_status:
                 raise InvalidMissionTransition(
                     f"Mission is {current}; expected status {expected_status}."
