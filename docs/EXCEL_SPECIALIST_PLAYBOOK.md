@@ -135,3 +135,10 @@ Example warehouse reconciliation:
 - Confirm output reopens and contains expected sheets/ranges.
 - List limitations: unsupported format/features, truncated details, unverified pivots/charts/macros or missing application dependencies.
 - Never promise zero errors. Deliver evidence, validation results and an exception list.
+
+## 11. Professional report formatting
+
+- Use `excel.format_report_copy` after inspecting the workbook and confirming the exact sheet/header row.
+- Creates a separate output copy, applies a consistent readable header style, optional freeze panes, optional AutoFilter and bounded automatic column widths.
+- AutoFilter requires unique, non-empty header labels. If headers are blank/duplicated, report the issue and ask whether the user wants a corrected header mapping; never silently rename columns.
+- Existing output files and source paths are never overwritten. The operation is presentation-only and does not recalculate formulas or create native PivotTables.
