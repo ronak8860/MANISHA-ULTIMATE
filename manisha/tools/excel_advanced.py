@@ -451,7 +451,7 @@ class ExcelBatchTools:
     @staticmethod
     def consolidate_workbooks(
         sources, sheet, *, key_column=None, max_rows=_DEFAULT_MAX_ROWS,
-        max_cells=2_000_000,
+        max_cells=500_000,
     ):
         """Append matching worksheet schemas from up to six files into a new workbook."""
         from openpyxl import Workbook
@@ -464,8 +464,8 @@ class ExcelBatchTools:
                 or not 1 <= max_rows <= _DEFAULT_MAX_ROWS):
             raise ValueError("The row limit must be between 1 and 100000.")
         if (isinstance(max_cells, bool) or not isinstance(max_cells, int)
-                or not 1 <= max_cells <= 2_000_000):
-            raise ValueError("The cell limit must be between 1 and 2000000.")
+                or not 1 <= max_cells <= 500_000):
+            raise ValueError("The cell limit must be between 1 and 500000.")
         if key_column is not None and (
             not isinstance(key_column, str) or not key_column.strip()
         ):
