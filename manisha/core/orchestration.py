@@ -698,6 +698,23 @@ def register_mission_tools(tool_registry, mission_store, permission_context=None
         handler=mission_recovery_status,
     )
 
+    def mission_worker_status(payload):
+        return mission_store.get_worker_status(
+            payload["mission_id"],
+            stale_after_seconds=payload.get("stale_after_seconds", 30),
+        )
+
+    tool_registry.register(
+        name="mission.worker_status",
+        description="Read worker identity and heartbeat age. A stale heartbeat is diagnostic only and never reclaims or replays work.",
+        input_schema={"type": "object", "properties": {
+            "mission_id": {"type": "integer"},
+            "stale_after_seconds": {"type": "integer"},
+        }, "required": ["mission_id"], "additionalProperties": False},
+        action={"kind": "read", "scope": "local", "reversible": True},
+        handler=mission_worker_status,
+    )
+
     def mission_snapshot(payload):
         return mission_store.get_execution_snapshot(
             payload["mission_id"], event_limit=payload.get("event_limit", 20),
