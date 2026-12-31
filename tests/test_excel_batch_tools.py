@@ -331,3 +331,55 @@ def test_batch_formula_write_rolls_back_when_one_workbook_is_missing_sheet(tmp_p
 
     assert not (tmp_path / "first_MANISHA.xlsx").exists()
     assert first.exists() and second.exists()
+
+
+
+def test_profile_workbooks_reports_column_quality_metrics_and_formula_counts(tmp_path):
+    from openpyxl import load_workbook
+    source = make_workbook(
+        tmp_path / "profile.xlsx",
+        [["Order ID", "Qty", "Status", "Date"],
+         ["00012", 4, " Ready ", date(2026, 12, 30)],
+         ["00013", None, "Ready", date(2026, 12, 31)],
+         ["00013", 0, "#N/A", None],
+         [None, None, None, None]],
+    )
+    workbook = load_workbook(source)
+    workbook["Orders"]["E2"] = "=B2*2"
+    workbook["Orders"]["E3"] = "#DIV/0!"
+    workbook.save(source)
+
+    result = ExcelBatchTools.profile_workbooks([source])
+
+    assert result["file_count"] == 1
+    sheet = result["workbooks"][0]["sheets"][0]
+    assert sheet["data_row_count"] == 3
+    assert sheet["blank_row_count"] == 1
+    assert sheet["duplicate_row_count"] == 1
+    assert sheet["formula_count"] == 1
+    assert sheet["error_cell_count"] == 1
+    columns = {item["header"]: item for item in sheet["columns"]}
+    assert columns["Order ID"]["leading_zero_text_count"] == 3
+    assert columns["Qty"]["numeric_sum"] == 4
+    assert columns["Status"]["outer_whitespace_count"] == 1
+    assert result["read_only"] is True
+
+
+def test_profile_workbooks_supports_six_files_and_bounds_rows(tmp_path):
+    paths = [
+        make_workbook(tmp_path / f"profile-{index}.xlsx", [["ID", "Qty"], ["A1", index]])
+        for index in range(6)
+    ]
+    result = ExcelBatchTools.profile_workbooks(paths)
+    assert result["file_count"] == 6
+    assert all(item["sheets"][0]["data_row_count"] == 1 for item in result["workbooks"])
+    with pytest.raises(ValueError, match="row limit"):
+        ExcelBatchTools.profile_workbooks([paths[0]], max_rows=1)
+
+
+def test_profile_workbooks_rejects_invalid_limits_and_blank_headers(tmp_path):
+    source = make_workbook(tmp_path / "bad.xlsx", [["ID", None], ["A1", 2]])
+    with pytest.raises(ValueError, match="row limit"):
+        ExcelBatchTools.profile_workbooks([source], max_rows=0)
+    with pytest.raises(ValueError, match="blank column header"):
+        ExcelBatchTools.profile_workbooks([source])
