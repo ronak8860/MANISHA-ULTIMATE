@@ -447,3 +447,42 @@ def test_mission_cancel_tool_accepts_explicit_exact_mission_id(tmp_path):
     assert result["status"] == "success"
     assert store.get(mission_id)["status"] == "CANCELLED"
 
+
+
+def test_cancel_request_atomically_prevents_a_new_step_from_starting(tmp_path):
+    store = MissionStore(tmp_path / "cancel-step-race.sqlite")
+    plan = {"steps": [{"id": "only", "title": "Only", "specialist": "research",
+                       "capability": "research.lookup", "input": {}}]}
+    mission_id = store.create("Cancel before step claim", plan=plan)
+    store.initialize_step_runs(mission_id, plan["steps"])
+    assert store.claim_for_run(mission_id) is True
+    assert store.request_cancel(mission_id) is True
+    assert store.record_step_started(mission_id, "only") is None
+    assert store.finalize_cancellation(mission_id)["status"] == "CANCELLED"
+    assert store.list_step_runs(mission_id)[0]["status"] == "PENDING"
+
+
+def test_mission_store_migrates_existing_database_for_cancel_flag(tmp_path):
+    import sqlite3
+
+    database = tmp_path / "legacy-cancel.sqlite"
+    connection = sqlite3.connect(database)
+    connection.execute("""
+        CREATE TABLE missions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL, status TEXT NOT NULL, plan_json TEXT,
+            detail TEXT, progress INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+        )
+    """)
+    connection.commit()
+    connection.close()
+
+    store = MissionStore(database)
+    columns = {
+        row["name"] for row in store.db.execute("PRAGMA table_info(missions)")
+    }
+    assert "cancel_requested" in columns
+    mission_id = store.create("Migrated mission")
+    assert store.is_cancel_requested(mission_id) is False
+
