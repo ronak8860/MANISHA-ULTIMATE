@@ -263,3 +263,17 @@ def test_ageing_rto_aggregates_cover_rows_beyond_detail_sample(tmp_path):
     bucket = next(item for item in result["aging_buckets"] if item["bucket"] == "0-2")
     assert bucket["count"] == 1003
     assert bucket["rto_count"] == 1003
+
+
+
+def test_invalid_date_sequence_is_flagged_even_when_age_is_positive(tmp_path):
+    path = make_shipments(tmp_path / "sequence.xlsx", [
+        ["O1", "A1", "X", date(2026, 12, 20), date(2026, 12, 19),
+         date(2026, 12, 21), None, "In Transit"],
+    ])
+
+    result = analyze(path)
+
+    assert result["invalid_date_count"] == 1
+    assert result["records"][0]["date_exception"] is True
+    assert result["records"][0]["sla_status"] == "UNKNOWN"
