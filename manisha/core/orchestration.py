@@ -356,6 +356,53 @@ class MissionRunner:
         return self.store.reset_interrupted_step(mission_id, step_id)
 
 
+class MissionScheduler:
+    """Process a bounded batch of queued missions whose scheduled time has arrived.
+
+    The host application must invoke run_due periodically; this class deliberately
+    does not create an unmanaged background thread or bypass application lifecycle.
+    """
+
+    def __init__(self, mission_store, runner):
+        self.store = mission_store
+        self.runner = runner
+
+    def run_due(self, *, limit=10, should_stop=None):
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 20:
+            raise ValueError("Mission scheduler batch limit must be between 1 and 20.")
+        if should_stop is not None and not callable(should_stop):
+            raise ValueError("Mission scheduler stop guard must be callable.")
+        stop_guard = should_stop if should_stop is not None else (lambda: False)
+        try:
+            if bool(stop_guard()):
+                return {"status": "PAUSED", "processed": 0, "results": []}
+        except Exception:
+            return {"status": "PAUSED", "processed": 0, "results": []}
+
+        due = self.store.list_due_missions(limit=limit)
+        results = []
+        for mission in due:
+            try:
+                if bool(stop_guard()):
+                    break
+            except Exception:
+                break
+            result = self.runner.run(mission["id"], should_stop=stop_guard)
+            results.append({
+                "mission_id": mission["id"],
+                "status": result.get("status", "UNKNOWN"),
+            })
+        if not results and not due:
+            status = "IDLE"
+        elif len(results) < len(due):
+            status = "PAUSED"
+        elif all(item["status"] == "COMPLETED" for item in results):
+            status = "COMPLETED"
+        else:
+            status = "PARTIAL"
+        return {"status": status, "processed": len(results), "results": results}
+
+
 def register_mission_tools(tool_registry, mission_store, permission_context=None, user_request=""):
     """Expose mission planning/execution through the existing guarded tool registry."""
     permission_context = permission_context or (lambda: {})
@@ -407,6 +454,29 @@ def register_mission_tools(tool_registry, mission_store, permission_context=None
         handler=lambda payload: {
             "missions": mission_store.list_due_missions(limit=100)
         },
+    )
+
+    def run_due_missions(payload):
+        def scheduler_should_stop():
+            context = dict(permission_context() or {})
+            return (
+                context.get("emergency_stopped") is True
+                or context.get("task_active") is False
+            )
+        scheduler = MissionScheduler(mission_store, runner)
+        return scheduler.run_due(
+            limit=payload.get("limit", 10),
+            should_stop=scheduler_should_stop,
+        )
+
+    tool_registry.register(
+        name="mission.run_due",
+        description="Process up to 20 queued missions whose scheduled time has arrived, using the normal permission and Emergency Stop checks. This is a bounded scheduler tick, not a persistent background service.",
+        input_schema={"type": "object", "properties": {
+            "limit": {"type": "integer"},
+        }, "additionalProperties": False},
+        action={"kind": "write", "scope": "local", "reversible": True},
+        handler=run_due_missions,
     )
 
     def retry_interrupted_step(payload):
