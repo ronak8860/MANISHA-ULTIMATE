@@ -298,14 +298,26 @@ class MissionRunner:
                 "reason": "An interrupted step has an uncertain outcome. Review it and explicitly request retry before continuing.",
                 "mission": self.store.get(mission_id),
             }
-        status = self.store.get(mission_id)["status"]
-        if status == "QUEUED":
-            self.store.transition(mission_id, "PLANNED")
-            status = "PLANNED"
-        if status in {"PLANNED", "BLOCKED", "PAUSED"}:
-            self.store.transition(mission_id, "RUNNING")
-        elif status != "RUNNING":
-            raise MissionPlanError(f"Mission in {status} state cannot be run.")
+        if not self.store.claim_for_run(mission_id):
+            current = self.store.get(mission_id)
+            if current["status"] == "QUEUED" and not self.store.is_due(mission_id):
+                return {
+                    "status": "SCHEDULED",
+                    "scheduled_at": current.get("scheduled_at"),
+                    "reason": "Mission is queued for a future time and was not started early.",
+                    "mission": current,
+                }
+            if current["status"] == "PAUSED":
+                return {
+                    "status": "PAUSED",
+                    "reason": "Mission could not be claimed because recovery review is still required.",
+                    "mission": current,
+                }
+            return {
+                "status": "ALREADY_RUNNING",
+                "reason": "Another runner claimed this mission, or it is no longer eligible; no duplicate work was dispatched.",
+                "mission": current,
+            }
         total = len(steps)
         try:
             for step in steps:
