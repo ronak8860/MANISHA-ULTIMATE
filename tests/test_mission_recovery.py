@@ -394,3 +394,56 @@ def test_cancel_does_not_auto_retry_interrupted_side_effect(tmp_path):
     assert store.get(mission_id)["status"] == "CANCELLED"
     assert store.list_step_runs(mission_id)[0]["status"] == "INTERRUPTED"
 
+
+
+def test_mission_cancel_tool_requires_explicit_intent_and_exact_id(tmp_path):
+    store = MissionStore(tmp_path / "cancel-tool.sqlite")
+    mission_id = store.create("Cancel explicitly")
+    registry = ToolRegistry()
+    register_mission_tools(registry, store, user_request="Please continue the work.")
+    with pytest.raises(MissionPlanError, match="explicitly request"):
+        registry.call("mission.cancel", {"mission_id": mission_id}, autonomy_level=2)
+    assert store.get(mission_id)["status"] == "QUEUED"
+
+
+@pytest.mark.parametrize("request", [
+    "Do not cancel mission 1.",
+    "Never cancel mission 1.",
+    "Avoid cancelling mission 1.",
+    "Without cancellation, leave mission 1 queued.",
+])
+def test_mission_cancel_tool_rejects_negated_intent(tmp_path, request):
+    store = MissionStore(tmp_path / "cancel-tool-negated.sqlite")
+    mission_id = store.create("Do not cancel")
+    registry = ToolRegistry()
+    register_mission_tools(registry, store, user_request=request)
+    with pytest.raises(MissionPlanError, match="does not authorize"):
+        registry.call("mission.cancel", {"mission_id": mission_id}, autonomy_level=2)
+    assert store.get(mission_id)["status"] == "QUEUED"
+
+
+def test_mission_cancel_tool_requires_exact_mission_id(tmp_path):
+    store = MissionStore(tmp_path / "cancel-tool-id.sqlite")
+    mission_id = store.create("Exact cancellation")
+    registry = ToolRegistry()
+    register_mission_tools(
+        registry, store, user_request=f"Cancel mission {mission_id}abc."
+    )
+    with pytest.raises(MissionPlanError, match="exact mission ID"):
+        registry.call("mission.cancel", {"mission_id": mission_id}, autonomy_level=2)
+    assert store.get(mission_id)["status"] == "QUEUED"
+
+
+def test_mission_cancel_tool_accepts_explicit_exact_mission_id(tmp_path):
+    store = MissionStore(tmp_path / "cancel-tool-accept.sqlite")
+    mission_id = store.create("Cancel requested")
+    registry = ToolRegistry()
+    register_mission_tools(
+        registry, store, user_request=f"Please cancel mission {mission_id}."
+    )
+    result = registry.call(
+        "mission.cancel", {"mission_id": mission_id}, autonomy_level=2
+    )
+    assert result["status"] == "success"
+    assert store.get(mission_id)["status"] == "CANCELLED"
+
