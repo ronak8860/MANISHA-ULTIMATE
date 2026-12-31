@@ -283,3 +283,13 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Bulk deletion runs inside one SQLite transaction. Inputs are validated before database mutation; duplicate, boolean, non-positive, oversized and malformed ID collections are rejected.
 - Added regression coverage for scope isolation, atomic missing-ID rejection, empty scoped matches, aggregate expiry/category/scope counts and invalid arguments. These tests are committed but have not yet executed in this session.
 - This adds storage APIs only; no new autonomous deletion, scheduled purge or user-facing destructive tool was enabled. PR #27 remains Draft and unmerged.
+
+
+## Atomic mission dispatch claim — 2026-12-31
+
+- Added a SQLite BEGIN IMMEDIATE claim operation so concurrent MissionRunner instances, including instances using separate store connections, cannot both claim and dispatch the same mission.
+- Claiming checks the current persisted mission state and scheduled due time inside the transaction. A future queued mission remains queued; a running or terminal mission cannot be claimed again.
+- A paused mission cannot be claimed while any step remains RUNNING or INTERRUPTED. Existing explicit recovery and retry review requirements remain in force.
+- MissionRunner now requires the atomic claim before dispatching any specialist work and returns a safe non-dispatch outcome when another runner wins the claim.
+- Added regression tests for competing store connections and two runner instances synchronized at the claim boundary. These tests are committed but have not executed because the latest GitHub Actions job failed before runner assignment and reported no workflow steps.
+- This is a durable single-mission claim foundation, not parallel step execution, distributed lease expiry, or proof against a process that is forcibly terminated mid-side-effect. Exact-head Windows CI and device verification remain release gates.
