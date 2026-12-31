@@ -753,7 +753,12 @@ class App:
             request_history.insert(0, {
                 "role": "system",
                 "content": (
-                    "The selected Excel workbook is available through registered Excel tools. "
+                    "The selected Excel workbook(s) are available through registered Excel tools. "
+                    "When multiple workbooks are selected, use excel.batch_workbook_info to inspect "
+                    "their sheets and excel.compare_workbooks for read-only reconciliation. Ask for "
+                    "the exact common worksheet, key column and comparison columns if any are unclear. "
+                    "Never assume unrelated files share a schema. Compare by exact headers and report "
+                    "missing keys, duplicates, blank keys and mismatches separately. "
                     "For formula writes, never guess a destination: the user must explicitly "
                     "name the exact worksheet and destination cell or range. If missing, ask "
                     "one concise question before calling a write tool. Use excel.put_formula "
