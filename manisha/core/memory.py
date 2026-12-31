@@ -268,7 +268,7 @@ class MemoryStore:
         return visible[:limit]
 
 
-    def relevant_context(self, query, *, limit=6, max_chars=4000, now=None):
+    def relevant_context(self, query, *, limit=6, max_chars=4000, now=None, categories=None):
         """Return bounded, multilingual, confidence-aware global/MANISHA context."""
         self._validate_limit(limit)
         if not isinstance(max_chars, int) or isinstance(max_chars, bool) or not 256 <= max_chars <= 12000:
@@ -277,6 +277,21 @@ class MemoryStore:
             raise MemoryValidationError("Memory context query must be text of at most 4000 characters.")
         if not query.strip():
             return ""
+        if categories is not None:
+            if not isinstance(categories, (list, tuple, set, frozenset)):
+                raise MemoryValidationError(
+                    "Memory category filter must be a collection of supported categories."
+                )
+            if any(not isinstance(category, str) or category not in MEMORY_CATEGORIES
+                   for category in categories):
+                raise MemoryValidationError(
+                    "Memory category filter contains an unsupported category."
+                )
+            selected_categories = set(categories)
+            if not selected_categories:
+                return ""
+        else:
+            selected_categories = None
         stop_words = {
             "the", "and", "for", "with", "from", "this", "that", "what",
             "when", "where", "which", "please", "make", "create", "help",
@@ -322,6 +337,8 @@ class MemoryStore:
         normalized_query = " ".join(query.casefold().split())
         for row in rows:
             item = self._record(row)
+            if selected_categories is not None and item["category"] not in selected_categories:
+                continue
             if self._is_expired(item["expires_at"], reference_time):
                 continue
             content = item["content"].casefold()
