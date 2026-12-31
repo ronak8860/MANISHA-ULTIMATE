@@ -145,6 +145,10 @@ class MissionStore:
         columns = {row["name"] for row in self.db.execute("PRAGMA table_info(missions)")}
         if "scheduled_at" not in columns:
             self.db.execute("ALTER TABLE missions ADD COLUMN scheduled_at TEXT")
+        if "cancel_requested" not in columns:
+            self.db.execute(
+                "ALTER TABLE missions ADD COLUMN cancel_requested INTEGER NOT NULL DEFAULT 0"
+            )
         self.db.execute(
             "CREATE INDEX IF NOT EXISTS idx_missions_status_scheduled "
             "ON missions(status, scheduled_at, id)"
@@ -1079,6 +1083,110 @@ class MissionStore:
         except Exception:
             self.db.rollback()
             raise
+
+
+    @_synchronized
+    def is_cancel_requested(self, mission_id):
+        _validate_mission_id(mission_id)
+        row = self.db.execute(
+            "SELECT cancel_requested FROM missions WHERE id=?", (mission_id,)
+        ).fetchone()
+        if row is None:
+            raise KeyError(mission_id)
+        return bool(row["cancel_requested"])
+
+    @_synchronized
+    def request_cancel(self, mission_id):
+        """Request graceful cancellation; an in-flight specialist is never killed mid-call."""
+        _validate_mission_id(mission_id)
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            row = self.db.execute(
+                "SELECT status,cancel_requested FROM missions WHERE id=?",
+                (mission_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError(mission_id)
+            current = row["status"]
+            if current in {"COMPLETED", "CANCELLED"} or row["cancel_requested"]:
+                self.db.commit()
+                return False
+            now = _now()
+            if current == "RUNNING":
+                self.db.execute(
+                    "UPDATE missions SET cancel_requested=1,updated_at=? WHERE id=?",
+                    (now, mission_id),
+                )
+                self._record_event(
+                    mission_id, "cancellation_requested", from_status=current,
+                    to_status=current, detail="Graceful cancellation requested",
+                )
+            elif current in {
+                "QUEUED", "PLANNED", "AWAITING_APPROVAL", "PAUSED", "BLOCKED", "FAILED"
+            }:
+                if "CANCELLED" not in _ALLOWED_TRANSITIONS[current]:
+                    self.db.commit()
+                    return False
+                self.db.execute(
+                    "UPDATE missions SET status='CANCELLED',cancel_requested=1,updated_at=? "
+                    "WHERE id=?",
+                    (now, mission_id),
+                )
+                self._record_event(
+                    mission_id, "status_changed", from_status=current,
+                    to_status="CANCELLED", detail="Mission cancelled before execution resumed",
+                )
+            else:
+                self.db.commit()
+                return False
+            self.db.commit()
+            return True
+        except Exception:
+            self.db.rollback()
+            raise
+
+    @_synchronized
+    def finalize_cancellation(self, mission_id, *, reason="Mission cancelled at a safe step boundary."):
+        _validate_mission_id(mission_id)
+        if not isinstance(reason, str) or not reason.strip() or len(reason) > 1000:
+            raise ValueError("Cancellation reason must be non-empty text up to 1000 characters.")
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            row = self.db.execute(
+                "SELECT status,cancel_requested FROM missions WHERE id=?",
+                (mission_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError(mission_id)
+            if row["status"] == "CANCELLED":
+                self.db.commit()
+                return self.get(mission_id)
+            if row["status"] != "RUNNING" or not row["cancel_requested"]:
+                raise InvalidMissionTransition(
+                    "Mission cancellation must be requested while the mission is running."
+                )
+            unresolved = self.db.execute(
+                "SELECT COUNT(*) FROM mission_step_runs WHERE mission_id=? AND status='RUNNING'",
+                (mission_id,),
+            ).fetchone()[0]
+            if unresolved:
+                raise InvalidMissionTransition(
+                    "Mission cannot be cancelled while a step is still marked RUNNING."
+                )
+            clean_reason = reason.strip()
+            self.db.execute(
+                "UPDATE missions SET status='CANCELLED',updated_at=?,detail=? WHERE id=?",
+                ( _now(), clean_reason, mission_id),
+            )
+            self._record_event(
+                mission_id, "status_changed", from_status="RUNNING",
+                to_status="CANCELLED", detail=clean_reason,
+            )
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+        return self.get(mission_id)
 
     @_synchronized
     def close(self):
