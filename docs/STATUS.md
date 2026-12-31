@@ -5,7 +5,7 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 | Area | Status | Notes |
 |---|---|---|
 | Windows desktop GUI | IMPLEMENTED | Tkinter control center; Windows runtime smoke test still required. |
-| Local task store and Mission Control | PARTIALLY IMPLEMENTED | SQLite mission state, validated transitions, persisted progress, append-only activity events, legacy DB migration, manual UI controls, and a tested sequential mission runner; Mission Tracker now displays persisted step attempts/results alongside activity history. |
+| Local task store and Mission Control | PARTIALLY IMPLEMENTED | SQLite mission state, validated transitions, persisted progress, append-only activity events, legacy DB migration, manual UI controls, sequential mission runner, cursor-paginated safe audit metadata, aggregate step summaries and bounded execution snapshots; exact-head CI pending. |
 | AI chat and provider routing | NEEDS CONFIGURATION | OpenAI-compatible provider support; user must configure a provider and key locally. Free-tier availability is provider-dependent. |
 | Tool calling | IMPLEMENTED / HARDENED — EXACT-HEAD CI PENDING | Typed tool registry, strict action metadata and schema validation, finite numeric checks, JSON-only payloads, 50,000-character field cap, 256 KiB total payload cap, nesting/node/object/array bounds, strict enum typing and detached handler payload copies. Regression tests added; exact-head execution remains pending. |
 | Full Control Mode | IMPLEMENTED / WINDOWS TEST PENDING | Single task-scoped Full Control path permits ordinary local and external task actions without repeated approval; payment/password/credential tasks remain blocked, as do arbitrary code execution and disabling security controls. Emergency Stop and active-task scope remain mandatory. |
@@ -218,3 +218,13 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - A stable topological sort preserves original order among steps that are ready at the same time, keeping sequential execution deterministic.
 - Unknown dependencies, self-dependencies, duplicate edges, malformed IDs and cycles are rejected before any step is dispatched.
 - Regression coverage includes forward references, dependency-order execution, diamond graphs, stable ordering, 100-step bounds and invalid graph cases. Exact-head CI must execute these tests before the behavior is considered verified.
+
+
+## Mission observability and audit pagination — 2026-12-31
+
+- Added cursor-based mission event pagination (1–200 events per page) with stable ID cursors, chronological ordering, and a bounded extra-row check for `has_more`.
+- Added aggregate step summaries for pending/running/completed/failed/interrupted states and total attempts; summaries never include step input or result payloads.
+- Added bounded execution snapshots that expose mission metadata, aggregate counts and safe event metadata while omitting the saved plan, step inputs, step results and event detail text.
+- Exposed read-only `mission.snapshot` and `mission.events` tools through the existing ToolRegistry permission boundary.
+- Added 21 focused regression test functions covering pagination, cursor boundaries, invalid inputs, safe-field allowlists, aggregate counts, snapshot limits and read-only tool behavior.
+- These changes are source/test additions only. They are not verified until exact-head CI actually executes the test suite and Windows packaging.
