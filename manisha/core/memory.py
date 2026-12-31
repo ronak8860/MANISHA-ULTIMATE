@@ -322,7 +322,7 @@ class MemoryStore:
         normalized_query = " ".join(query.casefold().split())
         for row in rows:
             item = self._record(row)
-            if self._is_expired(item["expires_at"], now):
+            if self._is_expired(item["expires_at"], reference_time):
                 continue
             content = item["content"].casefold()
             content_terms = set(_memory_tokens(content))
