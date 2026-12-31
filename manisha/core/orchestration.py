@@ -732,6 +732,38 @@ def register_mission_tools(tool_registry, mission_store, permission_context=None
         handler=recover_interrupted_mission,
     )
 
+    def cancel_mission(payload):
+        mission_id = payload["mission_id"]
+        if re.search(
+            r"\\b(?:do\\s+not|don't|dont|never|not|avoid|without)\\b.{0,48}\\b(cancel|cancellation|cancelled|cancelling)\\b",
+            user_request, re.IGNORECASE,
+        ):
+            raise MissionPlanError("The user's request does not authorize mission cancellation.")
+        if not re.search(
+            r"\\b(cancel|cancellation|cancelled|cancelling)\\b",
+            user_request, re.IGNORECASE,
+        ):
+            raise MissionPlanError("The user must explicitly request mission cancellation.")
+        if not _request_has_exact_identifier(user_request, mission_id):
+            raise MissionPlanError("The exact mission ID must be named in the user's cancellation request.")
+        accepted = mission_store.request_cancel(mission_id)
+        mission = mission_store.get(mission_id)
+        return {
+            "mission_id": mission_id,
+            "accepted": accepted,
+            "status": "CANCELLATION_REQUESTED" if accepted and mission["status"] == "RUNNING" else mission["status"],
+        }
+
+    tool_registry.register(
+        name="mission.cancel",
+        description="Cancel a mission only when the user explicitly requests cancellation and names its exact mission ID. Running work is cancelled gracefully at a safe step boundary; an in-flight specialist is not forcibly terminated.",
+        input_schema={"type": "object", "properties": {
+            "mission_id": {"type": "integer"},
+        }, "required": ["mission_id"], "additionalProperties": False},
+        action={"kind": "write", "scope": "local", "reversible": False},
+        handler=cancel_mission,
+    )
+
     def mission_should_stop():
         context = dict(permission_context() or {})
         return (
