@@ -34,3 +34,35 @@ def test_excel_workspace_registers_report_formatting_tool(tmp_path):
     assert formatted.auto_filter.ref == "A1:C2"
     assert formatted["A1"].font.bold is True
     assert load_workbook(source, data_only=False)["Orders"].freeze_panes is None
+
+
+def test_excel_workspace_registers_formula_audit_and_six_file_batch_tools(tmp_path):
+    from openpyxl import Workbook
+    sources = []
+    for index in range(2):
+        path = tmp_path / f"orders-{index}.xlsx"
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.title = "Orders"
+        sheet.append(["Order ID", "Qty"])
+        sheet.append([f"O-{index}", index + 1])
+        sheet["C2"] = "=B2*2"
+        workbook.save(path)
+        sources.append(str(path))
+
+    app = App.__new__(App)
+    app.active_workbooks = sources
+    app.active_workbook = sources[0]
+    registry = app._excel_tool_registry()
+    tools = {item["name"]: item for item in registry.describe()}
+
+    assert "excel.batch_format_reports" in tools
+    assert "excel.batch_clean_text" in tools
+    assert "excel.audit_formulas" in tools
+    assert tools["excel.batch_format_reports"]["action"]["kind"] == "write"
+    assert tools["excel.batch_clean_text"]["action"]["kind"] == "write"
+    assert tools["excel.audit_formulas"]["action"]["kind"] == "read"
+
+    audit = registry.call("excel.audit_formulas", {"sheet": "Orders"}, autonomy_level=1)
+    assert audit["status"] == "success"
+    assert audit["result"]["formula_count"] == 1
