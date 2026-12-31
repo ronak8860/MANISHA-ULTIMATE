@@ -203,7 +203,7 @@ Example warehouse reconciliation:
 - Use `excel.reconcile_fulfillment_flow` with three distinct workbook indices selected from the Excel workspace (3–6 workbooks may be selected; defaults are indices 0, 1 and 2).
 - The Orders workbook must have a unique Order ID and ordered quantity; Dispatch must have the matching Order ID, AWB, dispatched quantity and dispatch status; Delivery must have the AWB, delivered quantity and delivery status.
 - Joins are explicit: Orders → Dispatch by Order ID; Dispatch → Delivery by AWB. Column headers and worksheet names are exact and supplied by the user or confirmed from workbook inspection.
-- Reports pending dispatch, cancelled/failed dispatch exceptions, in-transit/not-delivered, delivered, delivery exceptions, dispatch quantity variance, delivery quantity variance, duplicate keys, blank keys and invalid quantities. Tolerance defaults to zero and must be finite/non-negative.
+- Reports pending dispatch, cancelled/failed dispatch exceptions, in-transit/not-delivered, delivered, delivery exceptions, dispatch quantity variance, delivery quantity variance, duplicate keys, blank keys and invalid quantities. Dispatch statuses cancelled/canceled, void, failed or rejected are not counted as dispatched or delivered. Tolerance defaults to zero and must be finite/non-negative.
 - Duplicate Order IDs, dispatch Order IDs, dispatch AWBs and delivery AWBs are excluded from joins and surfaced as data exceptions. Blank dispatch AWBs are also data exceptions. Formula quantities, text, blanks, booleans, negative values and non-finite values are never recalculated/coerced.
 - Read-only and bounded: at most 100,000 data rows and 512 columns per source; at most 1,000 detail records are returned, with aggregate counts retained.
 - Grain assumption is one row per order in Orders and Dispatch, and one row per AWB in Delivery. Aggregate split shipments and multi-line orders to the same order/shipment grain before using this audit. No source workbook is modified and no carrier/Uniware status is fetched live.
@@ -213,6 +213,6 @@ Example warehouse reconciliation:
 
 - Use `excel.export_fulfillment_mis_report` after selecting the three role workbooks and confirming their exact worksheet/header names.
 - Creates a new `*_Fulfillment_MIS.xlsx` beside the Orders workbook with Summary, Order Details and Data Quality sheets.
-- Summary contains complete aggregate counts; Order Details contains up to 1,000 bounded row-level records and clearly marks when detail output is truncated.
+- Summary contains complete aggregate counts, including cancelled/failed dispatch exceptions; Order Details contains up to 1,000 bounded row-level records and clearly marks when detail output is truncated.
 - Data Quality summarizes source row counts, duplicate keys/AWBs, blank keys/AWBs and invalid quantity counts for each stage. The report uses literal text cells for source strings so formula-like Order IDs/AWBs are not executed as formulas.
 - Output names are collision-safe and created exclusively; an existing report or source workbook is never overwritten. The source workbooks remain unchanged.
