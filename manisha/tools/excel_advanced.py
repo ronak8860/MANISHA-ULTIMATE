@@ -527,6 +527,7 @@ class ExcelBatchTools:
                     if analyzed_cells > max_cells:
                         raise ValueError(f"Combined workbook exceeds the {max_cells} cell limit.")
                     values.extend([None] * (len(headers) - len(values)))
+                    source_types.extend(["n"] * (len(headers) - len(source_types)))
                     if key_index is not None:
                         key = _json_value(values[key_index])
                         if key is None or (isinstance(key, str) and not key.strip()):
@@ -543,7 +544,7 @@ class ExcelBatchTools:
                                     })
                             else:
                                 seen_keys.add(key)
-                    all_rows.append([*[_json_value(value) for value in values], display_name])
+                    all_rows.append((values, source_types, display_name))
                 row_counts.append({"file_name": display_name, "rows": file_row_count})
             finally:
                 workbook.close()
@@ -563,8 +564,13 @@ class ExcelBatchTools:
         data = workbook.active
         data.title = "Consolidated Data"
         data.append([*canonical_headers, "Source Workbook"])
-        for row in all_rows:
-            data.append(row)
+        for output_row, (values, source_types, display_name) in enumerate(all_rows, start=2):
+            for column_index, (value, source_type) in enumerate(zip(values, source_types), start=1):
+                cell = data.cell(output_row, column_index, _json_value(value))
+                # Preserve literal strings that resemble formulas/errors as text.
+                if isinstance(value, str) and source_type != "f":
+                    cell.data_type = "s"
+            data.cell(output_row, len(canonical_headers) + 1, display_name)
 
         summary = workbook.create_sheet("Summary")
         summary.append(["Metric", "Value"])
