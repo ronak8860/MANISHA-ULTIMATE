@@ -304,3 +304,17 @@ def test_date_parser_does_not_accept_valid_prefix_with_trailing_garbage(tmp_path
 
     assert result["invalid_date_count"] == 1
     assert result["records"][0]["sla_status"] == "UNKNOWN"
+
+
+
+def test_future_order_and_delivery_dates_are_flagged_against_as_of_date(tmp_path):
+    path = make_shipments(tmp_path / "future_dates.xlsx", [
+        ["O1", "A1", "X", date(2027, 1, 1), date(2027, 1, 3),
+         date(2027, 1, 1), date(2027, 1, 2), "Delivered"],
+    ])
+
+    result = analyze(path, as_of_date="2026-12-31")
+
+    assert result["invalid_date_count"] == 1
+    assert result["records"][0]["date_exception"] is True
+    assert result["records"][0]["sla_status"] == "UNKNOWN"
