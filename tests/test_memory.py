@@ -293,7 +293,7 @@ def test_relevant_context_rejects_invalid_reference_time(tmp_path, now):
         store.relevant_context("MANISHA recovery", now=now)
 
 
-def test_relevant_context_uses_freshness_only_as_a_tie_breaker(tmp_path):
+def test_relevant_context_freshness_does_not_override_stronger_relevance(tmp_path):
     from datetime import datetime, timedelta, timezone
     import sqlite3
 
@@ -305,11 +305,11 @@ def test_relevant_context_uses_freshness_only_as_a_tie_breaker(tmp_path):
     with sqlite3.connect(database) as connection:
         connection.execute(
             "UPDATE memories SET created_at=? WHERE id=?",
-            ((now - timedelta(days=500)).isoformat(), weaker["id"]),
+            ((now - timedelta(days=1)).isoformat(), weaker["id"]),
         )
         connection.execute(
             "UPDATE memories SET created_at=? WHERE id=?",
-            ((now - timedelta(days=1)).isoformat(), stronger["id"]),
+            ((now - timedelta(days=500)).isoformat(), stronger["id"]),
         )
 
     context = store.relevant_context("MANISHA recovery", now=now)
