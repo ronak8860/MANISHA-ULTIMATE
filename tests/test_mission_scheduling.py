@@ -223,3 +223,37 @@ def test_scheduler_rejects_unbounded_batch_size(tmp_path):
     for limit in [0, 21, True, 1.5]:
         with pytest.raises(ValueError, match="batch limit"):
             scheduler.run_due(limit=limit)
+
+
+def test_queued_mission_cannot_be_promoted_before_its_scheduled_time(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    future = datetime.now(timezone.utc) + timedelta(days=1)
+    mission_id = store.create("Protect schedule boundary", scheduled_at=future.isoformat())
+
+    with pytest.raises(InvalidMissionTransition, match="scheduled"):
+        store.transition(mission_id, "PLANNED")
+
+    assert store.get(mission_id)["status"] == "QUEUED"
+
+
+def test_scheduler_tool_obeys_emergency_stop_context(tmp_path):
+    from manisha.core.orchestration import register_mission_tools
+    from manisha.core.tool_registry import ToolRegistry
+
+    store = MissionStore(tmp_path / "missions.sqlite")
+    plan = {"steps": [{
+        "id": "step", "title": "Step", "specialist": "research",
+        "capability": "research.lookup", "input": {},
+    }]}
+    mission_id = store.create("Emergency stop queued task", plan=plan)
+    registry = ToolRegistry()
+    register_mission_tools(
+        registry, store,
+        permission_context=lambda: {"emergency_stopped": True, "task_active": True},
+    )
+
+    result = registry.call("mission.run_due", {"limit": 5}, autonomy_level=2)
+
+    assert result["status"] == "success"
+    assert result["result"]["status"] == "PAUSED"
+    assert store.get(mission_id)["status"] == "QUEUED"
