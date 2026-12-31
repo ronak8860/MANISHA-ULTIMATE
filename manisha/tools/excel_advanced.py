@@ -572,13 +572,16 @@ class ExcelBatchTools:
         data = workbook.active
         data.title = "Consolidated Data"
         data.append([*canonical_headers, "Source Workbook"])
+        for header_cell in data[1]:
+            header_cell.data_type = "s"
         for output_row, (values, source_types, display_name) in enumerate(all_rows, start=2):
             for column_index, (value, source_type) in enumerate(zip(values, source_types), start=1):
                 cell = data.cell(output_row, column_index, value)
                 # Preserve literal strings that resemble formulas/errors as text.
                 if isinstance(value, str) and source_type == "s":
                     cell.data_type = "s"
-            data.cell(output_row, len(canonical_headers) + 1, display_name)
+            provenance_cell = data.cell(output_row, len(canonical_headers) + 1, display_name)
+            provenance_cell.data_type = "s"
 
         summary = workbook.create_sheet("Summary")
         summary.append(["Metric", "Value"])
@@ -598,6 +601,11 @@ class ExcelBatchTools:
             duplicates.append([item["key"], item["file_name"], item["source_row"]])
 
         for worksheet in workbook.worksheets:
+            if worksheet is not data:
+                for row in worksheet.iter_rows():
+                    for cell in row:
+                        if isinstance(cell.value, str):
+                            cell.data_type = "s"
             worksheet.freeze_panes = "A2"
             worksheet.auto_filter.ref = worksheet.dimensions
             for cell in worksheet[1]:
