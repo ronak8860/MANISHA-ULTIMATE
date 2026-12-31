@@ -152,3 +152,13 @@ Example warehouse reconciliation:
 - `excel.create_dashboard`: generates a new `MANISHA_Dashboard` worksheet in a separate copy with row count, numeric metric total, unique category count, blank-category and non-numeric metric exception counts, grouped category sums and a bar chart.
 - Batch write operations remove outputs they successfully created earlier if a later selected workbook fails. Sources remain unchanged. Output verification and runtime-dependent Excel features must still be checked.
 - The implementation does not create native Power Query queries or Power Pivot data models, execute VBA/macros, or recalculate formulas. Native PivotTables use Windows Excel COM and need a real Windows Excel smoke test.
+
+
+## 13. Automated workbook data-quality profiling
+
+- Use `excel.profile_workbooks` before reconciliation or cleanup when the selected 1–6 files have unknown structure or quality.
+- The profiler inspects every worksheet, validates nonblank unique headers, and enforces 100,000 data rows and 512 columns per sheet by default.
+- It reports data rows, fully blank rows, exact duplicate rows, duplicate-row sample locations, per-column blanks/non-empty/unique counts, data-type distributions, numeric count/sum/min/max, date min/max, formula/error-cell counts, outer-whitespace anomalies and text values that appear to contain leading-zero identifiers.
+- It is read-only. It does not normalize values, remove duplicates, infer a business key, or recalculate formulas. Leading-zero signals are warnings only; never convert identifiers without an explicit rule.
+- Formula cells are counted as formulas, not treated as evaluated numeric results. Stored error cells are counted separately; a string that merely resembles an Excel error is not necessarily a stored error cell.
+- Use the profile to choose a focused next step: key reconciliation, formula audit, text cleanup, formatting or dashboard creation. Review duplicate-row samples and blank/header warnings before any write operation.
