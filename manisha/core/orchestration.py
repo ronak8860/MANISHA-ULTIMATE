@@ -241,6 +241,13 @@ class MissionRunner:
             }
         if mission["status"] == "COMPLETED":
             return {"status": "COMPLETED", "mission": mission}
+        if mission["status"] == "QUEUED" and not self.store.is_due(mission_id):
+            return {
+                "status": "SCHEDULED",
+                "scheduled_at": mission.get("scheduled_at"),
+                "reason": "Mission is queued for a future time and was not started early.",
+                "mission": mission,
+            }
         steps = validate_mission_plan(mission["plan"])
         self.store.initialize_step_runs(mission_id, steps)
         interrupted = [
@@ -377,17 +384,31 @@ def register_mission_tools(tool_registry, mission_store, permission_context=None
         if not isinstance(payload["title"], str) or not payload["title"].strip() or len(payload["title"]) > 200:
             raise MissionPlanError("Mission title must contain 1–200 characters.")
         normalized = validate_mission_plan(payload["plan"])
-        mission_id = mission_store.create(payload["title"], plan={"steps": normalized})
+        mission_id = mission_store.create(
+            payload["title"], plan={"steps": normalized},
+            scheduled_at=payload.get("scheduled_at"),
+        )
         return {"mission_id": mission_id}
 
     tool_registry.register(
         name="mission.create", description="Create a validated, bounded persistent multi-step mission plan.",
         input_schema={"type": "object", "properties": {
             "title": {"type": "string"}, "plan": {"type": "object"},
+            "scheduled_at": {"type": "string"},
         }, "required": ["title", "plan"], "additionalProperties": False},
         action={"kind": "write", "scope": "local", "reversible": True},
         handler=create_mission,
     )
+    tool_registry.register(
+        name="mission.list_due",
+        description="List queued missions that are due now; does not start or execute them.",
+        input_schema={"type": "object", "properties": {}, "additionalProperties": False},
+        action={"kind": "read", "scope": "local", "reversible": True},
+        handler=lambda payload: {
+            "missions": mission_store.list_due_missions(limit=100)
+        },
+    )
+
     def retry_interrupted_step(payload):
         step_id = payload["step_id"]
         if re.search(
