@@ -444,3 +444,48 @@ def test_create_reconciliation_report_rejects_invalid_columns_without_output(tmp
             [first], "Orders", "SKU", [],
         )
     assert not list(tmp_path.glob("*Reconciliation*.xlsx"))
+
+
+def test_consolidate_workbooks_appends_six_sources_and_flags_duplicate_keys(tmp_path):
+    from openpyxl import load_workbook
+    paths = [
+        make_workbook(
+            tmp_path / f"source-{index}.xlsx",
+            [["SKU", "Qty"], [f"A{index}", index + 1], ["SHARED", 2]],
+        )
+        for index in range(6)
+    ]
+
+    result = ExcelBatchTools.consolidate_workbooks(
+        paths, "Orders", key_column="SKU",
+    )
+
+    assert result["file_count"] == 6
+    assert result["data_row_count"] == 12
+    assert result["duplicate_key_count"] == 5
+    assert result["blank_key_row_count"] == 0
+    assert result["source_files_unchanged"] is True
+    report = load_workbook(result["output_file"], data_only=True)
+    assert {"Consolidated Data", "Summary", "Duplicate Keys"} <= set(report.sheetnames)
+    assert report["Consolidated Data"].max_row == 13
+    assert report["Consolidated Data"]["C2"].value == "source-0.xlsx"
+    assert all(path.exists() for path in paths)
+
+
+def test_consolidate_workbooks_requires_identical_headers_and_rolls_back(tmp_path):
+    first = make_workbook(tmp_path / "first.xlsx", [["SKU", "Qty"], ["A1", 2]])
+    second = make_workbook(tmp_path / "second.xlsx", [["SKU", "Status"], ["A2", "Ready"]])
+
+    with pytest.raises(ValueError, match="headers do not match"):
+        ExcelBatchTools.consolidate_workbooks([first, second], "Orders")
+
+    assert not list(tmp_path.glob("*Consolidated*.xlsx"))
+    assert first.exists() and second.exists()
+
+
+def test_consolidate_workbooks_enforces_total_row_and_cell_bounds(tmp_path):
+    first = make_workbook(tmp_path / "first.xlsx", [["SKU", "Qty"], ["A1", 2], ["A2", 3]])
+    with pytest.raises(ValueError, match="row limit"):
+        ExcelBatchTools.consolidate_workbooks([first], "Orders", max_rows=1)
+    with pytest.raises(ValueError, match="cell limit"):
+        ExcelBatchTools.consolidate_workbooks([first], "Orders", max_cells=1)
