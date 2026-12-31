@@ -119,3 +119,39 @@ def test_worker_status_tool_is_read_only_and_does_not_recover_stale_mission(tmp_
                 if item["name"] == "mission.worker_status")
     assert spec["action"]["kind"] == "read"
     assert store.get(mission_id)["status"] == "RUNNING"
+
+
+def test_existing_mission_database_receives_worker_columns_additively(tmp_path):
+    import sqlite3
+
+    database = tmp_path / "legacy-missions.sqlite"
+    connection = sqlite3.connect(database)
+    connection.execute("""
+        CREATE TABLE missions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            status TEXT NOT NULL,
+            plan_json TEXT,
+            detail TEXT,
+            progress INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            scheduled_at TEXT,
+            cancel_requested INTEGER NOT NULL DEFAULT 0
+        )
+    """)
+    connection.execute(
+        "INSERT INTO missions(title,status,created_at,updated_at) "
+        "VALUES('Legacy mission','QUEUED','2026-12-31T10:00:00+00:00',"
+        "'2026-12-31T10:00:00+00:00')"
+    )
+    connection.commit()
+    connection.close()
+
+    store = MissionStore(database)
+    columns = {
+        row["name"] for row in store.db.execute("PRAGMA table_info(missions)")
+    }
+
+    assert {"worker_id", "worker_started_at", "worker_heartbeat_at"} <= columns
+    assert store.get(1)["status"] == "QUEUED"
