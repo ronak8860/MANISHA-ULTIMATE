@@ -22,12 +22,16 @@ def _json_value(value):
 
 
 def _display_names(paths):
-    counts = {}
+    used = set()
     names = []
     for path in paths:
-        count = counts.get(path.name.casefold(), 0) + 1
-        counts[path.name.casefold()] = count
-        names.append(path.name if count == 1 else f"{path.stem} ({count}){path.suffix}")
+        candidate = path.name
+        suffix = 2
+        while candidate.casefold() in used:
+            candidate = f"{path.stem} ({suffix}){path.suffix}"
+            suffix += 1
+        used.add(candidate.casefold())
+        names.append(candidate)
     return names
 
 
@@ -189,11 +193,13 @@ class ExcelBatchTools:
         ordered_keys = sorted(all_keys, key=lambda value: (type(value).__name__, str(value)))
         missing_keys = {}
         missing_key_counts = {}
+        missing_keys_truncated = {}
         for display_name in display_names:
             present = file_rows[display_name]
             absent = [key for key in ordered_keys if key not in present]
             missing_key_counts[display_name] = len(absent)
             missing_keys[display_name] = absent[:_MAX_DETAIL_ITEMS]
+            missing_keys_truncated[display_name] = len(absent) > len(missing_keys[display_name])
 
         records_output = []
         mismatches = []
@@ -228,10 +234,13 @@ class ExcelBatchTools:
             "unique_key_count": len(ordered_keys),
             "missing_keys": missing_keys,
             "missing_key_counts": missing_key_counts,
+            "missing_keys_truncated": missing_keys_truncated,
             "duplicate_keys": duplicate_keys,
             "duplicate_key_count": duplicate_key_count,
+            "duplicate_keys_truncated": duplicate_key_count > len(duplicate_keys),
             "blank_key_rows": blank_key_rows,
             "blank_key_row_count": blank_key_count,
+            "blank_key_rows_truncated": blank_key_count > len(blank_key_rows),
             "mismatches": mismatches,
             "mismatch_count": mismatch_count,
             "mismatches_truncated": mismatch_count > len(mismatches),
