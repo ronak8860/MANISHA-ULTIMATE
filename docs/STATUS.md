@@ -185,3 +185,12 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Mission transition to COMPLETED is rejected while any persisted step is not COMPLETED. Legacy missions without persisted step rows retain their existing completion behavior.
 - Added regression tests for dependency ordering, dependency failure, successful dependent execution, premature completion rejection and valid completion after all steps finish.
 - Exact-head Windows CI execution remains pending because the hosted runner jobs have been failing before workflow steps are assigned. These tests are not yet reported as passing.
+
+
+## Mission recovery resume guard — 2026-12-31
+
+- A paused mission cannot resume while any persisted step remains `RUNNING`; this prevents duplicate execution after an incomplete pause.
+- A paused mission cannot resume while any step remains `INTERRUPTED`; each uncertain external outcome must be reviewed and explicitly authorized for retry first.
+- Recovery preserves completed step results and quarantines only steps that were still running.
+- Added regression tests for unresolved interrupted steps, in-flight steps, retry authorization sequencing, and preservation of completed work.
+- Exact-head Windows CI and installer verification remain pending. No test pass is claimed until the workflow actually executes.
