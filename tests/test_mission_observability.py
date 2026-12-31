@@ -626,3 +626,82 @@ def test_recovery_status_rejects_unknown_mission(tmp_path):
     store = MissionStore(tmp_path / "missions.sqlite")
     with pytest.raises(KeyError):
         store.get_recovery_status(9876)
+
+
+
+def test_dispatch_plan_groups_only_currently_ready_independent_steps(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = _mission_with_dependency_steps(store)
+
+    plan = store.get_dispatch_plan(mission_id)
+
+    assert plan["mission_id"] == mission_id
+    assert plan["mission_status"] == "QUEUED"
+    assert plan["ready_step_ids"] == ["research"]
+    assert plan["waiting_step_ids"] == ["draft", "audit"]
+    assert plan["max_workers"] == 1
+    assert plan["dispatch_mode"] == "sequential"
+    assert "secret_payload" not in repr(plan)
+    assert "input" not in repr(plan)
+
+
+def test_dispatch_plan_exposes_parallel_candidate_count_but_never_dispatches(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = _mission_with_dependency_steps(store)
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
+    store.record_step_started(mission_id, "research")
+    store.record_step_finished(mission_id, "research", result={"ok": True})
+
+    plan = store.get_dispatch_plan(mission_id, max_workers=3)
+
+    assert plan["ready_step_ids"] == ["draft", "audit"]
+    assert plan["ready_count"] == 2
+    assert plan["max_workers"] == 3
+    assert plan["dispatch_mode"] == "parallel_candidates"
+    assert plan["dispatch_performed"] is False
+
+
+@pytest.mark.parametrize("max_workers", [0, -1, 5, True, 1.5, "2", None])
+def test_dispatch_plan_rejects_invalid_worker_limits(tmp_path, max_workers):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = _mission_with_dependency_steps(store)
+    with pytest.raises(ValueError, match="max_workers"):
+        store.get_dispatch_plan(mission_id, max_workers=max_workers)
+
+
+def test_dispatch_plan_never_marks_failed_or_interrupted_steps_ready(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = _mission_with_dependency_steps(store)
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
+    store.record_step_started(mission_id, "research")
+    store.record_step_finished(mission_id, "research", error="safe failure")
+
+    plan = store.get_dispatch_plan(mission_id, max_workers=4)
+
+    assert plan["ready_step_ids"] == []
+    assert plan["waiting_step_ids"] == ["draft", "audit"]
+    assert plan["dispatch_performed"] is False
+
+
+def test_dispatch_plan_tool_is_read_only_and_bounded(tmp_path):
+    from manisha.core.orchestration import register_mission_tools
+    from manisha.core.tool_registry import ToolRegistry
+
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = _mission_with_dependency_steps(store)
+    registry = ToolRegistry()
+    register_mission_tools(registry, store)
+
+    result = registry.call(
+        "mission.dispatch_plan", {"mission_id": mission_id, "max_workers": 2},
+        autonomy_level=2,
+    )
+
+    assert result["status"] == "success"
+    assert result["result"]["dispatch_performed"] is False
+    assert result["result"]["max_workers"] == 2
+    spec = next(item for item in registry.describe()
+                if item["name"] == "mission.dispatch_plan")
+    assert spec["action"]["kind"] == "read"
