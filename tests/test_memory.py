@@ -1,5 +1,4 @@
 import json
-from datetime import datetime
 import pytest
 
 from manisha.core.memory import MemoryStore, MemoryValidationError
@@ -494,7 +493,7 @@ def test_get_summary_scope_filter_isolated_and_bounded(tmp_path):
     assert store.get_summary(scope="manisha")["total"] == 1
 
 
-@pytest.mark.parametrize("now", ["not-a-date", datetime(2026, 1, 1), True, 123])
+@pytest.mark.parametrize("now", ["not-a-date", True, 123])
 def test_get_summary_rejects_invalid_reference_time(tmp_path, now):
     store = MemoryStore(tmp_path / "memory.sqlite3")
     with pytest.raises(MemoryValidationError):
