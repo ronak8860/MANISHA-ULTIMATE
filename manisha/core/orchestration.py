@@ -258,7 +258,9 @@ class MissionRunner:
         self.store = mission_store
         self.specialists = specialists
 
-    def run(self, mission_id, should_stop=None):
+    def run(self, mission_id, should_stop=None, *, max_steps=20):
+        if isinstance(max_steps, bool) or not isinstance(max_steps, int) or not 1 <= max_steps <= 100:
+            raise MissionPlanError("max_steps must be an integer from 1 to 100.")
         if should_stop is not None and not callable(should_stop):
             raise MissionPlanError("Mission stop guard must be callable.")
         stop_guard = should_stop if should_stop is not None else (lambda: False)
@@ -319,6 +321,7 @@ class MissionRunner:
                 "mission": current,
             }
         total = len(steps)
+        executed_steps = 0
         try:
             for step in steps:
                 if self.store.is_cancel_requested(mission_id):
@@ -348,10 +351,21 @@ class MissionRunner:
                         "status": "BLOCKED", "blocked_step": step["id"],
                         "unmet_dependencies": unmet, "mission": self.store.get(mission_id),
                     }
+                if executed_steps >= max_steps:
+                    reason = (
+                        f"Execution paused after the per-run limit of {max_steps} steps."
+                    )
+                    self.store.transition(mission_id, "PAUSED", reason=reason)
+                    return {
+                        "status": "PAUSED", "budget_exhausted": "max_steps",
+                        "executed_steps": executed_steps,
+                        "reason": reason, "mission": self.store.get(mission_id),
+                    }
                 started_attempt = self.store.record_step_started(mission_id, step["id"])
                 if started_attempt is None:
                     mission = self.store.finalize_cancellation(mission_id)
                     return {"status": "CANCELLED", "mission": mission}
+                executed_steps += 1
                 try:
                     result = self.specialists.dispatch(step["specialist"], step["capability"], step["input"])
                     safe_result = _bounded_result(result)
