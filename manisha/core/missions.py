@@ -614,6 +614,17 @@ class MissionStore:
                 raise InvalidMissionTransition(
                     f"Transition from {current} to {new_status} is not allowed."
                 )
+            if current == "PAUSED" and new_status == "RUNNING":
+                interrupted = self.db.execute(
+                    "SELECT COUNT(*) FROM mission_step_runs "
+                    "WHERE mission_id=? AND status='INTERRUPTED'",
+                    (mission_id,),
+                ).fetchone()[0]
+                if interrupted:
+                    raise InvalidMissionTransition(
+                        "Interrupted mission steps must be reviewed and explicitly "
+                        "authorized for retry before the mission can resume."
+                    )
             if new_status == "COMPLETED":
                 unfinished = self.db.execute(
                     "SELECT COUNT(*) FROM mission_step_runs "
