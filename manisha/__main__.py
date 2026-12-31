@@ -49,6 +49,7 @@ from manisha.core.screen_capture import capture_active_window, capture_screen
 from manisha.core.vision import analyze_image, VisionError
 from manisha.core.vision_scene import VisionSession, scene_analysis_prompt
 from manisha.core.vision_tracking import OpenCVDnnDetector
+from manisha.core.vision_overlay import draw_detection_overlay
 from manisha.core.vision_research import build_research_urls
 from manisha.core.document_tools import register_document_tools
 from manisha.core.calculator import register_calculator_tools
@@ -1088,7 +1089,10 @@ class App:
             from PIL import Image, ImageTk
             self.vision_latest_frame = result["frame"]
             self.vision_latest_analysis = result["analysis"]
-            image = Image.open(BytesIO(result["frame"]))
+            image = Image.open(BytesIO(result["frame"])).convert("RGB")
+            image = draw_detection_overlay(
+                image, result.get("local_detections", [])
+            )
             image.thumbnail((840, 420))
             photo = ImageTk.PhotoImage(image)
             self.vision_preview_label.configure(image=photo)
