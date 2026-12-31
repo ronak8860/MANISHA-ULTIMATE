@@ -12,7 +12,7 @@ def evaluate_permission(action, autonomy_level=1, approved=False):
     """Return an auditable allow/deny/approval_required decision.
 
     Action fields:
-      kind: read | write | scheduled | execute_arbitrary_code | disable_security
+      kind: read | write | cancel | scheduled | execute_arbitrary_code | disable_security
       scope: local | external
       reversible: whether a local write can be reliably undone
       consequential: whether the action affects money, people, records, or
@@ -36,6 +36,8 @@ def evaluate_permission(action, autonomy_level=1, approved=False):
     if kind in {"read", "launch_app"}:
         required_level = 1
     elif kind == "write" and scope == "local" and action.get("reversible") is True:
+        required_level = 2
+    elif kind == "cancel" and scope == "local":
         required_level = 2
     elif kind == "write" and scope == "external":
         required_level = 3
