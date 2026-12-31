@@ -483,3 +483,46 @@ def test_mission_step_result_rejects_circular_data_without_state_change(tmp_path
 
     assert store.list_step_runs(mission_id)[0]["status"] == "RUNNING"
 
+
+
+
+def test_mission_plan_rejects_excessive_nesting(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    nested = {}
+    cursor = nested
+    for _ in range(10):
+        cursor["child"] = {}
+        cursor = cursor["child"]
+
+    with pytest.raises(ValueError, match="bounded JSON"):
+        store.create("Reject deeply nested plan", plan=nested)
+
+
+def test_mission_plan_rejects_excessive_value_count(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    with pytest.raises(ValueError, match="bounded JSON"):
+        store.create("Reject oversized plan", plan={"values": list(range(4100))})
+
+
+def test_mission_plan_rejects_non_string_object_keys(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    with pytest.raises(ValueError, match="bounded JSON"):
+        store.create("Reject invalid plan keys", plan={"nested": {1: "invalid"}})
+
+
+def test_mission_plan_rejects_circular_data(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    plan = {}
+    plan["self"] = plan
+
+    with pytest.raises(ValueError, match="bounded JSON"):
+        store.create("Reject circular plan", plan=plan)
+
+
+def test_mission_plan_rejection_does_not_create_partial_mission(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    with pytest.raises(ValueError, match="bounded JSON"):
+        store.create("Reject oversized plan", plan={"values": list(range(4100))})
+
+    assert store.list() == []
+    assert store.db.execute("SELECT COUNT(*) FROM mission_events").fetchone()[0] == 0
