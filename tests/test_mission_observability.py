@@ -218,3 +218,65 @@ def test_step_summary_never_returns_raw_step_results_or_inputs(tmp_path):
     assert "private" not in repr(summary)
     assert "result" not in summary
     assert "input" not in summary
+
+
+def test_mission_snapshot_read_tool_excludes_plan_and_step_payload(tmp_path):
+    from manisha.core.orchestration import register_mission_tools
+    from manisha.core.tool_registry import ToolRegistry
+
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = _mission_with_steps(store)
+    registry = ToolRegistry()
+    register_mission_tools(registry, store)
+
+    result = registry.call(
+        "mission.snapshot", {"mission_id": mission_id, "event_limit": 5},
+        autonomy_level=2,
+    )
+
+    assert result["status"] == "success"
+    assert result["result"]["step_summary"]["step_count"] == 2
+    assert "private" not in repr(result["result"])
+    assert "plan" not in result["result"]["mission"]
+
+
+def test_mission_events_read_tool_supports_cursor_pagination(tmp_path):
+    from manisha.core.orchestration import register_mission_tools
+    from manisha.core.tool_registry import ToolRegistry
+
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Tool timeline")
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
+    registry = ToolRegistry()
+    register_mission_tools(registry, store)
+
+    first = registry.call(
+        "mission.events", {"mission_id": mission_id, "limit": 1},
+        autonomy_level=2,
+    )
+    assert first["status"] == "success"
+    assert first["result"]["has_more"] is True
+    second = registry.call(
+        "mission.events", {
+            "mission_id": mission_id,
+            "before_id": first["result"]["next_before_id"],
+            "limit": 1,
+        },
+        autonomy_level=2,
+    )
+    assert second["status"] == "success"
+    assert first["result"]["events"][0]["id"] != second["result"]["events"][0]["id"]
+
+
+def test_mission_snapshot_read_tool_rejects_unknown_mission(tmp_path):
+    from manisha.core.orchestration import register_mission_tools
+    from manisha.core.tool_registry import ToolRegistry
+
+    store = MissionStore(tmp_path / "missions.sqlite")
+    registry = ToolRegistry()
+    register_mission_tools(registry, store)
+    result = registry.call(
+        "mission.snapshot", {"mission_id": 9876}, autonomy_level=2,
+    )
+    assert result["status"] == "error"
