@@ -35,6 +35,9 @@ from manisha.tools.fulfillment_reconciliation import (
 from manisha.tools.fulfillment_operations import (
     analyze_fulfillment_operations, export_fulfillment_operations_dashboard,
 )
+from manisha.tools.fulfillment_operations import (
+    analyze_fulfillment_operations, export_fulfillment_operations_dashboard,
+)
 from manisha.core.memory import MemoryStore, MemoryValidationError
 from manisha.core.skill_factory import SkillProposalStore, SkillProposalError
 from manisha.core.skill_sandbox import WindowsSkillSandbox, SkillSandboxError
@@ -437,12 +440,20 @@ class App:
                 max_rows=payload.get("max_rows", 100000),
             ),
         )
+        def _selected_operations_workbook(payload):
+            file_index = payload.get("file_index", 0)
+            if (isinstance(file_index, bool) or not isinstance(file_index, int)
+                    or file_index < 0 or file_index >= len(workbook_paths)):
+                raise ValueError("Select a valid shipment workbook index from the active Excel selection.")
+            return workbook_paths[file_index]
+
         registry.register(
             name="excel.analyze_fulfillment_operations",
             description="Read-only shipment register analytics: date-wise SLA, shipment ageing, courier-wise exceptions and RTO. Requires exact worksheet/header names and an explicit as-of date. Reports duplicate/blank identifiers and invalid dates; never changes source files or fetches live carrier status.",
             input_schema={
                 "type": "object",
                 "properties": {
+                    "file_index": {"type": "integer", "minimum": 0, "maximum": 5},
                     "sheet": {"type": "string"},
                     "order_id_column": {"type": "string"},
                     "awb_column": {"type": "string"},
@@ -464,7 +475,7 @@ class App:
             },
             action={"kind": "read", "scope": "local"},
             handler=lambda payload: analyze_fulfillment_operations(
-                workbook_paths[0],
+                _selected_operations_workbook(payload),
                 sheet=payload["sheet"],
                 order_id_column=payload["order_id_column"],
                 awb_column=payload["awb_column"],
