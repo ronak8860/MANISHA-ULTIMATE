@@ -28,7 +28,11 @@ def _as_date(value):
         return None
     raw = value.strip()
     try:
-        return date.fromisoformat(raw[:10])
+        return date.fromisoformat(raw)
+    except ValueError:
+        pass
+    try:
+        return datetime.fromisoformat(raw.replace("Z", "+00:00")).date()
     except ValueError:
         pass
     for fmt in ("%d-%m-%Y", "%d/%m/%Y", "%Y/%m/%d"):
