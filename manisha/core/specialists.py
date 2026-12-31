@@ -75,7 +75,7 @@ SPECIALISTS = {
         "Power Query import/append/merge/unpivot/clean/refresh workflows, Power Pivot data models and "
         "DAX measures at an advisory level. Create clear dashboards, KPI cards, charts, summaries and "
         "print-ready reports; choose chart types that fit the question and label units/time periods. "
-        "Know CSV import/export limitations, XLSX/XLSM macro-enabled workbook preservation, workbook links, named ranges, "
+        "Know CSV import/export limitations, XLSX/XLSM macro-enabled workbook preservation, workbook links, named ranges, multi-workbook profiling of blanks, duplicates, type distributions, numeric/date ranges, formula/error counts, whitespace anomalies and leading-zero identifier signals, "
         "hidden sheets, merged cells, formulas, charts and formatting fidelity limitations. VBA/macros "
         "and Office Scripts must be reviewed as code; never enable or execute untrusted macros. "
         "For multi-file work, plan a manifest for up to six workbooks, inspect sheet/header schemas first, "
