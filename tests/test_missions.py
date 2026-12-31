@@ -561,3 +561,57 @@ def test_saved_mission_plan_is_detached_from_caller_mutations(tmp_path):
     plan["steps"].append("mutated-after-save")
 
     assert store.get(mission_id)["plan"] == {"steps": ["inspect"]}
+
+
+def test_mission_step_cannot_start_before_dependencies_complete(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Enforce mission dependency order")
+    store.initialize_step_runs(mission_id, [
+        {"id": "prepare", "title": "Prepare", "specialist": "research",
+         "capability": "research.prepare", "input": {}},
+        {"id": "execute", "title": "Execute", "specialist": "research",
+         "capability": "research.execute", "input": {}, "depends_on": ["prepare"]},
+    ])
+
+    with pytest.raises(ValueError, match="dependencies"):
+        store.record_step_started(mission_id, "execute")
+
+    assert store.list_step_runs(mission_id)[1]["status"] == "PENDING"
+
+
+def test_mission_step_starts_after_all_dependencies_complete(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Allow ordered mission execution")
+    store.initialize_step_runs(mission_id, [
+        {"id": "prepare", "title": "Prepare", "specialist": "research",
+         "capability": "research.prepare", "input": {}},
+        {"id": "execute", "title": "Execute", "specialist": "research",
+         "capability": "research.execute", "input": {}, "depends_on": ["prepare"]},
+    ])
+
+    store.record_step_started(mission_id, "prepare")
+    store.record_step_finished(mission_id, "prepare", result={"ready": True})
+    store.record_step_started(mission_id, "execute")
+
+    assert [step["status"] for step in store.list_step_runs(mission_id)] == [
+        "COMPLETED", "RUNNING"
+    ]
+
+
+def test_mission_step_is_blocked_when_dependency_failed(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Block dependent step after failure")
+    store.initialize_step_runs(mission_id, [
+        {"id": "prepare", "title": "Prepare", "specialist": "research",
+         "capability": "research.prepare", "input": {}},
+        {"id": "execute", "title": "Execute", "specialist": "research",
+         "capability": "research.execute", "input": {}, "depends_on": ["prepare"]},
+    ])
+
+    store.record_step_started(mission_id, "prepare")
+    store.record_step_finished(mission_id, "prepare", error="Preparation failed")
+
+    with pytest.raises(ValueError, match="dependencies"):
+        store.record_step_started(mission_id, "execute")
+
+    assert store.list_step_runs(mission_id)[1]["status"] == "PENDING"
