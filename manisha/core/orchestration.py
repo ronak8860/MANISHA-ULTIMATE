@@ -569,6 +569,19 @@ def register_mission_tools(tool_registry, mission_store, permission_context=None
         handler=mission_overview,
     )
 
+    def mission_ready_steps(payload):
+        return mission_store.get_ready_steps(payload["mission_id"])
+
+    tool_registry.register(
+        name="mission.ready_steps",
+        description="Read dependency-ready specialist work and waiting/running step IDs without exposing inputs, results or dispatching any work.",
+        input_schema={"type": "object", "properties": {
+            "mission_id": {"type": "integer"},
+        }, "required": ["mission_id"], "additionalProperties": False},
+        action={"kind": "read", "scope": "local", "reversible": True},
+        handler=mission_ready_steps,
+    )
+
     def mission_snapshot(payload):
         return mission_store.get_execution_snapshot(
             payload["mission_id"], event_limit=payload.get("event_limit", 20),
