@@ -149,6 +149,9 @@ class MissionStore:
             self.db.execute(
                 "ALTER TABLE missions ADD COLUMN cancel_requested INTEGER NOT NULL DEFAULT 0"
             )
+        for column in ("worker_id", "worker_started_at", "worker_heartbeat_at"):
+            if column not in columns:
+                self.db.execute(f"ALTER TABLE missions ADD COLUMN {column} TEXT")
         self.db.execute(
             "CREATE INDEX IF NOT EXISTS idx_missions_status_scheduled "
             "ON missions(status, scheduled_at, id)"
@@ -1050,9 +1053,92 @@ class MissionStore:
         return self.get(mission_id)
 
     @_synchronized
-    def claim_for_run(self, mission_id):
-        """Atomically claim an eligible mission so only one process can dispatch it."""
+    def get_worker_status(self, mission_id, *, now=None, stale_after_seconds=30):
+        """Return worker liveness diagnostics; stale status never triggers recovery."""
         _validate_mission_id(mission_id)
+        if (isinstance(stale_after_seconds, bool)
+                or not isinstance(stale_after_seconds, int)
+                or not 1 <= stale_after_seconds <= 86400):
+            raise ValueError("stale_after_seconds must be an integer from 1 to 86400.")
+        cutoff = datetime.fromisoformat(
+            _normalize_utc_timestamp(
+                now if now is not None else datetime.now(timezone.utc),
+                "Current time",
+            )
+        )
+        row = self.db.execute(
+            "SELECT status,worker_id,worker_started_at,worker_heartbeat_at "
+            "FROM missions WHERE id=?",
+            (mission_id,),
+        ).fetchone()
+        if row is None:
+            raise KeyError(mission_id)
+        heartbeat_at = row["worker_heartbeat_at"]
+        age = None
+        stale = False
+        state = "inactive"
+        if row["status"] == "RUNNING":
+            if not row["worker_id"] or not heartbeat_at:
+                state = "untracked"
+            else:
+                heartbeat = datetime.fromisoformat(heartbeat_at)
+                age = max(0.0, (cutoff - heartbeat).total_seconds())
+                stale = age > stale_after_seconds
+                state = "stale" if stale else "active"
+        return {
+            "mission_id": mission_id,
+            "mission_status": row["status"],
+            "worker_id": row["worker_id"],
+            "started_at": row["worker_started_at"],
+            "heartbeat_at": heartbeat_at,
+            "heartbeat_age_seconds": age,
+            "stale_after_seconds": stale_after_seconds,
+            "stale": stale,
+            "state": state,
+            "automatic_recovery": False,
+        }
+
+    @_synchronized
+    def heartbeat(self, mission_id, worker_id, *, now=None):
+        """Refresh a running worker heartbeat only when the caller owns the claim."""
+        _validate_mission_id(mission_id)
+        if (not isinstance(worker_id, str) or not worker_id.strip()
+                or len(worker_id.strip()) > 128):
+            raise ValueError("Worker ID must contain 1–128 characters.")
+        clean_worker_id = worker_id.strip()
+        timestamp = _normalize_utc_timestamp(
+            now if now is not None else datetime.now(timezone.utc),
+            "Worker heartbeat",
+        )
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            row = self.db.execute(
+                "SELECT status,worker_id FROM missions WHERE id=?", (mission_id,)
+            ).fetchone()
+            if row is None:
+                raise KeyError(mission_id)
+            if row["status"] != "RUNNING" or row["worker_id"] != clean_worker_id:
+                raise InvalidMissionTransition(
+                    "Worker heartbeat rejected because this worker does not own the running mission."
+                )
+            self.db.execute(
+                "UPDATE missions SET worker_heartbeat_at=? WHERE id=?",
+                (timestamp, mission_id),
+            )
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+        return self.get_worker_status(mission_id, now=timestamp)
+
+    @_synchronized
+    def claim_for_run(self, mission_id, worker_id="legacy"):
+        """Atomically claim an eligible mission and persist its worker identity."""
+        _validate_mission_id(mission_id)
+        if (not isinstance(worker_id, str) or not worker_id.strip()
+                or len(worker_id.strip()) > 128):
+            raise ValueError("Worker ID must contain 1–128 characters.")
+        clean_worker_id = worker_id.strip()
         self.db.execute("BEGIN IMMEDIATE")
         try:
             row = self.db.execute(
@@ -1091,8 +1177,9 @@ class MissionStore:
                 )
                 current = "PLANNED"
             self.db.execute(
-                "UPDATE missions SET status='RUNNING',updated_at=? WHERE id=?",
-                (now, mission_id),
+                "UPDATE missions SET status='RUNNING',worker_id=?,"
+                "worker_started_at=?,worker_heartbeat_at=?,updated_at=? WHERE id=?",
+                (clean_worker_id, now, now, now, mission_id),
             )
             self._record_event(
                 mission_id, "status_changed", from_status=current,
