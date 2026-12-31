@@ -206,3 +206,7 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Each persisted step has a hard maximum of three execution attempts across failed and interrupted runs. Retry authorization cannot exceed this budget.
 - Added regression coverage for due-time visibility, UTC normalization, invalid/naive timestamps, rescheduling rules, old-database migration, early-run prevention, bounded batch execution, Emergency Stop behavior and retry exhaustion.
 - The exact-head Windows test and installer workflow must complete before these changes are considered verified. GitHub Actions runner failures with no workflow steps are not test results.
+
+
+- Scheduler batch processing isolates a malformed mission as a generic `ERROR` result and continues with other due missions; detailed exception text is not returned.
+- The assistant-facing due-queue tool returns mission metadata only and omits raw plan/input payloads.
