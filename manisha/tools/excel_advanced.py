@@ -397,6 +397,11 @@ class ExcelBatchTools:
                 ])
 
         for worksheet in workbook.worksheets:
+            # A comparison report is data, not an executable formula surface.
+            for row in worksheet.iter_rows():
+                for cell in row:
+                    if isinstance(cell.value, str):
+                        cell.data_type = "s"
             worksheet.freeze_panes = "A2"
             worksheet.auto_filter.ref = worksheet.dimensions
             for cell in worksheet[1]:
@@ -568,7 +573,7 @@ class ExcelBatchTools:
             for column_index, (value, source_type) in enumerate(zip(values, source_types), start=1):
                 cell = data.cell(output_row, column_index, _json_value(value))
                 # Preserve literal strings that resemble formulas/errors as text.
-                if isinstance(value, str) and source_type != "f":
+                if isinstance(value, str) and source_type == "s":
                     cell.data_type = "s"
             data.cell(output_row, len(canonical_headers) + 1, display_name)
 
