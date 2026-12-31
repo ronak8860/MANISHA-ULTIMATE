@@ -220,8 +220,8 @@ Example warehouse reconciliation:
 
 ## 19. Date-wise SLA, ageing, courier exceptions and RTO dashboard
 
-- Use `excel.analyze_fulfillment_operations` on one selected shipment-register workbook after inspecting its exact worksheet and eight distinct headers: Order ID, AWB, Courier, Order Date, SLA Due Date, Dispatch Date, Delivered Date and Status. The actual header names are passed explicitly.
-- An explicit `as_of_date` is required so open-shipment SLA and ageing results are reproducible. Date inputs support Excel date cells and ISO, DD-MM-YYYY, DD/MM/YYYY or YYYY/MM/DD text. Formula date cells are not recalculated and are reported as invalid dates.
+- Use `excel.analyze_fulfillment_operations` on one selected shipment-register workbook (choose its index from the active Excel selection) after inspecting its exact worksheet and eight distinct headers: Order ID, AWB, Courier, Order Date, SLA Due Date, Dispatch Date, Delivered Date and Status. The actual header names are passed explicitly.
+- An explicit `as_of_date` is required so open-shipment SLA and ageing results are reproducible. Date inputs support Excel date cells, ISO dates/timestamps, DD-MM-YYYY, DD/MM/YYYY or YYYY/MM/DD text. Formula date cells are not recalculated and are reported as invalid dates.
 - SLA is ON_TIME when delivered on/before due date, BREACHED when delivered after due date or still open after its due date, OPEN when not yet due, and UNKNOWN when required dates are invalid/missing.
 - Ageing starts from Dispatch Date (or Order Date if dispatch date is missing) and ends at Delivered Date (or as-of date for open shipments). Buckets: 0–2, 3–5, 6–7 and 8+ days.
 - Courier summary groups shipment count, delivered, SLA breaches, status exceptions and RTO. RTO and exception detection uses conservative status text markers; it is an analysis of the supplied register, not live carrier tracking.
