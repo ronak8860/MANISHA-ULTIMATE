@@ -108,7 +108,14 @@ def analyze_courier_mis(
                 totals["invalid_order_date_count"] += 1
 
             is_rto = any(marker in status_folded for marker in _RTO_MARKERS)
-            is_delivered = (\n                "delivered" in status_folded\n                and not is_rto\n                and not any(marker in status_folded for marker in (\n                    "undelivered", "not delivered", "not yet delivered",\n                    "delivery failed", "failed delivery",\n                ))\n            )
+            is_delivered = (
+                "delivered" in status_folded
+                and not is_rto
+                and not any(marker in status_folded for marker in (
+                    "undelivered", "not delivered", "not yet delivered",
+                    "delivery failed", "failed delivery",
+                ))
+            )
             is_exception = any(marker in status_folded for marker in _EXCEPTION_MARKERS)
             if is_rto:
                 totals["rto_count"] += 1
