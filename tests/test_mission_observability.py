@@ -535,3 +535,24 @@ def test_execution_snapshot_includes_dependency_readiness_metadata(tmp_path):
     assert [item["step_id"] for item in snapshot["readiness"]["ready_steps"]] == ["research"]
     assert snapshot["readiness"]["waiting_steps"] == ["draft", "audit"]
     assert "secret_payload" not in repr(snapshot)
+
+
+def test_ready_steps_tool_is_read_only_and_never_dispatches(tmp_path):
+    from manisha.core.orchestration import register_mission_tools
+    from manisha.core.tool_registry import ToolRegistry
+
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = _mission_with_dependency_steps(store)
+    registry = ToolRegistry()
+    register_mission_tools(registry, store)
+
+    result = registry.call(
+        "mission.ready_steps", {"mission_id": mission_id}, autonomy_level=2,
+    )
+    assert result["status"] == "success"
+    assert [item["step_id"] for item in result["result"]["ready_steps"]] == ["research"]
+    assert "secret_payload" not in repr(result["result"])
+    description = next(
+        item for item in registry.describe() if item["name"] == "mission.ready_steps"
+    )
+    assert description["action"]["kind"] == "read"
