@@ -803,3 +803,12 @@ def test_browser_navigation_accepts_public_http_url_and_calls_backend():
     desktop = controller(backend)
     desktop.open_url("https://example.com/help")
     assert backend.actions == [("open_url", "https://example.com/help")]
+
+
+def test_browser_navigation_normalizes_unicode_dns_dot_before_local_host_check():
+    backend = FakeBackend()
+    backend.open_url = lambda value: backend.actions.append(("open_url", value))
+    desktop = controller(backend)
+    with pytest.raises(DesktopControlError, match="public HTTP"):
+        desktop.open_url("http://localhost。/admin")
+    assert backend.actions == []
