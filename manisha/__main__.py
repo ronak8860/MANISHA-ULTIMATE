@@ -279,6 +279,27 @@ class App:
             ),
         )
         registry.register(
+            name="excel.export_reconciliation_report",
+            description="Create a new collision-safe XLSX report from the read-only key comparison of 1–6 selected workbooks. Includes summary, missing keys, duplicate keys, blank keys, mismatches and bounded matched-record samples. Source files are never modified; formula values are not recalculated.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "sheet": {"type": "string"},
+                    "key_column": {"type": "string"},
+                    "compare_columns": {"type": "array", "items": {"type": "string"}},
+                    "max_rows": {"type": "integer", "minimum": 1, "maximum": 100000},
+                },
+                "required": ["sheet", "key_column", "compare_columns"],
+                "additionalProperties": False,
+            },
+            action={"kind": "write", "scope": "local", "reversible": True},
+            handler=lambda payload: ExcelBatchTools.create_reconciliation_report(
+                workbook_paths, payload["sheet"], payload["key_column"],
+                payload["compare_columns"],
+                max_rows=payload.get("max_rows", 100000),
+            ),
+        )
+        registry.register(
             name="excel.batch_put_formula",
             description="Write one user-specified formula to the exact same cell in all 1–6 selected workbooks, saving separate copies. The batch removes completed outputs if a later workbook fails. Formula results are not recalculated by openpyxl.",
             input_schema={
