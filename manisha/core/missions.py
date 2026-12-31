@@ -1026,5 +1026,60 @@ class MissionStore:
         return self.get(mission_id)
 
     @_synchronized
+    def claim_for_run(self, mission_id):
+        """Atomically claim an eligible mission so only one process can dispatch it."""
+        _validate_mission_id(mission_id)
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            row = self.db.execute(
+                "SELECT status,scheduled_at FROM missions WHERE id=?", (mission_id,)
+            ).fetchone()
+            if row is None:
+                raise KeyError(mission_id)
+            current = row["status"]
+            if current == "RUNNING" or current not in {
+                "QUEUED", "PLANNED", "BLOCKED", "PAUSED"
+            }:
+                self.db.commit()
+                return False
+            if current == "QUEUED" and row["scheduled_at"] is not None:
+                if row["scheduled_at"] > _now():
+                    self.db.commit()
+                    return False
+            if current == "PAUSED":
+                unresolved = self.db.execute(
+                    "SELECT COUNT(*) FROM mission_step_runs "
+                    "WHERE mission_id=? AND status IN ('RUNNING','INTERRUPTED')",
+                    (mission_id,),
+                ).fetchone()[0]
+                if unresolved:
+                    self.db.commit()
+                    return False
+            now = _now()
+            if current == "QUEUED":
+                self.db.execute(
+                    "UPDATE missions SET status='PLANNED',updated_at=? WHERE id=?",
+                    (now, mission_id),
+                )
+                self._record_event(
+                    mission_id, "status_changed", from_status="QUEUED",
+                    to_status="PLANNED", detail="Mission claimed for execution",
+                )
+                current = "PLANNED"
+            self.db.execute(
+                "UPDATE missions SET status='RUNNING',updated_at=? WHERE id=?",
+                (now, mission_id),
+            )
+            self._record_event(
+                mission_id, "status_changed", from_status=current,
+                to_status="RUNNING", detail="Mission claimed for execution",
+            )
+            self.db.commit()
+            return True
+        except Exception:
+            self.db.rollback()
+            raise
+
+    @_synchronized
     def close(self):
         self.db.close()
