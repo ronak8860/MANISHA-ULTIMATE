@@ -277,3 +277,28 @@ def test_invalid_date_sequence_is_flagged_even_when_age_is_positive(tmp_path):
     assert result["invalid_date_count"] == 1
     assert result["records"][0]["date_exception"] is True
     assert result["records"][0]["sla_status"] == "UNKNOWN"
+
+
+
+def test_iso_datetime_text_is_supported_for_as_of_date(tmp_path):
+    path = make_shipments(tmp_path / "iso_datetime.xlsx", [
+        ["O1", "A1", "X", "2026-12-31T08:00:00Z", "2027-01-02",
+         "2026-12-31", None, "In Transit"],
+    ])
+
+    result = analyze(path, as_of_date="2026-12-31T23:59:00Z")
+
+    assert result["as_of_date"] == "2026-12-31"
+    assert result["records"][0]["sla_status"] == "OPEN"
+
+
+def test_date_parser_does_not_accept_valid_prefix_with_trailing_garbage(tmp_path):
+    path = make_shipments(tmp_path / "date_suffix.xlsx", [
+        ["O1", "A1", "X", date(2026, 12, 29), "2026-12-30garbage",
+         None, None, "In Transit"],
+    ])
+
+    result = analyze(path)
+
+    assert result["invalid_date_count"] == 1
+    assert result["records"][0]["sla_status"] == "UNKNOWN"
