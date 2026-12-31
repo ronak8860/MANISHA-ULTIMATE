@@ -82,3 +82,53 @@ def test_interrupted_step_retry_has_a_bounded_attempt_budget(tmp_path):
     with pytest.raises(ValueError, match="attempt limit"):
         store.reset_interrupted_step(mission_id, "step")
     assert store.list_step_runs(mission_id)[0]["attempts"] == 3
+
+
+def test_runner_does_not_start_a_mission_before_its_scheduled_time(tmp_path):
+    from manisha.core.orchestration import MissionRunner, SpecialistRegistry
+
+    store = MissionStore(tmp_path / "missions.sqlite")
+    future = datetime.now(timezone.utc) + timedelta(days=1)
+    mission_id = store.create(
+        "Do not run early",
+        plan={"steps": [{
+            "id": "step", "title": "Step", "specialist": "research",
+            "capability": "research.lookup", "input": {},
+        }]},
+        scheduled_at=future.isoformat(),
+    )
+    calls = []
+    registry = SpecialistRegistry()
+    registry.register("research", {"research.lookup"},
+                      lambda capability, payload: calls.append(payload))
+    result = MissionRunner(store, registry).run(mission_id)
+
+    assert result["status"] == "SCHEDULED"
+    assert result["scheduled_at"] == store.get(mission_id)["scheduled_at"]
+    assert store.get(mission_id)["status"] == "QUEUED"
+    assert calls == []
+
+
+def test_mission_create_tool_accepts_optional_schedule_and_due_queue_tool(tmp_path):
+    from manisha.core.orchestration import register_mission_tools
+    from manisha.core.tool_registry import ToolRegistry
+
+    store = MissionStore(tmp_path / "missions.sqlite")
+    registry = ToolRegistry()
+    register_mission_tools(registry, store)
+
+    created = registry.call("mission.create", {
+        "title": "Schedule from assistant",
+        "scheduled_at": "2027-01-01T10:00:00+00:00",
+        "plan": {"steps": [{
+            "id": "step", "title": "Step", "specialist": "research",
+            "capability": "research.lookup", "input": {},
+        }]},
+    }, autonomy_level=2)
+    assert created["status"] == "success"
+    mission_id = created["result"]["mission_id"]
+    assert store.get(mission_id)["scheduled_at"] == "2027-01-01T10:00:00+00:00"
+
+    listed = registry.call("mission.list_due", {}, autonomy_level=2)
+    assert listed["status"] == "success"
+    assert isinstance(listed["result"]["missions"], list)
