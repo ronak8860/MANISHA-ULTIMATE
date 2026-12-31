@@ -48,6 +48,17 @@ def test_dangerous_actions_are_always_denied(action):
     assert result["decision"] == "deny"
 
 
+
+def test_explicit_local_cancel_requires_level_two():
+    action = {"kind": "cancel", "scope": "local", "reversible": False}
+    assert evaluate_permission(action, autonomy_level=1)["decision"] == "deny"
+    assert evaluate_permission(action, autonomy_level=2)["decision"] == "allow"
+    assert evaluate_permission(
+        {"kind": "cancel", "scope": "external"}, autonomy_level=4, approved=True
+    )["decision"] == "deny"
+
+
+
 def test_level_one_allows_allowlisted_app_launch():
     result = evaluate_permission({"kind": "launch_app", "scope": "local"}, autonomy_level=1)
     assert result["decision"] == "allow"
