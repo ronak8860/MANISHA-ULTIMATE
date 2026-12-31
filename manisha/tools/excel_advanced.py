@@ -321,6 +321,117 @@ class ExcelBatchTools:
         }
 
     @staticmethod
+    def create_reconciliation_report(
+        sources, sheet, key_column, compare_columns, *, max_rows=_DEFAULT_MAX_ROWS,
+    ):
+        """Export a key-based comparison into a new, collision-safe XLSX report."""
+        from openpyxl import Workbook
+        from openpyxl.styles import Font, PatternFill
+
+        paths = _selected_paths(sources)
+        comparison = ExcelBatchTools.compare_by_key(
+            paths, sheet, key_column, compare_columns, max_rows=max_rows,
+        )
+        first = paths[0]
+        base = first.with_name(f"{first.stem}_MANISHA_Reconciliation.xlsx")
+        output = base
+        suffix = 2
+        while output.exists():
+            output = first.with_name(
+                f"{first.stem}_MANISHA_Reconciliation_{suffix}.xlsx"
+            )
+            suffix += 1
+
+        workbook = Workbook()
+        summary = workbook.active
+        summary.title = "Summary"
+        summary.append(["Metric", "Count"])
+        summary.append(["Workbooks compared", comparison["file_count"]])
+        summary.append(["Unique valid keys", comparison["unique_key_count"]])
+        summary.append(["Duplicate keys", comparison["duplicate_key_count"]])
+        summary.append(["Blank-key rows", comparison["blank_key_row_count"]])
+        summary.append(["Field mismatches", comparison["mismatch_count"]])
+        for file_name in comparison["files"]:
+            summary.append([f"Missing keys in {file_name}", comparison["missing_key_counts"][file_name]])
+        summary.append(["Detail sample limit", _MAX_DETAIL_ITEMS])
+        summary.append(["Records sample limit", _MAX_RECORD_SAMPLES])
+        summary.append(["Source files modified", "No"])
+        summary.append(["Formula recalculation", "Not performed"])
+
+        missing = workbook.create_sheet("Missing Keys")
+        missing.append(["Workbook", "Missing key"])
+        for file_name in comparison["files"]:
+            for key in comparison["missing_keys"][file_name]:
+                missing.append([file_name, key])
+
+        duplicates = workbook.create_sheet("Duplicate Keys")
+        duplicates.append(["Workbook", "Duplicate key"])
+        for item in comparison["duplicate_keys"]:
+            duplicates.append([item["file_name"], item["key"]])
+
+        blanks = workbook.create_sheet("Blank Keys")
+        blanks.append(["Workbook", "Source row"])
+        for item in comparison["blank_key_rows"]:
+            blanks.append([item["file_name"], item["row"]])
+
+        mismatch_sheet = workbook.create_sheet("Mismatches")
+        mismatch_sheet.append(["Key", "Column", "Workbook", "Value"])
+        for item in comparison["mismatches"]:
+            for file_name, value in item["values"].items():
+                mismatch_sheet.append([item["key"], item["column"], file_name, value])
+
+        matched = workbook.create_sheet("Matched Records")
+        matched.append(["Key", "Column", *comparison["files"]])
+        for record in comparison["records"]:
+            for column, values in record["values"].items():
+                matched.append([
+                    record["key"], column,
+                    *[values.get(file_name) for file_name in comparison["files"]],
+                ])
+
+        for worksheet in workbook.worksheets:
+            worksheet.freeze_panes = "A2"
+            worksheet.auto_filter.ref = worksheet.dimensions
+            for cell in worksheet[1]:
+                cell.font = Font(bold=True, color="FFFFFF")
+                cell.fill = PatternFill(fill_type="solid", fgColor="1F4E78")
+            for column_cells in worksheet.columns:
+                letter = column_cells[0].column_letter
+                width = min(50, max(
+                    12,
+                    max((len(str(cell.value)) for cell in column_cells if cell.value is not None), default=0) + 2,
+                ))
+                worksheet.column_dimensions[letter].width = width
+
+        try:
+            workbook.save(output)
+        except Exception:
+            output.unlink(missing_ok=True)
+            raise
+        finally:
+            workbook.close()
+
+        return {
+            "output_file": str(output),
+            "file_count": comparison["file_count"],
+            "unique_key_count": comparison["unique_key_count"],
+            "duplicate_key_count": comparison["duplicate_key_count"],
+            "blank_key_row_count": comparison["blank_key_row_count"],
+            "mismatch_count": comparison["mismatch_count"],
+            "missing_key_counts": comparison["missing_key_counts"],
+            "source_files_unchanged": True,
+            "details_truncated": any(comparison["missing_keys_truncated"].values())
+                or comparison["duplicate_keys_truncated"]
+                or comparison["blank_key_rows_truncated"]
+                or comparison["mismatches_truncated"]
+                or comparison["records_truncated"],
+            "note": (
+                "Report exports bounded detail samples from the read-only comparison. "
+                "Source workbooks are unchanged; formulas are not recalculated."
+            ),
+        }
+
+    @staticmethod
     def put_formula_workbooks(sources, sheet, cell, formula):
         """Write the same explicitly requested formula to one exact cell in up to six output copies."""
         paths = _selected_paths(sources)
