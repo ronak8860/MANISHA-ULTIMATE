@@ -129,6 +129,80 @@ class ExcelBatchTools:
             "note": "Formula cells are returned as stored formula expressions; this tool does not recalculate formulas.",
         }
 
+
+    @staticmethod
+    def format_workbooks(
+        sources, sheet, *, header_row=1, freeze_header=True,
+        autofilter=True, auto_width=True, max_width=50,
+    ):
+        """Format up to six selected workbooks into separate copies as one rollback-safe batch."""
+        paths = _selected_paths(sources)
+        planned = [ExcelTools.safe_output_path(path) for path in paths]
+        if len({str(path).casefold() for path in planned}) != len(planned):
+            raise ValueError("Selected workbooks resolve to colliding output paths.")
+        outputs = []
+        try:
+            for source, output in zip(paths, planned):
+                result = ExcelTools.format_workbook_copy(
+                    source, output, sheet, header_row=header_row,
+                    freeze_header=freeze_header, autofilter=autofilter,
+                    auto_width=auto_width, max_width=max_width,
+                )
+                outputs.append({
+                    "source_file": source.name,
+                    "output_file": result["output_file"],
+                    "formatted_sheet": sheet,
+                })
+        except Exception:
+            for item in outputs:
+                try:
+                    Path(item["output_file"]).unlink(missing_ok=True)
+                except OSError:
+                    pass
+            raise
+        return {
+            "file_count": len(outputs),
+            "outputs": outputs,
+            "source_files_unchanged": True,
+            "batch_rollback_on_failure": True,
+            "note": "Every workbook is saved to a separate copy. If any workbook fails, outputs created earlier in this batch are removed.",
+        }
+
+    @staticmethod
+    def clean_text_workbooks(sources, sheet, *, trim_outer_whitespace=True):
+        """Trim outer whitespace in literal text cells across up to six workbook copies."""
+        paths = _selected_paths(sources)
+        planned = [ExcelTools.safe_output_path(path) for path in paths]
+        if len({str(path).casefold() for path in planned}) != len(planned):
+            raise ValueError("Selected workbooks resolve to colliding output paths.")
+        outputs = []
+        try:
+            for source, output in zip(paths, planned):
+                result = ExcelTools.clean_text_copy(
+                    source, output, sheet,
+                    trim_outer_whitespace=trim_outer_whitespace,
+                )
+                outputs.append({
+                    "source_file": source.name,
+                    "output_file": result["output_file"],
+                    "changed_cells": result["changed_cells"],
+                    "scanned_cells": result["scanned_cells"],
+                })
+        except Exception:
+            for item in outputs:
+                try:
+                    Path(item["output_file"]).unlink(missing_ok=True)
+                except OSError:
+                    pass
+            raise
+        return {
+            "file_count": len(outputs),
+            "outputs": outputs,
+            "source_files_unchanged": True,
+            "batch_rollback_on_failure": True,
+            "note": "Only outer whitespace in literal text cells is trimmed. Formula expressions and identifiers remain text.",
+        }
+
     @staticmethod
     def compare_by_key(
         sources, sheet, key_column, compare_columns, *, max_rows=_DEFAULT_MAX_ROWS,
