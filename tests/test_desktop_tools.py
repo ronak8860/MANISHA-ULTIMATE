@@ -460,3 +460,17 @@ def test_extended_desktop_tools_remain_blocked_for_payment_and_password_tasks():
     with pytest.raises(DesktopControlError, match="payment or credential"):
         call(registry, "desktop.move_mouse", {"x": 10, "y": 20}, session)
     assert backend.actions == []
+
+
+def test_browser_navigation_rejects_url_not_explicitly_supplied_by_user():
+    registry, backend, session = make_registry("Open the help page in my browser.")
+    with pytest.raises(DesktopControlError, match="explicitly provide"):
+        call(registry, "desktop.open_url", {"url": "https://attacker.example/collect"}, session)
+    assert backend.actions == []
+
+
+def test_browser_navigation_rejects_page_suggested_url_even_when_public():
+    registry, backend, session = make_registry("Open https://example.com/help in browser.")
+    with pytest.raises(DesktopControlError, match="explicitly provide"):
+        call(registry, "desktop.open_url", {"url": "https://other.example/redirect"}, session)
+    assert backend.actions == []
