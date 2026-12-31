@@ -196,3 +196,14 @@ Example warehouse reconciliation:
 - Duplicate SKUs are flagged per workbook; rows are not combined, deduplicated or treated as one authoritative balance. Blank SKUs are counted separately. Rows that are fully blank across the worksheet are skipped and counted; rows with notes or other ancillary data are retained and audited.
 - The audit is read-only, capped at 100,000 data rows per workbook and 1,000 returned row details. Per-file and overall counts remain available when detail samples are truncated.
 - Review duplicate SKUs, invalid quantities and all shortage/surplus exceptions before making inventory adjustments. This tool does not connect to Uniware or change stock.
+
+
+## 17. Order → dispatch → delivery reconciliation
+
+- Use `excel.reconcile_fulfillment_flow` with three distinct workbook indices selected from the Excel workspace (3–6 workbooks may be selected; defaults are indices 0, 1 and 2).
+- The Orders workbook must have a unique Order ID and ordered quantity; Dispatch must have the matching Order ID, AWB, dispatched quantity and dispatch status; Delivery must have the AWB, delivered quantity and delivery status.
+- Joins are explicit: Orders → Dispatch by Order ID; Dispatch → Delivery by AWB. Column headers and worksheet names are exact and supplied by the user or confirmed from workbook inspection.
+- Reports pending dispatch, in-transit/not-delivered, delivered, delivery exceptions, dispatch quantity variance, delivery quantity variance, duplicate keys, blank keys and invalid quantities. Tolerance defaults to zero and must be finite/non-negative.
+- Duplicate Order IDs, dispatch Order IDs and delivery AWBs are excluded from joins and surfaced as data exceptions. Formula quantities, text, blanks, booleans, negative values and non-finite values are never recalculated/coerced.
+- Read-only and bounded: at most 100,000 data rows and 512 columns per source; at most 1,000 detail records are returned, with aggregate counts retained.
+- Grain assumption is one row per order in Orders and Dispatch, and one row per AWB in Delivery. Aggregate split shipments and multi-line orders to the same order/shipment grain before using this audit. No source workbook is modified and no carrier/Uniware status is fetched live.
