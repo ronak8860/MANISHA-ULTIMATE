@@ -64,6 +64,24 @@ def test_stale_worker_is_diagnostic_only_and_never_reclaimed(tmp_path):
 
 
 @pytest.mark.parametrize("worker_id", ["", "  ", "x" * 129, None, 7, True])
+def test_old_worker_cannot_recover_a_new_workers_claim(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = _running_mission(store)
+
+    store.recover_running_mission(mission_id)
+    assert store.claim_for_run(mission_id, worker_id="worker-beta") is True
+
+    with pytest.raises(InvalidMissionTransition, match="no longer owns"):
+        store.recover_running_mission(
+            mission_id, expected_worker_id="worker-alpha"
+        )
+
+    status = store.get_worker_status(mission_id)
+    assert status["state"] == "active"
+    assert status["worker_id"] == "worker-beta"
+    assert store.get(mission_id)["status"] == "RUNNING"
+
+
 def test_claim_rejects_invalid_worker_identity_before_state_change(tmp_path, worker_id):
     store = MissionStore(tmp_path / "missions.sqlite")
     mission_id = store.create("Invalid worker")
