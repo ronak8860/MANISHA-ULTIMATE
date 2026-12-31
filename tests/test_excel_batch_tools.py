@@ -303,3 +303,31 @@ def test_batch_formula_audit_reports_each_workbook_without_recalculation(tmp_pat
     assert result["file_count"] == 2
     assert [item["formula_count"] for item in result["workbooks"]] == [1, 1]
     assert result["recalculated"] is False
+
+
+def test_batch_formula_write_creates_six_separate_copies(tmp_path):
+    from openpyxl import load_workbook
+    paths = [
+        make_workbook(tmp_path / f"formula-{index}.xlsx", [["Qty", "Rate"], [index + 1, 10]])
+        for index in range(6)
+    ]
+
+    result = ExcelBatchTools.put_formula_workbooks(paths, "Orders", "C2", "=A2*B2")
+
+    assert result["file_count"] == 6
+    assert result["source_files_unchanged"] is True
+    for index in range(6):
+        output = tmp_path / f"formula-{index}_MANISHA.xlsx"
+        assert load_workbook(output, data_only=False)["Orders"]["C2"].value == "=A2*B2"
+        assert load_workbook(paths[index], data_only=False)["Orders"]["C2"].value is None
+
+
+def test_batch_formula_write_rolls_back_when_one_workbook_is_missing_sheet(tmp_path):
+    first = make_workbook(tmp_path / "first.xlsx", [["Qty", "Rate"], [2, 10]])
+    second = make_workbook(tmp_path / "second.xlsx", [["Qty", "Rate"], [3, 10]], sheet="Other")
+
+    with pytest.raises(KeyError, match="Orders"):
+        ExcelBatchTools.put_formula_workbooks([first, second], "Orders", "C2", "=A2*B2")
+
+    assert not (tmp_path / "first_MANISHA.xlsx").exists()
+    assert first.exists() and second.exists()
