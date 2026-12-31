@@ -85,6 +85,42 @@ def test_old_worker_cannot_recover_a_new_workers_claim(tmp_path):
 
 
 @pytest.mark.parametrize("worker_id", ["", "  ", "x" * 129, None, 7, True])
+def test_previous_worker_cannot_write_step_progress_or_transition_after_reclaim(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    steps = [{
+        "id": "one", "title": "One", "specialist": "worker",
+        "capability": "worker.run", "input": {},
+    }]
+    mission_id = store.create("Worker fencing", plan={"steps": steps})
+    store.initialize_step_runs(mission_id, steps)
+    assert store.claim_for_run(mission_id, worker_id="worker-alpha") is True
+    store.record_step_started(mission_id, "one", worker_id="worker-alpha")
+
+    store.recover_running_mission(mission_id)
+    store.reset_interrupted_step(mission_id, "one")
+    assert store.claim_for_run(mission_id, worker_id="worker-beta") is True
+    store.record_step_started(mission_id, "one", worker_id="worker-beta")
+
+    with pytest.raises(InvalidMissionTransition, match="does not own"):
+        store.record_step_finished(
+            mission_id, "one", result={"old": True}, worker_id="worker-alpha"
+        )
+    with pytest.raises(InvalidMissionTransition, match="does not own"):
+        store.record_step_interrupted(mission_id, "one", worker_id="worker-alpha")
+    with pytest.raises(InvalidMissionTransition, match="does not own"):
+        store.update_progress(
+            mission_id, 50, worker_id="worker-alpha"
+        )
+    with pytest.raises(InvalidMissionTransition, match="does not own"):
+        store.transition(
+            mission_id, "PAUSED", expected_worker_id="worker-alpha"
+        )
+
+    assert store.list_step_runs(mission_id)[0]["status"] == "RUNNING"
+    assert store.get(mission_id)["status"] == "RUNNING"
+    assert store.get_worker_status(mission_id)["worker_id"] == "worker-beta"
+
+
 def test_claim_rejects_invalid_worker_identity_before_state_change(tmp_path, worker_id):
     store = MissionStore(tmp_path / "missions.sqlite")
     mission_id = store.create("Invalid worker")
