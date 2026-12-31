@@ -969,7 +969,10 @@ class ExcelBatchTools:
             tolerance_value = Decimal(str(tolerance))
         except (InvalidOperation, ValueError):
             raise ValueError("Tolerance must be a finite non-negative number.") from None
-        if not tolerance_value.is_finite() or tolerance_value < 0:
+        import math
+
+        if (not tolerance_value.is_finite() or tolerance_value < 0
+                or not math.isfinite(float(tolerance_value))):
             raise ValueError("Tolerance must be a finite non-negative number.")
 
         sku_name = sku_column.strip() if isinstance(sku_column, str) else ""
@@ -1090,29 +1093,43 @@ class ExcelBatchTools:
                         opening, inward, outward, closing = quantities
                         expected = opening + inward - outward
                         variance = closing - expected
-                        item.update({
-                            "opening": _json_value(raw_values[1]),
-                            "inward": _json_value(raw_values[2]),
-                            "outward": _json_value(raw_values[3]),
-                            "closing": _json_value(raw_values[4]),
-                            "expected_closing": float(expected),
-                            "variance": float(variance),
-                        })
-                        if variance == 0:
-                            status = "MATCH"
-                            file_counts["exact_match_count"] += 1
-                        elif abs(variance) <= tolerance_value:
-                            status = "WITHIN_TOLERANCE"
-                            file_counts["within_tolerance_count"] += 1
-                        elif variance < 0:
-                            status = "SHORTAGE"
-                            file_counts["shortage_count"] += 1
-                            file_counts["variance_count"] += 1
+                        expected_number = float(expected)
+                        variance_number = float(variance)
+                        if not math.isfinite(expected_number) or not math.isfinite(variance_number):
+                            file_counts["invalid_quantity_count"] += 1
+                            item.update({
+                                "status": "INVALID_QUANTITY",
+                                "opening": _json_value(raw_values[1]),
+                                "inward": _json_value(raw_values[2]),
+                                "outward": _json_value(raw_values[3]),
+                                "closing": _json_value(raw_values[4]),
+                                "expected_closing": None,
+                                "variance": None,
+                            })
                         else:
-                            status = "SURPLUS"
-                            file_counts["surplus_count"] += 1
-                            file_counts["variance_count"] += 1
-                        item["status"] = status
+                            item.update({
+                                "opening": _json_value(raw_values[1]),
+                                "inward": _json_value(raw_values[2]),
+                                "outward": _json_value(raw_values[3]),
+                                "closing": _json_value(raw_values[4]),
+                                "expected_closing": expected_number,
+                                "variance": variance_number,
+                            })
+                            if variance == 0:
+                                status = "MATCH"
+                                file_counts["exact_match_count"] += 1
+                            elif abs(variance) <= tolerance_value:
+                                status = "WITHIN_TOLERANCE"
+                                file_counts["within_tolerance_count"] += 1
+                            elif variance < 0:
+                                status = "SHORTAGE"
+                                file_counts["shortage_count"] += 1
+                                file_counts["variance_count"] += 1
+                            else:
+                                status = "SURPLUS"
+                                file_counts["surplus_count"] += 1
+                                file_counts["variance_count"] += 1
+                            item["status"] = status
                     if len(records) < _MAX_DETAIL_ITEMS:
                         records.append(item)
             finally:
