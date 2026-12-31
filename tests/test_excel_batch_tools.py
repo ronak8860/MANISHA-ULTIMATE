@@ -200,3 +200,25 @@ def test_compare_by_key_rejects_missing_sheet_and_invalid_comparison_columns(tmp
         ExcelBatchTools.compare_by_key([source], "Orders", "ID", ["ID"])
     with pytest.raises(ValueError, match="unique"):
         ExcelBatchTools.compare_by_key([source], "Orders", "ID", ["Qty", "Qty"])
+
+
+def test_batch_read_range_reads_same_range_from_every_selected_workbook(tmp_path):
+    first = make_workbook(tmp_path / "first.xlsx", [["SKU", "Qty"], ["A1", 2]])
+    second = make_workbook(tmp_path / "second.xlsx", [["SKU", "Qty"], ["B2", 5]])
+
+    result = ExcelBatchTools.read_range([first, second], "Orders", "A1:B2")
+
+    assert result["file_count"] == 2
+    assert result["workbooks"] == [
+        {"file_name": "first.xlsx", "sheet": "Orders", "range": "A1:B2",
+         "rows": [["SKU", "Qty"], ["A1", 2]]},
+        {"file_name": "second.xlsx", "sheet": "Orders", "range": "A1:B2",
+         "rows": [["SKU", "Qty"], ["B2", 5]]},
+    ]
+    assert result["read_only"] is True
+
+
+def test_batch_read_range_enforces_cell_limit_for_each_file(tmp_path):
+    source = make_workbook(tmp_path / "source.xlsx", [["ID"]])
+    with pytest.raises(ValueError, match="500 cells"):
+        ExcelBatchTools.read_range([source], "Orders", "A1:Z30")
