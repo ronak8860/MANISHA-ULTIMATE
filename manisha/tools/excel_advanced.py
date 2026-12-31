@@ -7,6 +7,8 @@ from openpyxl import load_workbook
 
 _MAX_WORKBOOKS = 6
 _DEFAULT_MAX_ROWS = 100_000
+_MAX_DETAIL_ITEMS = 1_000
+_MAX_RECORD_SAMPLES = 100
 
 
 def _json_value(value):
@@ -107,7 +109,9 @@ class ExcelBatchTools:
         file_rows = {}
         display_names = _display_names(paths)
         duplicate_keys = []
+        duplicate_key_count = 0
         blank_key_rows = []
+        blank_key_count = 0
         all_keys = set()
 
         for path, display_name in zip(paths, display_names):
@@ -154,17 +158,21 @@ class ExcelBatchTools:
                     raw_key = row[positions[key_column.strip()]] if positions[key_column.strip()] < len(row) else None
                     key = _json_value(raw_key)
                     if key is None or (isinstance(key, str) and not key.strip()):
-                        blank_key_rows.append({
-                            "file_name": display_name, "row": row_number,
-                        })
+                        blank_key_count += 1
+                        if len(blank_key_rows) < _MAX_DETAIL_ITEMS:
+                            blank_key_rows.append({
+                                "file_name": display_name, "row": row_number,
+                            })
                         continue
                     if isinstance(key, str):
                         key = key.strip()
                     if key in records or key in duplicates:
                         if key not in duplicates:
-                            duplicate_keys.append({
-                                "file_name": display_name, "key": key,
-                            })
+                            duplicate_key_count += 1
+                            if len(duplicate_keys) < _MAX_DETAIL_ITEMS:
+                                duplicate_keys.append({
+                                    "file_name": display_name, "key": key,
+                                })
                             duplicates.add(key)
                             records.pop(key, None)
                         continue
@@ -180,14 +188,16 @@ class ExcelBatchTools:
 
         ordered_keys = sorted(all_keys, key=lambda value: (type(value).__name__, str(value)))
         missing_keys = {}
+        missing_key_counts = {}
         for display_name in display_names:
             present = file_rows[display_name]
-            missing_keys[display_name] = [
-                key for key in ordered_keys if key not in present
-            ]
+            absent = [key for key in ordered_keys if key not in present]
+            missing_key_counts[display_name] = len(absent)
+            missing_keys[display_name] = absent[:_MAX_DETAIL_ITEMS]
 
         records_output = []
         mismatches = []
+        mismatch_count = 0
         for key in ordered_keys:
             field_values = {}
             for column in columns:
@@ -201,10 +211,13 @@ class ExcelBatchTools:
                     if value not in distinct:
                         distinct.append(value)
                 if len(distinct) > 1:
-                    mismatches.append({
-                        "key": key, "column": column, "values": values,
-                    })
-            records_output.append({"key": key, "values": field_values})
+                    mismatch_count += 1
+                    if len(mismatches) < _MAX_DETAIL_ITEMS:
+                        mismatches.append({
+                            "key": key, "column": column, "values": values,
+                        })
+            if len(records_output) < _MAX_RECORD_SAMPLES:
+                records_output.append({"key": key, "values": field_values})
 
         return {
             "file_count": len(paths),
@@ -214,10 +227,16 @@ class ExcelBatchTools:
             "comparison_columns": columns,
             "unique_key_count": len(ordered_keys),
             "missing_keys": missing_keys,
+            "missing_key_counts": missing_key_counts,
             "duplicate_keys": duplicate_keys,
+            "duplicate_key_count": duplicate_key_count,
             "blank_key_rows": blank_key_rows,
+            "blank_key_row_count": blank_key_count,
             "mismatches": mismatches,
+            "mismatch_count": mismatch_count,
+            "mismatches_truncated": mismatch_count > len(mismatches),
             "records": records_output,
+            "records_truncated": len(ordered_keys) > len(records_output),
             "read_only": True,
             "row_limit_per_file": max_rows,
             "note": (
