@@ -222,3 +222,35 @@ def test_batch_read_range_enforces_cell_limit_for_each_file(tmp_path):
     source = make_workbook(tmp_path / "source.xlsx", [["ID"]])
     with pytest.raises(ValueError, match="500 cells"):
         ExcelBatchTools.read_range([source], "Orders", "A1:Z30")
+
+
+def test_batch_format_creates_separate_copies_for_six_workbooks(tmp_path):
+    paths = [
+        make_workbook(tmp_path / f"report-{index}.xlsx", [["ID", "Qty"], [f"A{index}", index]])
+        for index in range(6)
+    ]
+
+    result = ExcelBatchTools.format_workbooks(paths, "Orders")
+
+    assert result["file_count"] == 6
+    assert result["source_files_unchanged"] is True
+    assert len(result["outputs"]) == 6
+    for output in result["outputs"]:
+        from openpyxl import load_workbook
+        sheet = load_workbook(output["output_file"], data_only=False)["Orders"]
+        assert sheet.freeze_panes == "A2"
+        assert sheet.auto_filter.ref == "A1:B2"
+        assert sheet["A1"].font.bold is True
+    assert all(path.exists() for path in paths)
+
+
+def test_batch_format_rolls_back_partial_outputs_if_later_workbook_fails(tmp_path):
+    first = make_workbook(tmp_path / "first.xlsx", [["ID", "Qty"], ["A1", 1]])
+    second = make_workbook(tmp_path / "second.xlsx", [["ID", "Qty"], ["A2", 2]], sheet="Other")
+
+    with pytest.raises(KeyError, match="Orders"):
+        ExcelBatchTools.format_workbooks([first, second], "Orders")
+
+    assert not (tmp_path / "first_MANISHA.xlsx").exists()
+    assert not (tmp_path / "second_MANISHA.xlsx").exists()
+    assert first.exists() and second.exists()
