@@ -1,6 +1,5 @@
 """Bounded, local-only OCR for a user-approved live camera frame."""
 from io import BytesIO
-import math
 
 from PIL import Image, ImageOps
 

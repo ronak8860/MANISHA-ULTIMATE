@@ -1052,6 +1052,11 @@ class App:
             ocr_row = tk.Frame(actions, bg=PANEL)
             ocr_row.pack(fill="x", pady=(0, 10))
             self._label(ocr_row, "LOCAL TEXT RECOGNITION · OCR", 9, MUTED, True).pack(side="left", padx=(0, 8))
+            self.vision_ocr_language = tk.StringVar(value="eng")
+            ttk.Combobox(
+                ocr_row, textvariable=self.vision_ocr_language,
+                values=("eng", "hin", "eng+hin"), state="readonly", width=9,
+            ).pack(side="left", padx=(0, 8))
             self.vision_ocr_button = self._button(
                 ocr_row, "Read visible text", self._read_vision_text, True
             )
@@ -1181,7 +1186,7 @@ class App:
 
         def worker():
             try:
-                result = extract_visible_text(frame, language="eng")
+                result = extract_visible_text(frame, language=self.vision_ocr_language.get())
                 answer = (
                     result["text"] if result["text"] else
                     "No readable text was detected in this frame."
