@@ -723,6 +723,12 @@ class MissionStore:
                 raise InvalidMissionTransition(
                     f"Transition from {current} to {new_status} is not allowed."
                 )
+            if current == "QUEUED" and new_status == "PLANNED":
+                scheduled_at = row["scheduled_at"]
+                if scheduled_at is not None and scheduled_at > _now():
+                    raise InvalidMissionTransition(
+                        "Mission cannot leave QUEUED before its scheduled time."
+                    )
             if current == "PAUSED" and new_status == "RUNNING":
                 unresolved = self.db.execute(
                     "SELECT status, COUNT(*) AS count FROM mission_step_runs "
