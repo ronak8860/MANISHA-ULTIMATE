@@ -590,6 +590,7 @@ class MissionStore:
             "mission": dict(row),
             "step_summary": self.get_step_summary(mission_id),
             "readiness": self.get_ready_steps(mission_id),
+            "dispatch_plan": self.get_dispatch_plan(mission_id),
             "recent_events": page["events"],
             "events_has_more": page["has_more"],
             "next_event_before_id": page["next_before_id"],
