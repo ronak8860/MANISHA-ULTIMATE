@@ -352,3 +352,11 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Waiting for a provider slot is bounded by the configured provider timeout; capacity exhaustion fails that specialist call safely and is represented through the existing partial-result handling.
 - Specialist agents remain advisory-only and tool-less. This limits simultaneous provider calls; it does not introduce parallel desktop actions or mission-step execution.
 - Added a regression test that invokes two three-agent teams concurrently and asserts the shared provider-call ceiling. The test is committed but has not executed; exact-head CI and Windows runtime verification remain required.
+
+
+## Browser destination canonicalization and specialist slot cleanup — 2026-12-31
+
+- Public HTTP(S) browser navigation now canonicalizes internationalized hostnames and DNS root dots before checking local-only host suffixes and literal IP addresses. It rejects percent-encoded hostnames, malformed repeated root dots, embedded URL credentials, non-HTTP schemes, and non-public literal IP addresses.
+- Regression coverage includes trailing-dot localhost and local domains, trailing-dot private/loopback IP literals, Unicode DNS dot normalization, embedded credentials, non-HTTP schemes, and a valid public HTTPS destination.
+- Specialist provider concurrency remains capped globally at three; a new regression verifies provider capacity is released even when a provider call raises, allowing a subsequent call to proceed.
+- Tests are committed but remain unexecuted because the latest GitHub Actions jobs continue failing before runner assignment. Windows runtime behavior and DNS/browser canonicalization still require real environment verification before release.
