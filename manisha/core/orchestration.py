@@ -380,9 +380,18 @@ class MissionRunner:
             self.store.transition(mission_id, "COMPLETED", reason="All mission steps completed.")
             return {"status": "COMPLETED", "mission": self.store.get(mission_id)}
         except Exception:
-            current = self.store.get(mission_id)["status"]
-            if current == "RUNNING":
-                self.store.transition(mission_id, "FAILED", reason="Mission runner stopped unexpectedly.")
+            # An unexpected runner/persistence error may happen after a specialist
+            # performed an external side effect but before its outcome was saved.
+            # Quarantine every still-RUNNING step and pause the mission; never make
+            # an uncertain step eligible for an automatic retry.
+            try:
+                current = self.store.get(mission_id)["status"]
+                if current == "RUNNING":
+                    self.store.recover_running_mission(mission_id)
+            except Exception:
+                # Preserve the original failure. If storage itself is unavailable,
+                # leave the RUNNING marker intact so explicit recovery can be retried.
+                pass
             raise
 
     def recover_interrupted_mission(self, mission_id):
