@@ -384,6 +384,15 @@ class MissionRunner:
                 except Exception:
                     safe_error = "Step execution failed; details were withheld."
                     self.store.record_step_finished(mission_id, step["id"], error=safe_error)
+                    if self.store.is_cancel_requested(mission_id):
+                        mission = self.store.finalize_cancellation(
+                            mission_id,
+                            reason="Mission cancelled after the active step failed.",
+                        )
+                        return {
+                            "status": "CANCELLED", "failed_step": step["id"],
+                            "error": safe_error, "mission": mission,
+                        }
                     self.store.transition(
                         mission_id, "BLOCKED",
                         reason=f"Step {step['id']} failed; retry after resolving the issue.",
