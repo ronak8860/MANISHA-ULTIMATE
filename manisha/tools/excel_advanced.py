@@ -121,27 +121,27 @@ class ExcelBatchTools:
                 worksheet = workbook[sheet]
                 if worksheet.max_row is not None and worksheet.max_row - 1 > max_rows:
                     raise ValueError(
-                        f"{path.name} exceeds the {max_rows} data row limit."
+                        f"{display_name} exceeds the {max_rows} data row limit."
                     )
                 rows = worksheet.iter_rows(values_only=True)
                 try:
                     header_values = next(rows)
                 except StopIteration:
-                    raise ValueError(f"{path.name} has no header row.") from None
+                    raise ValueError(f"{display_name} has no header row.") from None
                 headers = [
                     str(value).strip() if value is not None else ""
                     for value in header_values
                 ]
                 if any(not value for value in headers):
-                    raise ValueError(f"{path.name} has a blank column header.")
+                    raise ValueError(f"{display_name} has a blank column header.")
                 folded_headers = [value.casefold() for value in headers]
                 if len(set(folded_headers)) != len(folded_headers):
-                    raise ValueError(f"{path.name} column headers must be unique.")
+                    raise ValueError(f"{display_name} column headers must be unique.")
                 required = [key_column.strip(), *columns]
                 missing = [name for name in required if name not in headers]
                 if missing:
                     raise ValueError(
-                        f"Unknown column(s) in {path.name}: " + ", ".join(missing)
+                        f"Unknown column(s) in {display_name}: " + ", ".join(missing)
                     )
                 positions = {name: headers.index(name) for name in required}
                 records = {}
@@ -149,7 +149,7 @@ class ExcelBatchTools:
                 for row_number, row in enumerate(rows, start=2):
                     if row_number - 1 > max_rows:
                         raise ValueError(
-                            f"{path.name} exceeds the {max_rows} data row limit."
+                            f"{display_name} exceeds the {max_rows} data row limit."
                         )
                     raw_key = row[positions[key_column.strip()]] if positions[key_column.strip()] < len(row) else None
                     key = _json_value(raw_key)
@@ -192,8 +192,8 @@ class ExcelBatchTools:
             field_values = {}
             for column in columns:
                 values = {
-                    path.name: file_rows[path.name][key][column]
-                    for path in paths if key in file_rows[path.name]
+                    display_name: file_rows[display_name][key][column]
+                    for display_name in display_names if key in file_rows[display_name]
                 }
                 field_values[column] = values
                 distinct = []
