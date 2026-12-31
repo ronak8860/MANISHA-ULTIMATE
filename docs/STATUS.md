@@ -5,7 +5,7 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 | Area | Status | Notes |
 |---|---|---|
 | Windows desktop GUI | IMPLEMENTED | Tkinter control center; Windows runtime smoke test still required. |
-| Local task store and Mission Control | PARTIALLY IMPLEMENTED | SQLite mission state, validated transitions, persisted progress, append-only activity events, sequential runner, safe paginated audit, aggregate step summaries, bounded snapshots, dependency-ready specialist summaries and scheduler outcome diagnostics; exact-head CI pending. |
+| Local task store and Mission Control | PARTIALLY IMPLEMENTED | SQLite mission state, validated transitions, persisted progress, append-only activity events, sequential runner, safe paginated audit, aggregate step summaries, bounded snapshots, dependency-ready specialist summaries, scheduler outcome diagnostics, read-only recovery classification and step-ID groups; unexpected runner/persistence errors quarantine in-flight steps as INTERRUPTED and pause instead of leaving an unsafe automatic retry path; exact-head CI pending. |
 | AI chat and provider routing | NEEDS CONFIGURATION | OpenAI-compatible provider support; user must configure a provider and key locally. Free-tier availability is provider-dependent. |
 | Tool calling | IMPLEMENTED / HARDENED — EXACT-HEAD CI PENDING | Typed tool registry, strict action metadata and schema validation, finite numeric checks, JSON-only payloads, 50,000-character field cap, 256 KiB total payload cap, nesting/node/object/array bounds, strict enum typing and detached handler payload copies. Regression tests added; exact-head execution remains pending. |
 | Full Control Mode | IMPLEMENTED / WINDOWS TEST PENDING | Single task-scoped Full Control path permits ordinary local and external task actions without repeated approval; payment/password/credential tasks remain blocked, as do arbitrary code execution and disabling security controls. Emergency Stop and active-task scope remain mandatory. |
@@ -250,3 +250,14 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Memory relevant-context ranking now uses a small age-based tie-breaker after relevance/category/confidence scoring. It accepts a timezone-aware reference time for deterministic retrieval and uses that same normalized time for expiry filtering.
 - Added regression tests for dependency readiness, payload privacy, scheduler result summaries and stop-guard failure behavior, plus freshness ordering, ranking precedence and deterministic expiry visibility.
 - Readiness summaries are coordination metadata only: independent specialist steps are not yet executed concurrently. Exact-head CI must run before these changes are treated as verified.
+
+
+
+## Mission recovery safety and diagnostics — latest development batch
+
+- Unexpected runner or persistence failures now trigger best-effort quarantine of any still-RUNNING steps and move the mission to PAUSED. Uncertain external outcomes are marked INTERRUPTED; they are never automatically replayed.
+- If recovery storage itself is unavailable, the original runner error is preserved and the RUNNING marker remains for a later explicit recovery attempt.
+- Completed step results remain intact when a later progress/audit write fails; resuming skips already-completed steps.
+- Added read-only `mission.recovery_status` diagnostics with safe status classification, bounded counts and step IDs. It does not expose plans, inputs, results or error details.
+- Regression tests cover failures before step-result persistence, failures after a completed result, recovery-storage failure, safe status classification and tool payload privacy.
+- These tests are committed but have not been executed locally or by GitHub Actions in this session. Exact-head CI remains required before treating the batch as verified.
