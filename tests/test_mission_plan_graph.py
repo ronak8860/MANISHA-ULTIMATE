@@ -103,11 +103,12 @@ def test_100_independent_steps_keep_input_order():
     ]
 
 
-def test_dependency_limit_remains_99():
-    steps = [step(f"root{i}") for i in range(100)]
-    steps.append(step("child", [f"root{i}" for i in range(100)]))
-    with pytest.raises(MissionPlanError, match="at most 99"):
-        validate_mission_plan({"steps": steps})
+def test_maximum_99_dependencies_are_supported_within_100_step_limit():
+    steps = [step(f"root{i}") for i in range(99)]
+    steps.append(step("child", [f"root{i}" for i in range(99)]))
+    ordered = validate_mission_plan({"steps": steps})
+    assert len(ordered) == 100
+    assert ordered[-1]["id"] == "child"
 
 
 def test_non_finite_payload_is_still_rejected_after_graph_validation():
