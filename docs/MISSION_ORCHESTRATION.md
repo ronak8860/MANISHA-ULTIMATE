@@ -47,6 +47,7 @@
 - Each MissionRunner instance receives a unique worker identifier. Atomic mission claims persist that identifier plus UTC start and heartbeat timestamps.
 - The runner refreshes its heartbeat at safe step boundaries and after a specialist returns. A long-running specialist call can therefore appear stale while it is still executing; stale classification is diagnostic, not proof of process death.
 - `mission.worker_status` is read-only and reports worker identity, heartbeat age and stale state. It never changes mission status or triggers recovery.
-- Heartbeat refresh is accepted only from the worker currently recorded on the RUNNING mission.
+- Heartbeat refresh, step start/finish/interruption, progress writes and runner status transitions are checked against the current worker identity inside their SQLite write transactions. A stale runner cannot overwrite a replacement worker's step or mission state.
+- Runner-triggered crash quarantine also checks worker ownership in its recovery transaction; explicit user recovery remains a separate action.
 - Unexpected runner failures attempt quarantine only when the same worker still owns the mission, with ownership checked inside the recovery transaction. An older runner cannot use its exception handler to pause a newer worker's claim.
 - Explicit recovery still marks uncertain in-flight steps INTERRUPTED and requires user review before retry. No stale lease takeover, automatic replay or background heartbeat thread is enabled.
