@@ -107,7 +107,7 @@ def test_compare_by_key_rejects_missing_columns_and_duplicate_headers(tmp_path):
 
 
 def test_compare_by_key_rejects_row_limit_before_unbounded_processing(tmp_path):
-    source = make_workbook(tmp_path / "large.xlsx", [["ID", "Qty"], ["A1", 1]])
+    source = make_workbook(tmp_path / "large.xlsx", [["ID", "Qty"], ["A1", 1], ["A2", 2]])
     with pytest.raises(ValueError, match="row limit"):
         ExcelBatchTools.compare_by_key(
             [source], "Orders", "ID", ["Qty"], max_rows=1
@@ -123,3 +123,21 @@ def test_compare_by_key_normalizes_dates_for_stable_json_output(tmp_path):
     result = ExcelBatchTools.compare_by_key([source], "Orders", "ID", ["Date"])
 
     assert result["records"][0]["values"]["Date"]["dates.xlsx"] == "2026-12-31"
+
+
+def test_same_basename_files_get_distinct_labels(tmp_path):
+    first_dir = tmp_path / "one"
+    second_dir = tmp_path / "two"
+    first_dir.mkdir()
+    second_dir.mkdir()
+    first = make_workbook(first_dir / "report.xlsx", [["ID", "Qty"], ["A1", 1]])
+    second = make_workbook(second_dir / "report.xlsx", [["ID", "Qty"], ["A1", 2]])
+
+    result = ExcelBatchTools.compare_by_key(
+        [first, second], "Orders", "ID", ["Qty"]
+    )
+
+    assert result["files"] == ["report.xlsx", "report (2).xlsx"]
+    assert result["mismatches"][0]["values"] == {
+        "report.xlsx": 1, "report (2).xlsx": 2
+    }
