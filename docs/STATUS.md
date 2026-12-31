@@ -440,3 +440,12 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Creates a new collision-safe XLSX beside the first selected workbook with Summary, Missing Keys, Duplicate Keys, Blank Keys, Mismatches and Matched Records sheets.
 - Reuses the read-only key reconciliation semantics: blank/duplicate keys are excluded rather than guessed; detail samples are bounded; source workbooks remain unchanged; formulas are not recalculated.
 - Added tests for exported report content, collision-safe naming, and invalid-column rejection. Tests are committed but not executed yet because hosted Actions compute is exhausted; no runtime pass is claimed.
+
+
+## Excel workbook consolidation — 2026-12-31
+
+- Added `ExcelBatchTools.consolidate_workbooks` and registered `excel.consolidate_workbooks`.
+- Appends non-empty rows from up to six workbooks only when exact worksheet headers match; adds Source Workbook provenance and optional duplicate/blank-key audit.
+- Retains duplicates, skips/counts fully blank rows, and writes a new collision-safe workbook with Consolidated Data, Summary and Duplicate Keys sheets.
+- Bounds combined rows to 100,000 and analyzed data cells to 2,000,000; source files remain unchanged and formula expressions are not recalculated.
+- Added regression tests for six-source append, duplicate key reporting, schema mismatch rejection and row/cell limits. Tests are committed but not executed.
