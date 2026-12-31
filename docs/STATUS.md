@@ -474,3 +474,6 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Flags duplicate/blank keys, duplicate dispatch AWBs and invalid quantities; duplicate keys/AWBs are excluded from joins. Blank dispatch AWBs are data exceptions. Formula values are not recalculated; source files remain unchanged.
 - Bounded to 100,000 rows and 512 columns per workbook, with up to 1,000 detail records. Assumes one row per order and one row per AWB; split shipments and multi-line orders require prior aggregation.
 - Added eight new focused regression tests in `tests/test_fulfillment_reconciliation.py`. Tests are committed but not executed; hosted GitHub Actions remain blocked before workflow steps by the existing account runner-usage restriction.
+
+
+- Added `excel.export_fulfillment_mis_report` to create a separate collision-safe XLSX with Summary, Order Details and Data Quality sheets. Aggregate counts are complete; row-level details are bounded to 1,000 and truncation is explicit. Formula-like source identifiers are written as literal text. Added report-sheet and no-overwrite regression tests.
