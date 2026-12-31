@@ -176,4 +176,4 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Mission creation now applies the same iterative JSON shape validation used for persisted step inputs/results before serializing a plan.
 - Plan data is limited to depth 8, 4,096 total values, 128 keys per object, 256 items per array, 50,000 characters per string/key, finite numbers and string-only object keys; encoded storage remains capped at 256 KB.
 - Circular, deeply nested, oversized-structure and invalid-key plans are rejected before a mission or activity event is written.
-- Five regression tests cover the new rejection paths and absence of partial database state. Exact-head CI execution remains pending; no test-pass claim is made until the workflow actually runs.
+- Ten regression tests cover depth, total values, object keys, cycles, finite numbers, string length, encoded size, unsupported containers, detached persistence and absence of partial database state. Exact-head CI execution remains pending; no test-pass claim is made until the workflow actually runs.
