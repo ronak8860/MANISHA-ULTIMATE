@@ -393,3 +393,54 @@ def test_profile_workbooks_enforces_total_cell_budget(tmp_path):
     )
     with pytest.raises(ValueError, match="cell analysis limit"):
         ExcelBatchTools.profile_workbooks([source], max_cells=2)
+
+
+def test_create_reconciliation_report_exports_missing_duplicates_and_mismatches(tmp_path):
+    from openpyxl import load_workbook
+    first = make_workbook(
+        tmp_path / "warehouse.xlsx",
+        [["SKU", "Qty", "Status"], ["A1", 10, "Ready"], ["B2", 4, "Hold"], ["D4", 7, "Ready"], ["D4", 8, "Ready"], ["", 2, "Ready"]],
+    )
+    second = make_workbook(
+        tmp_path / "dispatch.xlsx",
+        [["SKU", "Qty", "Status"], ["A1", 9, "Ready"], ["B2", 4, "Hold"], ["C3", 6, "Ready"]],
+    )
+
+    result = ExcelBatchTools.create_reconciliation_report(
+        [first, second], "Orders", "SKU", ["Qty", "Status"],
+    )
+
+    assert result["source_files_unchanged"] is True
+    assert result["output_file"].endswith("_MANISHA_Reconciliation.xlsx")
+    report = load_workbook(result["output_file"], data_only=True)
+    assert {"Summary", "Missing Keys", "Duplicate Keys", "Blank Keys", "Mismatches", "Matched Records"} <= set(report.sheetnames)
+    assert report["Summary"]["B2"].value == 2
+    assert report["Summary"]["B3"].value == 1
+    assert report["Summary"]["B4"].value == 1
+    assert report["Summary"]["B5"].value == 1
+    assert report["Mismatches"].max_row == 2
+    assert report["Missing Keys"].max_row == 3
+    assert first.exists() and second.exists()
+
+
+def test_create_reconciliation_report_never_overwrites_existing_output(tmp_path):
+    first = make_workbook(tmp_path / "warehouse.xlsx", [["SKU", "Qty"], ["A1", 2]])
+    second = make_workbook(tmp_path / "dispatch.xlsx", [["SKU", "Qty"], ["A1", 2]])
+    existing = tmp_path / "warehouse_MANISHA_Reconciliation.xlsx"
+    existing.write_text("keep", encoding="utf-8")
+
+    result = ExcelBatchTools.create_reconciliation_report(
+        [first, second], "Orders", "SKU", ["Qty"],
+    )
+
+    assert result["output_file"].endswith("_MANISHA_Reconciliation_2.xlsx")
+    assert existing.read_text(encoding="utf-8") == "keep"
+
+
+def test_create_reconciliation_report_rejects_invalid_columns_without_output(tmp_path):
+    first = make_workbook(tmp_path / "warehouse.xlsx", [["SKU", "Qty"], ["A1", 2]])
+    with pytest.raises(ValueError, match="comparison columns"):
+        ExcelBatchTools.create_reconciliation_report(
+            [first], "Orders", "SKU", [],
+        )
+    assert not list(tmp_path.glob("*Reconciliation*.xlsx"))
