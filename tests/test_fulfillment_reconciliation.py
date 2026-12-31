@@ -257,3 +257,47 @@ def test_blank_dispatch_awb_is_reported_as_data_exception(tmp_path):
     assert result["blank_dispatch_awb_count"] == 1
     assert result["records"][0]["blank_dispatch_awb"] is True
     assert result["records"][0]["status"] == "DATA_EXCEPTION"
+
+
+
+def test_create_fulfillment_mis_report_writes_summary_details_and_quality_sheets(tmp_path):
+    from openpyxl import load_workbook
+    from manisha.tools.fulfillment_reconciliation import create_fulfillment_mis_report
+
+    paths = build_three_stage_files(tmp_path)
+    result = create_fulfillment_mis_report(
+        paths,
+        orders_sheet="Data", orders_key_column="Order ID", orders_quantity_column="Order Qty",
+        dispatch_sheet="Data", dispatch_order_column="Order ID", dispatch_awb_column="AWB",
+        dispatch_quantity_column="Dispatch Qty", dispatch_status_column="Dispatch Status",
+        delivery_sheet="Data", delivery_awb_column="AWB", delivery_quantity_column="Delivered Qty",
+        delivery_status_column="Delivery Status",
+    )
+
+    report = load_workbook(result["report_path"], data_only=False)
+    assert report.sheetnames == ["Summary", "Order Details", "Data Quality"]
+    assert report["Order Details"].max_row == 4
+    assert report["Summary"]["B5"].value == 2
+    assert report["Order Details"]["Q2"].value == "DELIVERED"
+    assert result["report_created_without_overwriting"] is True
+    report.close()
+
+
+def test_fulfillment_mis_report_never_overwrites_existing_file(tmp_path):
+    from manisha.tools.fulfillment_reconciliation import create_fulfillment_mis_report
+
+    paths = build_three_stage_files(tmp_path)
+    existing = tmp_path / "orders_Fulfillment_MIS.xlsx"
+    existing.write_bytes(b"keep this file")
+
+    result = create_fulfillment_mis_report(
+        paths,
+        orders_sheet="Data", orders_key_column="Order ID", orders_quantity_column="Order Qty",
+        dispatch_sheet="Data", dispatch_order_column="Order ID", dispatch_awb_column="AWB",
+        dispatch_quantity_column="Dispatch Qty", dispatch_status_column="Dispatch Status",
+        delivery_sheet="Data", delivery_awb_column="AWB", delivery_quantity_column="Delivered Qty",
+        delivery_status_column="Delivery Status",
+    )
+
+    assert existing.read_bytes() == b"keep this file"
+    assert result["report_path"].endswith("orders_Fulfillment_MIS (2).xlsx")
