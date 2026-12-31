@@ -487,3 +487,13 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - SLA and ageing use the supplied date columns and explicit as-of date; no live carrier API or current system clock is used. Formula cells are not recalculated. The report has Summary, Daily SLA, Courier Exceptions, Aging & RTO and Shipment Details sheets, plus KPI and courier-exception bar charts.
 - Source workbook remains unchanged; report output is collision-safe and formula-like text identifiers are stored literally. Full aggregate counts are independent of the 1,000-row detail sample; source scan is capped at 100,000 rows and 512 columns.
 - Added 17 focused tests in `tests/test_fulfillment_operations.py`; runtime execution remains pending because GitHub Actions hosted runners are blocked before steps by the account usage restriction. No test pass is claimed.
+
+
+## Courier ranking, period MIS and RTO reason analysis — 2026-12-31
+
+- Added `manisha/tools/fulfillment_mis.py` with read-only `analyze_courier_mis` and collision-safe `export_courier_mis_report`.
+- Registered `excel.analyze_courier_mis` and `excel.export_courier_mis_report` for the active Excel workspace's selected shipment workbook.
+- Adds daily, ISO-weekly and monthly order-date MIS; courier shipment/delivery/RTO/exception rates and ranking; and grouped explicit RTO reasons. Blank values are surfaced as Unspecified rather than guessed.
+- Invalid/future order dates are counted and excluded from period totals; formulas are not recalculated; source workbooks remain unchanged.
+- Export creates seven sheets with a 1,000-row detail sample, collision-safe output naming and literal-safe source strings.
+- Added seven focused regression tests covering ISO week grouping, reason grouping, courier rates/ranking, invalid/future dates, validation, formula dates, and export safety. Tests have not yet been executed; no pass is claimed.

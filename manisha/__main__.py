@@ -35,9 +35,7 @@ from manisha.tools.fulfillment_reconciliation import (
 from manisha.tools.fulfillment_operations import (
     analyze_fulfillment_operations, export_fulfillment_operations_dashboard,
 )
-from manisha.tools.fulfillment_operations import (
-    analyze_fulfillment_operations, export_fulfillment_operations_dashboard,
-)
+from manisha.tools.fulfillment_mis import analyze_courier_mis, export_courier_mis_report
 from manisha.core.memory import MemoryStore, MemoryValidationError
 from manisha.core.skill_factory import SkillProposalStore, SkillProposalError
 from manisha.core.skill_sandbox import WindowsSkillSandbox, SkillSandboxError
@@ -529,6 +527,62 @@ class App:
                 status_column=payload["status_column"],
                 as_of_date=payload["as_of_date"],
                 max_rows=payload.get("max_rows", 100000),
+            ),
+        )
+        registry.register(
+            name="excel.analyze_courier_mis",
+            description="Read-only daily, ISO-weekly and monthly courier MIS, courier delivery/RTO/exception rates, ranking and grouped explicit RTO reasons. Requires exact headers and explicit as-of date.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "file_index": {"type": "integer", "minimum": 0, "maximum": 5},
+                    "sheet": {"type": "string"},
+                    "order_id_column": {"type": "string"},
+                    "courier_column": {"type": "string"},
+                    "order_date_column": {"type": "string"},
+                    "status_column": {"type": "string"},
+                    "rto_reason_column": {"type": "string"},
+                    "as_of_date": {"type": "string"},
+                    "max_rows": {"type": "integer", "minimum": 1, "maximum": 100000},
+                },
+                "required": ["sheet", "order_id_column", "courier_column", "order_date_column", "status_column", "rto_reason_column", "as_of_date"],
+                "additionalProperties": False,
+            },
+            action={"kind": "read", "scope": "local"},
+            handler=lambda payload: analyze_courier_mis(
+                _selected_operations_workbook(payload),
+                sheet=payload["sheet"], order_id_column=payload["order_id_column"],
+                courier_column=payload["courier_column"], order_date_column=payload["order_date_column"],
+                status_column=payload["status_column"], rto_reason_column=payload["rto_reason_column"],
+                as_of_date=payload["as_of_date"], max_rows=payload.get("max_rows", 100000),
+            ),
+        )
+        registry.register(
+            name="excel.export_courier_mis_report",
+            description="Create a separate collision-safe seven-sheet Excel report with daily/weekly/monthly MIS, courier ranking and RTO reason analysis. Source workbook remains unchanged; detail rows are bounded.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "file_index": {"type": "integer", "minimum": 0, "maximum": 5},
+                    "sheet": {"type": "string"},
+                    "order_id_column": {"type": "string"},
+                    "courier_column": {"type": "string"},
+                    "order_date_column": {"type": "string"},
+                    "status_column": {"type": "string"},
+                    "rto_reason_column": {"type": "string"},
+                    "as_of_date": {"type": "string"},
+                    "max_rows": {"type": "integer", "minimum": 1, "maximum": 100000},
+                },
+                "required": ["sheet", "order_id_column", "courier_column", "order_date_column", "status_column", "rto_reason_column", "as_of_date"],
+                "additionalProperties": False,
+            },
+            action={"kind": "write", "scope": "local", "reversible": True},
+            handler=lambda payload: export_courier_mis_report(
+                _selected_operations_workbook(payload),
+                sheet=payload["sheet"], order_id_column=payload["order_id_column"],
+                courier_column=payload["courier_column"], order_date_column=payload["order_date_column"],
+                status_column=payload["status_column"], rto_reason_column=payload["rto_reason_column"],
+                as_of_date=payload["as_of_date"], max_rows=payload.get("max_rows", 100000),
             ),
         )
         registry.register(

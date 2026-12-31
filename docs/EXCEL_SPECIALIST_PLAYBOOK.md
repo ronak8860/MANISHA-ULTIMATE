@@ -228,3 +228,14 @@ Example warehouse reconciliation:
 - Duplicate Order IDs/AWBs and blank identifiers are counted and flagged; records are not silently removed. Rows with invalid date values or future order/dispatch/delivery dates and impossible order/due/dispatch/delivery chronology are surfaced; invalid date cells and date-sequence exceptions are counted.
 - Bounded to 100,000 non-empty data rows, 512 columns and 1,000 returned detail records. Aggregate daily/courier/ageing counts cover the full analyzed population, even when detail rows are truncated.
 - Use `excel.export_fulfillment_operations_dashboard` to create a separate collision-safe workbook with Summary, Daily SLA, Courier Exceptions, Aging & RTO and Shipment Details sheets, plus KPI and courier-exception bar charts. Source files are never modified; formula-like identifiers are written as literal text and existing output files are never overwritten.
+
+
+## 20. Courier ranking, period MIS and RTO reason analysis
+
+- Use `excel.analyze_courier_mis` after confirming exact Order ID, Courier, Order Date, Status and RTO Reason headers in the selected shipment register.
+- Produces daily, ISO-weekly and monthly order-date MIS, courier shipment/delivery/RTO/exception counts and percentage rates, courier ranking, and grouped explicit RTO reasons.
+- Ranking sorts by lowest RTO rate, then highest delivery rate, then courier name. Treat this as a descriptive comparison, not a definitive carrier quality verdict; shipment mix and sample size matter.
+- Blank courier names and blank RTO reasons are reported as Unspecified. Never infer a cause from status text; reason grouping uses only the explicit RTO Reason column.
+- Invalid and future order dates are counted as data-quality exceptions and excluded from period totals. The explicit as-of date makes future-date checks reproducible. Formula dates are not recalculated.
+- Use `excel.export_courier_mis_report` for a separate collision-safe workbook with Summary, Daily MIS, Weekly MIS, Monthly MIS, Courier Ranking, RTO Reasons and Shipment Details sheets. Detail rows are capped at 1,000; aggregate metrics cover the full analyzed population.
+- Source workbooks remain unchanged. Existing reports are never overwritten, and formula-like identifiers/reasons are stored as literal text.
