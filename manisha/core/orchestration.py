@@ -591,6 +591,19 @@ def register_mission_tools(tool_registry, mission_store, permission_context=None
         handler=mission_ready_steps,
     )
 
+    def mission_recovery_status(payload):
+        return mission_store.get_recovery_status(payload["mission_id"])
+
+    tool_registry.register(
+        name="mission.recovery_status",
+        description="Read safe mission recovery classification, step counts and step IDs; excludes all plans, inputs, results and error details.",
+        input_schema={"type": "object", "properties": {
+            "mission_id": {"type": "integer"},
+        }, "required": ["mission_id"], "additionalProperties": False},
+        action={"kind": "read", "scope": "local", "reversible": True},
+        handler=mission_recovery_status,
+    )
+
     def mission_snapshot(payload):
         return mission_store.get_execution_snapshot(
             payload["mission_id"], event_limit=payload.get("event_limit", 20),
