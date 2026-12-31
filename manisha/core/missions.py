@@ -452,6 +452,48 @@ class MissionStore:
         }
 
     @_synchronized
+    def get_ready_steps(self, mission_id):
+        """Describe dependency-ready work without exposing inputs, results or dispatching it."""
+        _validate_mission_id(mission_id)
+        if self.db.execute(
+            "SELECT 1 FROM missions WHERE id=?", (mission_id,)
+        ).fetchone() is None:
+            raise KeyError(mission_id)
+        rows = self.db.execute(
+            """SELECT step_id,title,specialist,capability,depends_on_json,status
+               FROM mission_step_runs WHERE mission_id=? ORDER BY ordinal ASC""",
+            (mission_id,),
+        ).fetchall()
+        states = {row["step_id"]: row["status"] for row in rows}
+        ready_steps = []
+        waiting_steps = []
+        running_steps = []
+        for row in rows:
+            step_id = row["step_id"]
+            if row["status"] == "RUNNING":
+                running_steps.append(step_id)
+                continue
+            if row["status"] != "PENDING":
+                continue
+            dependencies = json.loads(row["depends_on_json"] or "[]")
+            if all(states.get(dependency) == "COMPLETED" for dependency in dependencies):
+                ready_steps.append({
+                    "step_id": step_id,
+                    "title": row["title"],
+                    "specialist": row["specialist"],
+                    "capability": row["capability"],
+                    "depends_on": dependencies,
+                })
+            else:
+                waiting_steps.append(step_id)
+        return {
+            "mission_id": mission_id,
+            "ready_steps": ready_steps,
+            "waiting_steps": waiting_steps,
+            "running_steps": running_steps,
+        }
+
+    @_synchronized
     def get_execution_snapshot(self, mission_id, *, event_limit=20):
         """Return a bounded, read-only mission overview with no plan or step payloads."""
         _validate_mission_id(mission_id)
@@ -468,6 +510,7 @@ class MissionStore:
         return {
             "mission": dict(row),
             "step_summary": self.get_step_summary(mission_id),
+            "readiness": self.get_ready_steps(mission_id),
             "recent_events": page["events"],
             "events_has_more": page["has_more"],
             "next_event_before_id": page["next_before_id"],
