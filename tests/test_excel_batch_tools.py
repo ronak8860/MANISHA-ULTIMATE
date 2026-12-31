@@ -741,6 +741,6 @@ def test_batch_read_range_rejects_invalid_cell_limits(tmp_path, max_cells):
 def test_batch_read_range_accepts_the_maximum_cell_limit(tmp_path):
     source = make_workbook(tmp_path / "source.xlsx", [["ID"]])
     result = ExcelBatchTools.read_range(
-        [source], "Orders", "A1:Z20", max_cells=500,
+        [source], "Orders", "A1:Y20", max_cells=500,
     )
     assert result["workbooks"][0]["rows"][0][0] == "ID"
