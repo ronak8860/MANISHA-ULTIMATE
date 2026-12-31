@@ -348,7 +348,10 @@ class MissionRunner:
                         "status": "BLOCKED", "blocked_step": step["id"],
                         "unmet_dependencies": unmet, "mission": self.store.get(mission_id),
                     }
-                self.store.record_step_started(mission_id, step["id"])
+                started_attempt = self.store.record_step_started(mission_id, step["id"])
+                if started_attempt is None:
+                    mission = self.store.finalize_cancellation(mission_id)
+                    return {"status": "CANCELLED", "mission": mission}
                 try:
                     result = self.specialists.dispatch(step["specialist"], step["capability"], step["input"])
                     safe_result = _bounded_result(result)
