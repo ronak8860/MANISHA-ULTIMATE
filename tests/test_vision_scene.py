@@ -95,14 +95,13 @@ def test_vision_session_reports_camera_errors():
         def close(self):
             pass
 
+    error_ready = threading.Event()
     session = VisionSession(
         analyze_frame=lambda frame, previous: "unused",
         on_result=lambda item: None,
-        on_error=errors.append,
+        on_error=lambda message: (errors.append(message), error_ready.set()),
         camera_factory=BrokenCamera,
     )
-    error_ready = threading.Event()
-    session._on_error = lambda message: (errors.append(message), error_ready.set())
     session.start()
     assert error_ready.wait(1)
     assert session.stop(timeout=1)
