@@ -832,6 +832,19 @@ class MissionStore:
         _validate_step_id(step_id)
         self.db.execute("BEGIN IMMEDIATE")
         try:
+            mission = self.db.execute(
+                "SELECT status,cancel_requested FROM missions WHERE id=?",
+                (mission_id,),
+            ).fetchone()
+            if mission is None:
+                raise KeyError(mission_id)
+            if mission["status"] != "RUNNING":
+                raise InvalidMissionTransition(
+                    "Mission steps can start only while the mission is RUNNING."
+                )
+            if mission["cancel_requested"]:
+                self.db.commit()
+                return None
             row = self.db.execute(
                 "SELECT status,attempts,depends_on_json FROM mission_step_runs "
                 "WHERE mission_id=? AND step_id=?",
