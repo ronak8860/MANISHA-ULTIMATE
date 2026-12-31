@@ -30,6 +30,28 @@ _ALLOWED_TRANSITIONS = {
 }
 
 
+MAX_STEP_ATTEMPTS = 3
+
+
+def _normalize_utc_timestamp(value, label):
+    if isinstance(value, bool):
+        raise ValueError(f"{label} must be a timezone-aware ISO 8601 timestamp.")
+    if isinstance(value, datetime):
+        parsed = value
+    elif isinstance(value, str):
+        try:
+            parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError(
+                f"{label} must be a timezone-aware ISO 8601 timestamp."
+            ) from exc
+    else:
+        raise ValueError(f"{label} must be a timezone-aware ISO 8601 timestamp.")
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise ValueError(f"{label} must be a timezone-aware ISO 8601 timestamp.")
+    return parsed.astimezone(timezone.utc).isoformat(timespec="seconds")
+
+
 def _now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -121,6 +143,12 @@ class MissionStore:
             )
         """)
         columns = {row["name"] for row in self.db.execute("PRAGMA table_info(missions)")}
+        if "scheduled_at" not in columns:
+            self.db.execute("ALTER TABLE missions ADD COLUMN scheduled_at TEXT")
+        self.db.execute(
+            "CREATE INDEX IF NOT EXISTS idx_missions_status_scheduled "
+            "ON missions(status, scheduled_at, id)"
+        )
         if "progress" not in columns:
             self.db.execute(
                 "ALTER TABLE missions ADD COLUMN progress INTEGER NOT NULL DEFAULT 0"
@@ -181,7 +209,7 @@ class MissionStore:
         )
 
     @_synchronized
-    def create(self, title, plan=None):
+    def create(self, title, plan=None, scheduled_at=None):
         if not isinstance(title, str) or not title.strip() or len(title.strip()) > 200:
             raise ValueError("Mission title must contain 1–200 characters.")
         if plan is not None and not isinstance(plan, dict):
@@ -192,12 +220,16 @@ class MissionStore:
             )
             if plan is not None else None
         )
+        normalized_schedule = (
+            _normalize_utc_timestamp(scheduled_at, "Mission schedule")
+            if scheduled_at is not None else None
+        )
         now = _now()
         cursor = self.db.execute(
             """INSERT INTO missions
-               (title,status,plan_json,progress,created_at,updated_at)
-               VALUES(?,?,?,?,?,?)""",
-            (title.strip(), "QUEUED", plan_json, 0, now, now),
+               (title,status,plan_json,progress,scheduled_at,created_at,updated_at)
+               VALUES(?,?,?,?,?,?,?)""",
+            (title.strip(), "QUEUED", plan_json, 0, normalized_schedule, now, now),
         )
         mission_id = cursor.lastrowid
         self._record_event(
@@ -231,6 +263,54 @@ class MissionStore:
             "SELECT * FROM missions ORDER BY id DESC LIMIT ?", (limit,)
         ).fetchall()
         return [self._decode(row) for row in rows]
+
+    @_synchronized
+    def list_due_missions(self, *, now=None, limit=100):
+        """Return queued missions whose schedule is due, with immediate work first."""
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
+            raise ValueError("Mission due-list limit must be between 1 and 500.")
+        cutoff = _normalize_utc_timestamp(
+            now if now is not None else datetime.now(timezone.utc),
+            "Current time",
+        )
+        rows = self.db.execute(
+            """SELECT * FROM missions
+               WHERE status='QUEUED' AND (scheduled_at IS NULL OR scheduled_at<=?)
+               ORDER BY CASE WHEN scheduled_at IS NULL THEN 0 ELSE 1 END,
+                        scheduled_at ASC, id ASC
+               LIMIT ?""",
+            (cutoff, limit),
+        ).fetchall()
+        return [self._decode(row) for row in rows]
+
+    @_synchronized
+    def reschedule(self, mission_id, scheduled_at):
+        """Change a queued mission's due time without changing its execution state."""
+        _validate_mission_id(mission_id)
+        normalized = _normalize_utc_timestamp(scheduled_at, "Mission schedule")
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            row = self.db.execute(
+                "SELECT status FROM missions WHERE id=?", (mission_id,)
+            ).fetchone()
+            if row is None:
+                raise KeyError(mission_id)
+            if row["status"] != "QUEUED":
+                raise InvalidMissionTransition(
+                    "Only a QUEUED mission can be rescheduled."
+                )
+            self.db.execute(
+                "UPDATE missions SET scheduled_at=?,updated_at=? WHERE id=?",
+                (normalized, _now(), mission_id),
+            )
+            self._record_event(
+                mission_id, "rescheduled", detail=f"Scheduled for {normalized}"
+            )
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+        return self.get(mission_id)
 
     @_synchronized
     def list_events(self, mission_id, limit=100):
@@ -382,6 +462,14 @@ class MissionStore:
                 raise KeyError(step_id)
             if row["status"] != "INTERRUPTED":
                 raise ValueError("Only an interrupted step can be explicitly retried.")
+            attempt_row = self.db.execute(
+                "SELECT attempts FROM mission_step_runs WHERE mission_id=? AND step_id=?",
+                (mission_id, step_id),
+            ).fetchone()
+            if attempt_row["attempts"] >= MAX_STEP_ATTEMPTS:
+                raise ValueError(
+                    f"Mission step reached the maximum of {MAX_STEP_ATTEMPTS} attempts."
+                )
             mission = self.db.execute(
                 "SELECT status FROM missions WHERE id=?", (mission_id,)
             ).fetchone()
@@ -502,6 +590,10 @@ class MissionStore:
                     )
             if row["status"] not in {"PENDING", "FAILED"}:
                 raise ValueError("Mission step is not in a startable state.")
+            if row["attempts"] >= MAX_STEP_ATTEMPTS:
+                raise ValueError(
+                    f"Mission step reached the maximum of {MAX_STEP_ATTEMPTS} attempts."
+                )
             attempts = row["attempts"] + 1
             self.db.execute(
                 """UPDATE mission_step_runs SET status='RUNNING',attempts=?,error=NULL,
