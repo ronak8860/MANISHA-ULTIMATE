@@ -207,3 +207,12 @@ Example warehouse reconciliation:
 - Duplicate Order IDs, dispatch Order IDs, dispatch AWBs and delivery AWBs are excluded from joins and surfaced as data exceptions. Blank dispatch AWBs are also data exceptions. Formula quantities, text, blanks, booleans, negative values and non-finite values are never recalculated/coerced.
 - Read-only and bounded: at most 100,000 data rows and 512 columns per source; at most 1,000 detail records are returned, with aggregate counts retained.
 - Grain assumption is one row per order in Orders and Dispatch, and one row per AWB in Delivery. Aggregate split shipments and multi-line orders to the same order/shipment grain before using this audit. No source workbook is modified and no carrier/Uniware status is fetched live.
+
+
+## 18. Exportable fulfillment MIS report
+
+- Use `excel.export_fulfillment_mis_report` after selecting the three role workbooks and confirming their exact worksheet/header names.
+- Creates a new `*_Fulfillment_MIS.xlsx` beside the Orders workbook with Summary, Order Details and Data Quality sheets.
+- Summary contains complete aggregate counts; Order Details contains up to 1,000 bounded row-level records and clearly marks when detail output is truncated.
+- Data Quality summarizes source row counts, duplicate keys and blank keys. The report uses literal text cells for source strings so formula-like Order IDs/AWBs are not executed as formulas.
+- Output names are collision-safe and created exclusively; an existing report or source workbook is never overwritten. The source workbooks remain unchanged.
