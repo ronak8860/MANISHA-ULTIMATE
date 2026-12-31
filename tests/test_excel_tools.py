@@ -280,3 +280,61 @@ def test_native_pivot_removes_partial_output_when_excel_automation_fails(tmp_pat
 
     assert source.exists()
     assert not (tmp_path / "source_MANISHA.xlsx").exists()
+
+
+def test_format_workbook_copy_applies_safe_report_layout_without_changing_source(tmp_path):
+    source = workbook_file(tmp_path)
+    wb = load_workbook(source)
+    ws = wb["Orders"]
+    ws["A1"] = "Order ID"
+    ws["A2"] = "000123"
+    ws["D1"] = "Dispatch Status"
+    ws["D2"] = "Ready to dispatch"
+    wb.save(source)
+    output = tmp_path / "formatted.xlsx"
+
+    result = ExcelTools.format_workbook_copy(
+        source, output, "Orders", header_row=1,
+        freeze_header=True, autofilter=True, auto_width=True,
+    )
+
+    assert result["output_file"] == str(output)
+    assert result["formatted_sheet"] == "Orders"
+    formatted = load_workbook(output, data_only=False)
+    ws_out = formatted["Orders"]
+    assert ws_out.freeze_panes == "A2"
+    assert ws_out.auto_filter.ref == "A1:D2"
+    assert ws_out["A1"].font.bold is True
+    assert ws_out.column_dimensions["A"].width > 8
+    assert ws_out["A2"].value == "000123"
+    assert ws_out["C2"].value == "keep-this-cell"
+    original = load_workbook(source, data_only=False)["Orders"]
+    assert original.freeze_panes is None
+    assert original.auto_filter.ref is None
+    assert original["A1"].fill.fill_type is None
+
+
+def test_format_workbook_copy_rejects_existing_output_and_invalid_headers(tmp_path):
+    source = workbook_file(tmp_path)
+    output = tmp_path / "existing.xlsx"
+    output.write_text("do not overwrite")
+    with pytest.raises(FileExistsError):
+        ExcelTools.format_workbook_copy(source, output, "Orders")
+    assert output.read_text() == "do not overwrite"
+
+    wb = load_workbook(source)
+    wb["Orders"]["B1"] = "Qty"
+    wb.save(source)
+    with pytest.raises(ValueError, match="unique non-empty"):
+        ExcelTools.format_workbook_copy(
+            source, tmp_path / "invalid.xlsx", "Orders", autofilter=True
+        )
+    assert not (tmp_path / "invalid.xlsx").exists()
+
+
+def test_format_workbook_copy_validates_header_row_and_width_limit(tmp_path):
+    source = workbook_file(tmp_path)
+    with pytest.raises(ValueError, match="header row"):
+        ExcelTools.format_workbook_copy(source, tmp_path / "bad.xlsx", "Orders", header_row=0)
+    with pytest.raises(ValueError, match="max_width"):
+        ExcelTools.format_workbook_copy(source, tmp_path / "bad2.xlsx", "Orders", max_width=500)
