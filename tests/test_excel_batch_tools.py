@@ -519,3 +519,45 @@ def test_consolidate_workbooks_rejects_unknown_duplicate_key_header(tmp_path):
             [source], "Orders", key_column="AWB",
         )
     assert not list(tmp_path.glob("*Consolidated*.xlsx"))
+
+
+def test_consolidate_workbooks_preserves_formula_cells_and_literal_formula_text(tmp_path):
+    from openpyxl import load_workbook
+    source = make_workbook(
+        tmp_path / "formula-text.xlsx",
+        [["SKU", "Formula", "Literal"], ["A1", "=SUM(1,2)", '=HYPERLINK("https://example.com","click")']],
+    )
+    workbook = load_workbook(source)
+    workbook["Orders"]["C2"].data_type = "s"
+    workbook.save(source)
+
+    result = ExcelBatchTools.consolidate_workbooks([source], "Orders")
+    output = load_workbook(result["output_file"], data_only=False)["Consolidated Data"]
+
+    assert output["B2"].value == "=SUM(1,2)"
+    assert output["B2"].data_type == "f"
+    assert output["C2"].value == '=HYPERLINK("https://example.com","click")'
+    assert output["C2"].data_type == "s"
+
+
+def test_reconciliation_report_never_turns_source_text_into_formulas(tmp_path):
+    from openpyxl import load_workbook
+    first = make_workbook(
+        tmp_path / "first.xlsx",
+        [["SKU", "Status"], ["A1", '=HYPERLINK("https://example.com","click")']],
+    )
+    second = make_workbook(
+        tmp_path / "second.xlsx",
+        [["SKU", "Status"], ["A1", "Ready"]],
+    )
+    workbook = load_workbook(first)
+    workbook["Orders"]["B2"].data_type = "s"
+    workbook.save(first)
+
+    result = ExcelBatchTools.create_reconciliation_report(
+        [first, second], "Orders", "SKU", ["Status"],
+    )
+    mismatch = load_workbook(result["output_file"], data_only=False)["Mismatches"]
+
+    assert mismatch["C2"].value == '=HYPERLINK("https://example.com","click")'
+    assert mismatch["C2"].data_type == "s"
