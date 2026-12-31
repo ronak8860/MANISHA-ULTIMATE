@@ -210,3 +210,11 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 
 - Scheduler batch processing isolates a malformed mission as a generic `ERROR` result and continues with other due missions; detailed exception text is not returned.
 - The assistant-facing due-queue tool returns mission metadata only and omits raw plan/input payloads.
+
+
+## Mission dependency graph planning
+
+- Mission plans now accept forward references and are validated as a bounded dependency graph (maximum 100 steps).
+- A stable topological sort preserves original order among steps that are ready at the same time, keeping sequential execution deterministic.
+- Unknown dependencies, self-dependencies, duplicate edges, malformed IDs and cycles are rejected before any step is dispatched.
+- Regression coverage includes forward references, dependency-order execution, diamond graphs, stable ordering, 100-step bounds and invalid graph cases. Exact-head CI must execute these tests before the behavior is considered verified.
