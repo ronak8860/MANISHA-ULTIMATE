@@ -185,7 +185,7 @@ class App:
             self._label(self.content, f"  #{task_id}   {title}   ·   {state}", 10, TEXT).pack(anchor="w", pady=5)
 
     def _excel_page(self):
-        self._heading("Excel Workspace", "Inspect, calculate and chart in a safe output copy. The selected source workbook is never overwritten.")
+        self._heading("Excel Workspace", "Inspect, format, calculate and chart in a safe output copy. The selected source workbook is never overwritten.")
         panel = tk.Frame(self.content, bg=PANEL, padx=20, pady=20)
         panel.pack(fill="x")
         self._label(panel, "ACTIVE WORKBOOK", 9, MUTED, True).pack(anchor="w")
@@ -193,7 +193,7 @@ class App:
         self.workbook_label = self._label(panel, selected_label, 10, TEXT)
         self.workbook_label.pack(anchor="w", pady=(8, 14))
         self._button(panel, "Choose 1–6 Excel workbooks", self.choose_workbook, True).pack(anchor="w")
-        self._label(self.content, "In AI Chat: inspect one or multiple workbooks, reconcile rows by a shared ID/SKU, write formulas, create charts and native PivotTables. Multi-file comparison is read-only; edits to a workbook are saved to a new _MANISHA copy.", 9, MUTED).pack(anchor="w", pady=16)
+        self._label(self.content, "In AI Chat: inspect one or multiple workbooks, reconcile rows by a shared ID/SKU, format professional report copies, write formulas, create charts and native PivotTables. Multi-file comparison is read-only; edits to a workbook are saved to a new _MANISHA copy.", 9, MUTED).pack(anchor="w", pady=16)
 
     def choose_workbook(self):
         selected = filedialog.askopenfilenames(
@@ -325,6 +325,31 @@ class App:
                 ),
                 "target_range": payload["target_range"],
             },
+        )
+        registry.register(
+            name="excel.format_report_copy",
+            description="Format the active workbook's exact worksheet into a new copy: apply a readable header style, freeze the header, enable AutoFilter and/or set bounded column widths. Requires exact sheet name; AutoFilter requires unique non-empty headers. Never overwrites the source or an existing output.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "sheet": {"type": "string", "description": "Exact worksheet name."},
+                    "header_row": {"type": "integer", "minimum": 1, "maximum": 1048576, "description": "Exact row containing column headers; defaults to 1."},
+                    "freeze_header": {"type": "boolean", "description": "Freeze rows above the first data row."},
+                    "autofilter": {"type": "boolean", "description": "Add AutoFilter to the used data range."},
+                    "auto_width": {"type": "boolean", "description": "Set bounded column widths based on visible cell contents."},
+                },
+                "required": ["sheet"],
+                "additionalProperties": False,
+            },
+            action={"kind": "write", "scope": "local", "reversible": True},
+            handler=lambda payload: ExcelTools.format_workbook_copy(
+                workbook_path, ExcelTools.safe_output_path(workbook_path),
+                payload["sheet"],
+                header_row=payload.get("header_row", 1),
+                freeze_header=payload.get("freeze_header", True),
+                autofilter=payload.get("autofilter", True),
+                auto_width=payload.get("auto_width", True),
+            ),
         )
         registry.register(
             name="excel.add_chart",
@@ -785,6 +810,7 @@ class App:
                     "and anchor ranges. Read workbook structure/ranges first when needed. "
                     "All edits are saved to a new sibling file ending in _MANISHA; never "
                     "overwrite the selected source workbook. Report the actual output path. "
+                    "For professional report formatting, use excel.format_report_copy only after inspecting the target sheet and confirming its exact header row. It creates a separate copy, styles the header, optionally freezes it, enables AutoFilter only with unique non-empty headers, and bounds column widths. Never overwrite a source or existing output. " 
                     "For a native PivotTable, use excel.create_native_pivot only with an "
                     "exact source range and exact column headers. Use Field:sum, count, "
                     "average, min or max pairs. It creates a separate MANISHA_Pivot sheet "
