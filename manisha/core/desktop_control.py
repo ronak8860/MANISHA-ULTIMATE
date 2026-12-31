@@ -211,10 +211,17 @@ class DesktopController:
             host = parsed.hostname
             if parsed.scheme not in {"http", "https"} or not host or parsed.username or parsed.password:
                 raise ValueError("Unsupported URL form.")
-            if host.casefold() == "localhost" or host.casefold().endswith((".localhost", ".local", ".internal")):
+            # DNS permits a single trailing root dot. Normalize it before
+            # checking reserved local suffixes and parsing literal IPs.
+            if host.endswith(".."):
+                raise ValueError("Malformed hostname.")
+            normalized_host = host[:-1] if host.endswith(".") else host
+            normalized_host = normalized_host.casefold()
+            if (not normalized_host or normalized_host == "localhost"
+                    or normalized_host.endswith((".localhost", ".local", ".internal"))):
                 raise ValueError("Local destinations are not allowed.")
             try:
-                address = ipaddress.ip_address(host)
+                address = ipaddress.ip_address(normalized_host)
             except ValueError:
                 address = None
             if address is not None and not address.is_global:
