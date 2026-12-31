@@ -404,3 +404,44 @@ def test_dashboard_overview_respects_zero_mission_limit_boundaries(tmp_path):
     store = MissionStore(tmp_path / "missions.sqlite")
     store.create("One")
     assert store.get_overview(limit=1)["total_missions"] == 1
+
+
+def test_mission_overview_tool_returns_safe_dashboard_metrics(tmp_path):
+    from manisha.core.orchestration import register_mission_tools
+    from manisha.core.tool_registry import ToolRegistry
+
+    store = MissionStore(tmp_path / "missions.sqlite")
+    _mission_with_steps(store, "Dashboard item")
+    registry = ToolRegistry()
+    register_mission_tools(registry, store)
+
+    result = registry.call("mission.overview", {"limit": 5}, autonomy_level=2)
+
+    assert result["status"] == "success"
+    assert result["result"]["total_missions"] == 1
+    assert result["result"]["missions"][0]["title"] == "Dashboard item"
+    assert "plan" not in result["result"]["missions"][0]
+    assert "private" not in repr(result["result"])
+
+
+def test_mission_overview_tool_rejects_invalid_limits(tmp_path):
+    from manisha.core.orchestration import register_mission_tools
+    from manisha.core.tool_registry import ToolRegistry
+
+    store = MissionStore(tmp_path / "missions.sqlite")
+    registry = ToolRegistry()
+    register_mission_tools(registry, store)
+    result = registry.call("mission.overview", {"limit": 1000}, autonomy_level=2)
+    assert result["status"] == "error"
+
+
+def test_mission_overview_tool_is_registered_as_read_only():
+    from manisha.core.orchestration import register_mission_tools
+    from manisha.core.tool_registry import ToolRegistry
+
+    registry = ToolRegistry()
+    register_mission_tools(registry, MissionStore(":memory:"))
+    descriptions = {item["name"]: item for item in registry.describe()}
+    assert descriptions["mission.overview"]["action"]["kind"] == "read"
+    assert descriptions["mission.snapshot"]["action"]["kind"] == "read"
+    assert descriptions["mission.events"]["action"]["kind"] == "read"
