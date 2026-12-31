@@ -487,3 +487,10 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - SLA and ageing use the supplied date columns and explicit as-of date; no live carrier API or current system clock is used. Formula cells are not recalculated. The report has Summary, Daily SLA, Courier Exceptions, Aging & RTO and Shipment Details sheets, plus KPI and courier-exception bar charts.
 - Source workbook remains unchanged; report output is collision-safe and formula-like text identifiers are stored literally. Full aggregate counts are independent of the 1,000-row detail sample; source scan is capped at 100,000 rows and 512 columns.
 - Added 17 focused tests in `tests/test_fulfillment_operations.py`; runtime execution remains pending because GitHub Actions hosted runners are blocked before steps by the account usage restriction. No test pass is claimed.
+
+
+## Import cleanup and local artifact ignores — 2026-12-31
+
+- Removed a duplicated `fulfillment_operations` import from `manisha/__main__.py`.
+- Added a root `.gitignore` for Python caches, virtual environments, local environment files, credentials, databases, logs, backups, exports and build artifacts. This reduces accidental staging risk; it does not remove files already tracked in Git history.
+- Verification in this batch is static only; no runtime tests were executed.

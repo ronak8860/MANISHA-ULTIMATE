@@ -1,0 +1,48 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+env/
+
+# Local secrets and environment configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+credentials/
+*_credentials.json
+
+# Local application data and databases
+*.sqlite
+*.sqlite3
+*.db
+*.db-journal
+*.log
+
+# Local backups and exports
+*.bak
+*.backup
+*.tmp
+*.temp
+backups/
+local_backups/
+exports/
+
+# Build and packaging artifacts
+build/
+dist/
+*.egg-info/
