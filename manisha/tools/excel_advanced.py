@@ -133,7 +133,7 @@ class ExcelBatchTools:
 
 
     @staticmethod
-    def profile_workbooks(sources, *, max_rows=_DEFAULT_MAX_ROWS, max_columns=512):
+    def profile_workbooks(sources, *, max_rows=_DEFAULT_MAX_ROWS, max_columns=512, max_cells=2_000_000):
         """Profile every sheet in up to six workbooks without changing source files.
 
         Reports bounded data-quality indicators; formulas are counted as formulas,
@@ -146,6 +146,9 @@ class ExcelBatchTools:
         if (isinstance(max_columns, bool) or not isinstance(max_columns, int)
                 or not 1 <= max_columns <= 512):
             raise ValueError("The column limit must be between 1 and 512.")
+        if (isinstance(max_cells, bool) or not isinstance(max_cells, int)
+                or not 1 <= max_cells <= 2_000_000):
+            raise ValueError("The cell limit must be between 1 and 2000000.")
 
         workbooks = []
         for path, display_name in zip(paths, _display_names(paths)):
@@ -164,6 +167,10 @@ class ExcelBatchTools:
                     if column_limit > max_columns:
                         raise ValueError(
                             f"{display_name}/{worksheet.title} exceeds the {max_columns} column limit."
+                        )
+                    if row_limit > 1 and (row_limit - 1) * column_limit > max_cells:
+                        raise ValueError(
+                            f"{display_name}/{worksheet.title} exceeds the {max_cells} cell analysis limit."
                         )
                     if row_limit == 0 or column_limit == 0:
                         sheet_reports.append({
