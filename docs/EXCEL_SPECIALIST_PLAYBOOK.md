@@ -183,3 +183,6 @@ Example warehouse reconciliation:
 - The combined output is bounded to 100,000 data rows, 512 columns per source sheet and 2,000,000 analyzed data cells. Completely blank rows are skipped and counted.
 - Headers must match exactly; do not auto-map or reorder columns. If schemas differ, stop and ask for an explicit mapping rather than guessing.
 - Native date/value types are retained, stored formula cells remain formulas, and literal text cells that resemble formulas remain text (not executable). Formula expressions are not recalculated. Review duplicate/blank-key counts and totals before using the consolidated workbook for operational changes.
+
+
+- Consolidation uses a stricter 500,000 analyzed data-cell cap to bound memory while assembling the output. The profiler's separate 2,000,000-cell read-only cap does not apply to consolidation.
