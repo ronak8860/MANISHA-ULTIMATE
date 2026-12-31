@@ -1139,13 +1139,17 @@ class MissionStore:
         return self.get_worker_status(mission_id, now=timestamp)
 
     @_synchronized
-    def claim_for_run(self, mission_id, worker_id="legacy"):
+    def claim_for_run(self, mission_id, worker_id="legacy", *, now=None):
         """Atomically claim an eligible mission and persist its worker identity."""
         _validate_mission_id(mission_id)
         if (not isinstance(worker_id, str) or not worker_id.strip()
                 or len(worker_id.strip()) > 128):
             raise ValueError("Worker ID must contain 1–128 characters.")
         clean_worker_id = worker_id.strip()
+        timestamp = _normalize_utc_timestamp(
+            now if now is not None else datetime.now(timezone.utc),
+            "Worker claim",
+        )
         self.db.execute("BEGIN IMMEDIATE")
         try:
             row = self.db.execute(
@@ -1160,7 +1164,7 @@ class MissionStore:
                 self.db.commit()
                 return False
             if current == "QUEUED" and row["scheduled_at"] is not None:
-                if row["scheduled_at"] > _now():
+                if row["scheduled_at"] > timestamp:
                     self.db.commit()
                     return False
             if current == "PAUSED":
@@ -1172,7 +1176,7 @@ class MissionStore:
                 if unresolved:
                     self.db.commit()
                     return False
-            now = _now()
+            now = timestamp
             if current == "QUEUED":
                 self.db.execute(
                     "UPDATE missions SET status='PLANNED',updated_at=? WHERE id=?",
