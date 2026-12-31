@@ -293,3 +293,14 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - MissionRunner now requires the atomic claim before dispatching any specialist work and returns a safe non-dispatch outcome when another runner wins the claim.
 - Added regression tests for competing store connections and two runner instances synchronized at the claim boundary. These tests are committed but have not executed because the latest GitHub Actions job failed before runner assignment and reported no workflow steps.
 - This is a durable single-mission claim foundation, not parallel step execution, distributed lease expiry, or proof against a process that is forcibly terminated mid-side-effect. Exact-head Windows CI and device verification remain release gates.
+
+
+## Graceful mission cancellation — 2026-12-31
+
+- Added a persistent cancellation-request flag with an additive SQLite migration for existing databases.
+- Queued and non-running eligible missions can be cancelled immediately. A running mission records a cancellation request and completes the currently executing specialist call rather than forcibly terminating it; cancellation is finalized at a safe step boundary.
+- Step-start persistence checks the mission cancellation flag inside the same SQLite write transaction, closing the race where a new step could start after a cancellation request.
+- Completed step results are preserved. An interrupted in-flight step remains INTERRUPTED for review; cancellation never silently retries or erases its uncertain outcome.
+- Added the guarded `mission.cancel` tool, requiring explicit positive cancellation intent and the exact mission ID. Negated or ambiguous requests are rejected; the tool is marked non-reversible.
+- Regression tests cover queued cancellation, cancellation during a running step, cancellation during the final step, interrupted-step preservation, the atomic step-start race, tool intent/ID validation and legacy database migration.
+- Tests are committed but have not been executed locally or by GitHub Actions in this session. The latest runner-allocation failure remains an unverified CI blocker; Windows runtime and installer checks remain pending.
