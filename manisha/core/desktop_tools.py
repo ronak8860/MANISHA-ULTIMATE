@@ -145,6 +145,10 @@ def register_desktop_tools(registry, controller, *, user_request):
                 "Browser navigation is disabled for payment or credential tasks."
             )
         url = payload["url"]
+        if not isinstance(url, str) or url not in request:
+            raise DesktopControlError(
+                "The user must explicitly provide the exact URL before MANISHA navigates to it."
+            )
         controller.open_url(url)
         return {"action": "open_url", "url": url}
 
