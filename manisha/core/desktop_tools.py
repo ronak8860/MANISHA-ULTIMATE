@@ -15,7 +15,7 @@ def _url_was_explicitly_supplied(request, url):
     """Match a complete URL token from the original user request."""
     if not isinstance(url, str) or not url:
         return False
-    for match in re.finditer(r"""https?://[^\\s<>\"']+""", request, re.IGNORECASE):
+    for match in re.finditer(r"""https?://[^\s<>"']+""", request, re.IGNORECASE):
         candidate = match.group(0).rstrip(".,;:!?)]}")
         if candidate == url:
             return True
