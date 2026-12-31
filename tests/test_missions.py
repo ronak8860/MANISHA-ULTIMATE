@@ -699,3 +699,46 @@ def test_paused_mission_cannot_resume_while_interrupted_steps_remain(tmp_path):
     assert [step["status"] for step in store.list_step_runs(mission_id)] == [
         "PENDING", "PENDING"
     ]
+
+
+def test_paused_mission_cannot_resume_with_a_step_still_running(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Prevent duplicate in-flight execution")
+    store.initialize_step_runs(mission_id, [{
+        "id": "step", "title": "Step", "specialist": "research",
+        "capability": "research.lookup", "input": {},
+    }])
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
+    store.record_step_started(mission_id, "step")
+    store.transition(mission_id, "PAUSED")
+
+    with pytest.raises(InvalidMissionTransition, match="in-flight"):
+        store.transition(mission_id, "RUNNING")
+
+    assert store.get(mission_id)["status"] == "PAUSED"
+    assert store.list_step_runs(mission_id)[0]["status"] == "RUNNING"
+
+
+def test_recovery_preserves_completed_steps_and_quarantines_only_running_steps(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Preserve completed mission work")
+    store.initialize_step_runs(mission_id, [
+        {"id": "done", "title": "Done", "specialist": "research",
+         "capability": "research.done", "input": {}},
+        {"id": "active", "title": "Active", "specialist": "research",
+         "capability": "research.active", "input": {}},
+    ])
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
+    store.record_step_started(mission_id, "done")
+    store.record_step_finished(mission_id, "done", result={"saved": True})
+    store.record_step_started(mission_id, "active")
+
+    recovered = store.recover_running_mission(mission_id)
+    steps = store.list_step_runs(mission_id)
+
+    assert recovered["interrupted_steps"] == ["active"]
+    assert steps[0]["status"] == "COMPLETED"
+    assert steps[0]["result"] == {"saved": True}
+    assert steps[1]["status"] == "INTERRUPTED"
