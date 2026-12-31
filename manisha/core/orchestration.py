@@ -162,13 +162,16 @@ class SpecialistRegistry:
 
 
 def validate_mission_plan(plan):
+    """Validate a bounded dependency graph and return a stable topological order."""
     if not isinstance(plan, dict) or set(plan) != {"steps"}:
         raise MissionPlanError("Mission plan must contain only a steps array.")
     steps = plan["steps"]
     if not isinstance(steps, list) or not 1 <= len(steps) <= 100:
         raise MissionPlanError("Mission plan must contain between 1 and 100 steps.")
-    seen = set()
+
     normalized = []
+    by_id = {}
+    original_order = {}
     for index, step in enumerate(steps):
         if not isinstance(step, dict):
             raise MissionPlanError(f"Step {index + 1} must be an object.")
@@ -180,19 +183,18 @@ def validate_mission_plan(plan):
         payload = step.get("input", {})
         if not isinstance(step_id, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", step_id):
             raise MissionPlanError(f"Step {index + 1} has an invalid id.")
-        if step_id in seen:
+        if step_id in by_id:
             raise MissionPlanError(f"Duplicate step id: {step_id}.")
-        seen.add(step_id)
         dependencies = step.get("depends_on", [])
         if not isinstance(dependencies, list) or len(dependencies) > 99:
             raise MissionPlanError(f"Step {step_id} dependencies must be a list of at most 99 IDs.")
-        if any(not isinstance(item, str) or item not in seen - {step_id}
+        if any(not isinstance(item, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", item)
                for item in dependencies):
-            raise MissionPlanError(
-                f"Step {step_id} dependencies must reference earlier steps in this plan."
-            )
+            raise MissionPlanError(f"Step {step_id} dependencies must contain valid step IDs.")
         if len(set(dependencies)) != len(dependencies):
             raise MissionPlanError(f"Step {step_id} dependencies cannot contain duplicates.")
+        if step_id in dependencies:
+            raise MissionPlanError(f"Step {step_id} cannot depend on itself.")
         if not isinstance(title, str) or not title.strip() or len(title) > 200:
             raise MissionPlanError(f"Step {step_id} needs a title of 1–200 characters.")
         if not isinstance(specialist, str) or not isinstance(capability, str):
@@ -208,10 +210,46 @@ def validate_mission_plan(plan):
             raise MissionPlanError("Mission step input must be valid JSON.") from exc
         if len(encoded_payload.encode("utf-8")) > _MAX_STEP_INPUT_BYTES:
             raise MissionPlanError("Mission step input exceeds the 16 KB safety limit.")
-        normalized.append({"id": step_id, "title": title.strip(), "specialist": specialist,
-                           "capability": capability, "input": payload,
-                           "depends_on": list(dependencies)})
-    return normalized
+        item = {"id": step_id, "title": title.strip(), "specialist": specialist,
+                "capability": capability, "input": payload,
+                "depends_on": list(dependencies)}
+        by_id[step_id] = item
+        original_order[step_id] = index
+        normalized.append(item)
+
+    for item in normalized:
+        missing = [dependency for dependency in item["depends_on"] if dependency not in by_id]
+        if missing:
+            raise MissionPlanError(
+                f"Step {item['id']} references unknown dependencies: {', '.join(missing)}."
+            )
+
+    # Kahn's algorithm with original-position tie-breaking keeps execution deterministic.
+    indegree = {item["id"]: len(item["depends_on"]) for item in normalized}
+    dependents = {item["id"]: [] for item in normalized}
+    for item in normalized:
+        for dependency in item["depends_on"]:
+            dependents[dependency].append(item["id"])
+    ready = sorted(
+        (step_id for step_id, degree in indegree.items() if degree == 0),
+        key=original_order.__getitem__,
+    )
+    ordered = []
+    while ready:
+        step_id = ready.pop(0)
+        ordered.append(by_id[step_id])
+        for dependent in dependents[step_id]:
+            indegree[dependent] -= 1
+            if indegree[dependent] == 0:
+                ready.append(dependent)
+                ready.sort(key=original_order.__getitem__)
+    if len(ordered) != len(normalized):
+        cyclic = [step_id for step_id, degree in indegree.items() if degree > 0]
+        raise MissionPlanError(
+            "Mission plan contains a dependency cycle involving: "
+            + ", ".join(sorted(cyclic, key=original_order.__getitem__)) + "."
+        )
+    return ordered
 
 
 class MissionRunner:
