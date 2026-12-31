@@ -331,7 +331,7 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 
 - Added additive SQLite columns for worker identity, worker start time and last heartbeat time; existing mission databases are migrated without replacing mission records.
 - MissionRunner now claims work with a unique per-runner worker ID and refreshes its heartbeat at safe execution boundaries, before dispatch and after a specialist returns.
-- Heartbeat refresh requires the exact active worker identity and a RUNNING mission; mismatched workers cannot refresh another worker's claim. Runner-triggered crash quarantine also checks the worker identity inside the same recovery transaction, so an older runner cannot pause a newer worker's claim.
+- Heartbeat refresh, step start/finish/interruption, progress writes and runner status transitions require the exact active worker identity inside their SQLite write transactions. Runner-triggered crash quarantine also checks ownership atomically, preventing an older runner from modifying or pausing a newer worker's claim.
 - Added bounded read-only worker diagnostics with heartbeat age and an explicit stale classification. The diagnostic API and `mission.worker_status` tool never reclaim a mission, change its status or replay work.
 - Staleness is a warning signal only: a long-running specialist call may exceed the heartbeat threshold because no background heartbeat thread is started. Recovery remains an explicit action and uncertain side effects remain quarantined.
 - Regression tests cover additive migration, worker identity, heartbeat ownership, stale classification, no automatic reclaim, input bounds, runner integration and read-only tool registration.
