@@ -142,3 +142,13 @@ Example warehouse reconciliation:
 - Creates a separate output copy, applies a consistent readable header style, optional freeze panes, optional AutoFilter and bounded automatic column widths.
 - AutoFilter requires unique, non-empty header labels. If headers are blank/duplicated, report the issue and ask whether the user wants a corrected header mapping; never silently rename columns.
 - Existing output files and source paths are never overwritten. The operation is presentation-only and does not recalculate formulas or create native PivotTables.
+
+## 12. Implemented Excel Workspace workflows
+
+- `excel.batch_clean_text`: trims outer whitespace from literal text cells in up to six workbooks, preserving formula expressions and identifiers as text. Creates separate copies.
+- `excel.batch_format_reports`: styles headers, freezes header rows, enables AutoFilter only when headers are unique/non-empty and sets bounded column widths in up to six separate copies.
+- `excel.batch_put_formula`: writes the same formula to one exact user-specified cell in up to six separate copies. It does not calculate the formula result.
+- `excel.batch_audit_formulas`: statically scans formulas and stored error cells in up to six workbooks. It never claims recalculation.
+- `excel.create_dashboard`: generates a new `MANISHA_Dashboard` worksheet in a separate copy with row count, numeric metric total, unique category count, blank-category and non-numeric metric exception counts, grouped category sums and a bar chart.
+- Batch write operations remove outputs they successfully created earlier if a later selected workbook fails. Sources remain unchanged. Output verification and runtime-dependent Excel features must still be checked.
+- The implementation does not create native Power Query queries or Power Pivot data models, execute VBA/macros, or recalculate formulas. Native PivotTables use Windows Excel COM and need a real Windows Excel smoke test.
