@@ -465,7 +465,9 @@ class MissionRunner:
             try:
                 current = self.store.get(mission_id)["status"]
                 if current == "RUNNING":
-                    self.store.recover_running_mission(mission_id)
+                    self.store.recover_running_mission(
+                        mission_id, expected_worker_id=self.worker_id
+                    )
             except Exception:
                 # Preserve the original failure. If storage itself is unavailable,
                 # leave the RUNNING marker intact so explicit recovery can be retried.
