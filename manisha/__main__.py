@@ -1040,6 +1040,10 @@ class App:
                 question_row, "Ask MANISHA", self._ask_vision_question, True
             )
             self.vision_ask_button.pack(side="left")
+            if not cloud_enabled:
+                self.vision_ask_button.configure(
+                    state="disabled", text="Cloud Q&A unavailable"
+                )
 
             self._label(actions, "RESEARCH AN OBJECT OR TOPIC", 9, MUTED, True).pack(anchor="w")
             research_row = tk.Frame(actions, bg=PANEL)
