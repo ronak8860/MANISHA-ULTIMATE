@@ -490,20 +490,34 @@ def create_fulfillment_mis_report(sources, **options):
         for record in result["records"]:
             append_literal(details, [record.get(field) for field in detail_fields])
 
-        append_literal(quality, ["Source Role", "File", "Rows", "Duplicate Keys", "Blank Keys"])
-        for role, row, key in (
-            ("Orders", "order_count", "duplicate_order_key_count"),
-            ("Dispatch", "dispatch_row_count", "duplicate_dispatch_order_count"),
-            ("Delivery", "delivery_row_count", "duplicate_delivery_awb_count"),
-        ):
-            blank_key = {
-                "Orders": "blank_order_key_count",
-                "Dispatch": "blank_dispatch_order_count",
-                "Delivery": "blank_delivery_awb_count",
-            }[role]
+        append_literal(quality, [
+            "Source Role", "File", "Rows", "Duplicate Keys / AWBs",
+            "Blank Keys / AWBs", "Invalid Quantities",
+        ])
+        quality_rows = [
+            (
+                "Orders", "order_count", "duplicate_order_key_count",
+                "blank_order_key_count", "invalid_order_quantity_count",
+            ),
+            (
+                "Dispatch", "dispatch_row_count",
+                "duplicate_dispatch_order_count", "blank_dispatch_order_count",
+                "invalid_dispatch_quantity_count",
+            ),
+            (
+                "Delivery", "delivery_row_count", "duplicate_delivery_awb_count",
+                "blank_delivery_awb_count", "invalid_delivery_quantity_count",
+            ),
+        ]
+        for role, row, duplicate, blank, invalid in quality_rows:
+            duplicate_count = result[duplicate]
+            blank_count = result[blank]
+            if role == "Dispatch":
+                duplicate_count += result["duplicate_dispatch_awb_count"]
+                blank_count += result["blank_dispatch_awb_count"]
             append_literal(quality, [
                 role, result["role_files"][role.casefold()],
-                result[row], result[key], result[blank_key],
+                result[row], duplicate_count, blank_count, result[invalid],
             ])
         for sheet in (summary, details, quality):
             style_sheet(sheet)
