@@ -228,3 +228,14 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Exposed read-only `mission.snapshot` and `mission.events` tools through the existing ToolRegistry permission boundary.
 - Added 21 focused regression test functions covering pagination, cursor boundaries, invalid inputs, safe-field allowlists, aggregate counts, snapshot limits and read-only tool behavior.
 - These changes are source/test additions only. They are not verified until exact-head CI actually executes the test suite and Windows packaging.
+
+
+## Mission Control observability expansion — 2026-12-31
+
+- Added `MissionStore.get_overview`: bounded recent mission metadata, fixed status counters, active-work count and due-queue count, with injectable timezone-aware time for deterministic callers.
+- Added `mission.overview` as a read-only ToolRegistry action; the dashboard view never returns saved plans, step inputs, results or free-form mission details.
+- Mission observability now includes `mission.snapshot` for safe per-mission metadata and aggregate step counts, plus `mission.events` for cursor-paginated audit metadata.
+- Event pagination is bounded to 200 records per page, uses stable event-ID cursors, preserves chronological order and excludes free-form event details from the new read-only page API.
+- Step summaries expose only aggregate counts and attempts across PENDING, RUNNING, COMPLETED, FAILED and INTERRUPTED states.
+- Added 34 focused regression test functions in `tests/test_mission_observability.py`, including parameterized input boundaries, cursor paging, privacy allowlists, status aggregation and read-only tool registration.
+- Exact-head GitHub Actions and Windows packaging must run before these additions are considered tested; no installer/release is authorized by this status entry.
