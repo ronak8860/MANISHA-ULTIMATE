@@ -274,3 +274,12 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 
 - Memory retrieval also supports strict category filters and suppresses exact duplicate content after relevance/confidence/freshness ranking; the highest-ranked copy is retained. Existing global/MANISHA scope boundaries, expiry filtering and output limits remain in force.
 - Mission snapshots now include the same bounded, read-only dispatch-plan metadata. A multi-worker candidate count does not mean work is dispatched concurrently.
+
+
+## Memory review and controlled deletion — 2026-12-31
+
+- Added content-free MemoryStore.get_summary() aggregates for total, active, expired, category and scope counts, with optional scope filtering and a deterministic reference time. The summary never returns memory text or provenance payloads.
+- Added MemoryStore.delete_many() for explicit lists of 1–100 unique positive IDs. Unscoped deletion is all-or-nothing when any ID is missing; optional scope restriction prevents deleting matching IDs from another scope and reports only the IDs actually removed.
+- Bulk deletion runs inside one SQLite transaction. Inputs are validated before database mutation; duplicate, boolean, non-positive, oversized and malformed ID collections are rejected.
+- Added regression coverage for scope isolation, atomic missing-ID rejection, empty scoped matches, aggregate expiry/category/scope counts and invalid arguments. These tests are committed but have not yet executed in this session.
+- This adds storage APIs only; no new autonomous deletion, scheduled purge or user-facing destructive tool was enabled. PR #27 remains Draft and unmerged.
