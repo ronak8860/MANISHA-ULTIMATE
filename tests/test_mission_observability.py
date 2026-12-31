@@ -705,3 +705,16 @@ def test_dispatch_plan_tool_is_read_only_and_bounded(tmp_path):
     spec = next(item for item in registry.describe()
                 if item["name"] == "mission.dispatch_plan")
     assert spec["action"]["kind"] == "read"
+
+
+
+def test_execution_snapshot_includes_safe_dispatch_plan_metadata(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = _mission_with_dependency_steps(store)
+
+    snapshot = store.get_execution_snapshot(mission_id)
+
+    assert snapshot["dispatch_plan"]["ready_step_ids"] == ["research"]
+    assert snapshot["dispatch_plan"]["max_workers"] == 1
+    assert snapshot["dispatch_plan"]["dispatch_performed"] is False
+    assert "secret_payload" not in repr(snapshot["dispatch_plan"])
