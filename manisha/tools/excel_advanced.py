@@ -131,6 +131,43 @@ class ExcelBatchTools:
 
 
 
+
+    @staticmethod
+    def put_formula_workbooks(sources, sheet, cell, formula):
+        """Write the same explicitly requested formula to one exact cell in up to six output copies."""
+        paths = _selected_paths(sources)
+        ExcelTools._single_cell(cell)
+        if not isinstance(formula, str) or not formula.strip().startswith("="):
+            raise ValueError("Formula must start with '='.")
+        planned = [ExcelTools.safe_output_path(path) for path in paths]
+        if len({str(path).casefold() for path in planned}) != len(planned):
+            raise ValueError("Selected workbooks resolve to colliding output paths.")
+        outputs = []
+        try:
+            for source, output in zip(paths, planned):
+                saved = ExcelTools.put_formula(
+                    source, output, sheet, cell, formula,
+                )
+                outputs.append({
+                    "source_file": source.name,
+                    "output_file": saved,
+                    "target": f"{sheet}!{cell}",
+                })
+        except Exception:
+            for item in outputs:
+                try:
+                    Path(item["output_file"]).unlink(missing_ok=True)
+                except OSError:
+                    pass
+            raise
+        return {
+            "file_count": len(outputs),
+            "outputs": outputs,
+            "source_files_unchanged": True,
+            "batch_rollback_on_failure": True,
+            "note": "The same formula was written to the exact target cell in each separate output copy. Formulas are not recalculated by openpyxl.",
+        }
+
     @staticmethod
     def audit_formulas_workbooks(sources, sheet, *, max_cells=100_000):
         """Run bounded static formula/error audits for each selected workbook."""
