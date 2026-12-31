@@ -211,12 +211,19 @@ class DesktopController:
             host = parsed.hostname
             if parsed.scheme not in {"http", "https"} or not host or parsed.username or parsed.password:
                 raise ValueError("Unsupported URL form.")
-            # DNS permits a single trailing root dot. Normalize it before
-            # checking reserved local suffixes and parsing literal IPs.
-            if host.endswith(".."):
+            # Normalize IDNs and DNS root dots before checking local
+            # suffixes. Percent-encoded hostnames are rejected because
+            # browsers may canonicalize them differently from urlsplit.
+            if "%" in host:
+                raise ValueError("Encoded hostnames are not allowed.")
+            try:
+                normalized_host = host.encode("idna").decode("ascii").casefold()
+            except UnicodeError as exc:
+                raise ValueError("Malformed hostname.") from exc
+            if normalized_host.endswith(".."):
                 raise ValueError("Malformed hostname.")
-            normalized_host = host[:-1] if host.endswith(".") else host
-            normalized_host = normalized_host.casefold()
+            if normalized_host.endswith("."):
+                normalized_host = normalized_host[:-1]
             if (not normalized_host or normalized_host == "localhost"
                     or normalized_host.endswith((".localhost", ".local", ".internal"))):
                 raise ValueError("Local destinations are not allowed.")
