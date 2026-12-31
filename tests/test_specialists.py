@@ -282,3 +282,41 @@ def test_team_forwards_the_bounded_timeout_to_every_provider_call(monkeypatch):
     assert result["status"] == "success"
     assert result["result"]["status"] == "completed"
     assert observed == [17.5, 17.5, 17.5]
+
+
+def test_parallel_team_calls_share_a_global_provider_concurrency_ceiling(monkeypatch):
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    active = 0
+    peak = 0
+    lock = threading.Lock()
+
+    def fake_chat(settings, key, messages, timeout=45):
+        nonlocal active, peak
+        with lock:
+            active += 1
+            peak = max(peak, active)
+        try:
+            time.sleep(0.04)
+            return "Bounded advisory result."
+        finally:
+            with lock:
+                active -= 1
+
+    monkeypatch.setattr("manisha.core.specialists.chat_completion", fake_chat)
+    registry = register_specialist_tools(ToolRegistry(), {"model": "test"}, "key", timeout=3)
+
+    def run_team():
+        return registry.call("specialist.team", {
+            "task": "Review a bounded workflow",
+            "specialists": ["research", "operations", "logistics"],
+        }, autonomy_level=1)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: run_team(), range(2)))
+
+    assert all(result["status"] == "success" for result in results)
+    assert all(result["result"]["status"] == "completed" for result in results)
+    assert peak <= 3
