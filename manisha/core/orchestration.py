@@ -387,10 +387,15 @@ class MissionScheduler:
                     break
             except Exception:
                 break
-            result = self.runner.run(mission["id"], should_stop=stop_guard)
+            try:
+                result = self.runner.run(mission["id"], should_stop=stop_guard)
+                result_status = result.get("status", "UNKNOWN")
+            except Exception:
+                # A malformed mission must not prevent other due missions from running.
+                result_status = "ERROR"
             results.append({
                 "mission_id": mission["id"],
-                "status": result.get("status", "UNKNOWN"),
+                "status": result_status,
             })
         if not results and not due:
             status = "IDLE"
@@ -452,7 +457,18 @@ def register_mission_tools(tool_registry, mission_store, permission_context=None
         input_schema={"type": "object", "properties": {}, "additionalProperties": False},
         action={"kind": "read", "scope": "local", "reversible": True},
         handler=lambda payload: {
-            "missions": mission_store.list_due_missions(limit=100)
+            "missions": [
+                {
+                    "id": item["id"],
+                    "title": item["title"],
+                    "status": item["status"],
+                    "scheduled_at": item.get("scheduled_at"),
+                    "progress": item["progress"],
+                    "created_at": item["created_at"],
+                    "updated_at": item["updated_at"],
+                }
+                for item in mission_store.list_due_missions(limit=100)
+            ]
         },
     )
 
