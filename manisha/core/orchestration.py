@@ -735,12 +735,12 @@ def register_mission_tools(tool_registry, mission_store, permission_context=None
     def cancel_mission(payload):
         mission_id = payload["mission_id"]
         if re.search(
-            r"\\b(?:do\\s+not|don't|dont|never|not|avoid|without)\\b.{0,48}\\b(cancel|cancellation|cancelled|cancelling)\\b",
+            r"\b(?:do\s+not|don't|dont|never|not|avoid|without)\b.{0,48}\b(cancel|cancellation|cancelled|cancelling)\b",
             user_request, re.IGNORECASE,
         ):
             raise MissionPlanError("The user's request does not authorize mission cancellation.")
         if not re.search(
-            r"\\b(cancel|cancellation|cancelled|cancelling)\\b",
+            r"\b(cancel|cancellation|cancelled|cancelling)\b",
             user_request, re.IGNORECASE,
         ):
             raise MissionPlanError("The user must explicitly request mission cancellation.")
