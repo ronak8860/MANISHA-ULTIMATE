@@ -496,4 +496,4 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Adds daily, ISO-weekly and monthly order-date MIS; courier shipment/delivery/RTO/exception rates and ranking; and grouped explicit RTO reasons. Blank values are surfaced as Unspecified rather than guessed.
 - Invalid/future order dates are counted and excluded from period totals; formulas are not recalculated; source workbooks remain unchanged.
 - Export creates seven sheets with a 1,000-row detail sample, collision-safe output naming and literal-safe source strings.
-- Added seven focused regression tests covering ISO week grouping, reason grouping, courier rates/ranking, invalid/future dates, validation, formula dates, and export safety. Tests have not yet been executed; no pass is claimed.
+- Added eight focused regression tests covering ISO week grouping, reason grouping, courier rates/ranking, invalid/future dates, validation, formula dates, and export safety. Tests have not yet been executed; no pass is claimed.
