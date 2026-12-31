@@ -533,6 +533,41 @@ def register_mission_tools(tool_registry, mission_store, permission_context=None
         handler=run_due_missions,
     )
 
+    def mission_snapshot(payload):
+        return mission_store.get_execution_snapshot(
+            payload["mission_id"], event_limit=payload.get("event_limit", 20),
+        )
+
+    tool_registry.register(
+        name="mission.snapshot",
+        description="Read a bounded mission overview with aggregate step counts and safe audit metadata; excludes plans, step inputs and results.",
+        input_schema={"type": "object", "properties": {
+            "mission_id": {"type": "integer"},
+            "event_limit": {"type": "integer"},
+        }, "required": ["mission_id"], "additionalProperties": False},
+        action={"kind": "read", "scope": "local", "reversible": True},
+        handler=mission_snapshot,
+    )
+
+    def mission_event_page(payload):
+        return mission_store.list_event_page(
+            payload["mission_id"],
+            before_id=payload.get("before_id"),
+            limit=payload.get("limit", 100),
+        )
+
+    tool_registry.register(
+        name="mission.events",
+        description="Read one bounded, cursor-paginated page of mission audit metadata without event detail payloads.",
+        input_schema={"type": "object", "properties": {
+            "mission_id": {"type": "integer"},
+            "before_id": {"type": "integer"},
+            "limit": {"type": "integer"},
+        }, "required": ["mission_id"], "additionalProperties": False},
+        action={"kind": "read", "scope": "local", "reversible": True},
+        handler=mission_event_page,
+    )
+
     def retry_interrupted_step(payload):
         step_id = payload["step_id"]
         if re.search(
