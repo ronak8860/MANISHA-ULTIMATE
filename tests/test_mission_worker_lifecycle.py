@@ -1,14 +1,19 @@
+import sqlite3
+
 import pytest
-from datetime import datetime, timedelta
 
 from manisha.core.missions import InvalidMissionTransition, MissionStore
-from manisha.core.orchestration import MissionRunner, SpecialistRegistry, register_mission_tools
+from manisha.core.orchestration import (
+    MissionRunner, SpecialistRegistry, register_mission_tools,
+)
 from manisha.core.tool_registry import ToolRegistry
 
 
 def _running_mission(store):
     mission_id = store.create("Worker lifecycle")
-    assert store.claim_for_run(\n        mission_id, worker_id="worker-alpha", now="2026-12-31T10:00:00+00:00"\n    ) is True
+    assert store.claim_for_run(
+        mission_id, worker_id="worker-alpha", now="2026-12-31T10:00:00+00:00"
+    ) is True
     return mission_id
 
 
@@ -61,7 +66,6 @@ def test_stale_worker_is_diagnostic_only_and_never_reclaimed(tmp_path):
     assert store.get(mission_id)["status"] == "RUNNING"
 
 
-@pytest.mark.parametrize("worker_id", ["", "  ", "x" * 129, None, 7, True])
 def test_old_worker_cannot_recover_a_new_workers_claim(tmp_path):
     store = MissionStore(tmp_path / "missions.sqlite")
     mission_id = _running_mission(store)
@@ -80,6 +84,7 @@ def test_old_worker_cannot_recover_a_new_workers_claim(tmp_path):
     assert store.get(mission_id)["status"] == "RUNNING"
 
 
+@pytest.mark.parametrize("worker_id", ["", "  ", "x" * 129, None, 7, True])
 def test_claim_rejects_invalid_worker_identity_before_state_change(tmp_path, worker_id):
     store = MissionStore(tmp_path / "missions.sqlite")
     mission_id = store.create("Invalid worker")
@@ -143,8 +148,6 @@ def test_worker_status_tool_is_read_only_and_does_not_recover_stale_mission(tmp_
 
 
 def test_existing_mission_database_receives_worker_columns_additively(tmp_path):
-    import sqlite3
-
     database = tmp_path / "legacy-missions.sqlite"
     connection = sqlite3.connect(database)
     connection.execute("""
