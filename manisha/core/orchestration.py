@@ -343,7 +343,10 @@ class MissionRunner:
                         "Execution paused because the stop status could not be verified."
                         if guard_failed else "Execution paused by user."
                     )
-                    self.store.transition(mission_id, "PAUSED", reason=reason)
+                    self.store.transition(
+                        mission_id, "PAUSED", reason=reason,
+                        expected_worker_id=self.worker_id,
+                    )
                     return {"status": "PAUSED", "mission": self.store.get(mission_id)}
                 saved = {item["step_id"]: item for item in self.store.list_step_runs(mission_id)}
                 if saved[step["id"]]["status"] == "COMPLETED":
@@ -356,6 +359,7 @@ class MissionRunner:
                     self.store.transition(
                         mission_id, "BLOCKED",
                         reason=f"Step {step['id']} is waiting for completed dependencies.",
+                        expected_worker_id=self.worker_id,
                     )
                     return {
                         "status": "BLOCKED", "blocked_step": step["id"],
@@ -382,22 +386,21 @@ class MissionRunner:
                         "reason": reason, "mission": self.store.get(mission_id),
                     }
                 self.store.heartbeat(mission_id, self.worker_id)
-                started_attempt = self.store.record_step_started(mission_id, step["id"])
+                started_attempt = self.store.record_step_started(
+                    mission_id, step["id"], worker_id=self.worker_id
+                )
                 if started_attempt is None:
                     mission = self.store.finalize_cancellation(mission_id)
                     return {"status": "CANCELLED", "mission": mission}
                 executed_steps += 1
                 try:
-                    result = self.specialists.dispatch(step["specialist"], step["capability"], step["input"])
-                    self.store.heartbeat(mission_id, self.worker_id)
-                    safe_result = _bounded_result(result)
-                    if safe_result is None:
-                        safe_result = {"value": None}
-                    self.store.record_step_finished(
-                        mission_id, step["id"], result=safe_result
+                    result = self.specialists.dispatch(
+                        step["specialist"], step["capability"], step["input"]
                     )
                 except TaskCancelledError:
-                    self.store.record_step_interrupted(mission_id, step["id"])
+                    self.store.record_step_interrupted(
+                        mission_id, step["id"], worker_id=self.worker_id
+                    )
                     if self.store.is_cancel_requested(mission_id):
                         mission = self.store.finalize_cancellation(
                             mission_id,
@@ -411,6 +414,7 @@ class MissionRunner:
                     self.store.transition(
                         mission_id, "PAUSED",
                         reason=f"Step {step['id']} was interrupted; review its outcome before retrying.",
+                        expected_worker_id=self.worker_id,
                     )
                     return {
                         "status": "PAUSED", "interrupted_step": step["id"],
@@ -419,7 +423,10 @@ class MissionRunner:
                     }
                 except Exception:
                     safe_error = "Step execution failed; details were withheld."
-                    self.store.record_step_finished(mission_id, step["id"], error=safe_error)
+                    self.store.record_step_finished(
+                        mission_id, step["id"], error=safe_error,
+                        worker_id=self.worker_id,
+                    )
                     if self.store.is_cancel_requested(mission_id):
                         mission = self.store.finalize_cancellation(
                             mission_id,
@@ -432,14 +439,25 @@ class MissionRunner:
                     self.store.transition(
                         mission_id, "BLOCKED",
                         reason=f"Step {step['id']} failed; retry after resolving the issue.",
+                        expected_worker_id=self.worker_id,
                     )
                     return {"status": "BLOCKED", "failed_step": step["id"],
                             "error": safe_error, "mission": self.store.get(mission_id)}
+                else:
+                    self.store.heartbeat(mission_id, self.worker_id)
+                    safe_result = _bounded_result(result)
+                    if safe_result is None:
+                        safe_result = {"value": None}
+                    self.store.record_step_finished(
+                        mission_id, step["id"], result=safe_result,
+                        worker_id=self.worker_id,
+                    )
                 completed = sum(item["status"] == "COMPLETED"
                                 for item in self.store.list_step_runs(mission_id))
                 self.store.update_progress(
                     mission_id, int(completed * 100 / total),
                     detail=f"Completed {completed} of {total} mission steps.",
+                    worker_id=self.worker_id,
                 )
                 if self.store.is_cancel_requested(mission_id):
                     mission = self.store.finalize_cancellation(mission_id)
@@ -454,7 +472,8 @@ class MissionRunner:
                     self.store.transition(mission_id, "PAUSED", reason=reason)
                     return {"status": "PAUSED", "mission": self.store.get(mission_id)}
             mission = self.store.transition(
-                mission_id, "COMPLETED", reason="All mission steps completed."
+                mission_id, "COMPLETED", reason="All mission steps completed.",
+                expected_worker_id=self.worker_id,
             )
             return {"status": mission["status"], "mission": mission}
         except Exception:
