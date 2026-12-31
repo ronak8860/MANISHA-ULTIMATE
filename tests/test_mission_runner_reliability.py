@@ -203,3 +203,65 @@ def test_stop_guard_error_after_completed_step_preserves_result_and_pauses(tmp_p
     assert step["result"] == {"completed": True}
     assert store.get(mission_id)["status"] == "PAUSED"
     assert "private diagnostic detail" not in str(result)
+
+
+
+def test_unexpected_persistence_error_quarantines_inflight_step_before_reraising(tmp_path, monkeypatch):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Uncertain persistence", plan=one_step_plan())
+    calls = []
+
+    def handler(capability, payload):
+        calls.append(payload["topic"])
+        return {"external_action": "may-have-completed"}
+
+    original = store.record_step_finished
+
+    def fail_before_persist(*args, **kwargs):
+        raise RuntimeError("private database diagnostic")
+
+    monkeypatch.setattr(store, "record_step_finished", fail_before_persist)
+    runner = MissionRunner(store, make_registry(handler))
+
+    with pytest.raises(RuntimeError, match="private database diagnostic"):
+        runner.run(mission_id)
+
+    assert store.get(mission_id)["status"] == "PAUSED"
+    step = store.list_step_runs(mission_id)[0]
+    assert step["status"] == "INTERRUPTED"
+    assert step["result"] is None
+    assert "uncertain" in step["error"].lower()
+
+    monkeypatch.setattr(store, "record_step_finished", original)
+    resumed = runner.run(mission_id)
+    assert resumed["status"] == "PAUSED"
+    assert calls == ["dispatch"]
+
+
+def test_unexpected_error_after_step_commit_preserves_completed_result(tmp_path, monkeypatch):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Progress persistence failure", plan=one_step_plan())
+    calls = []
+
+    def handler(capability, payload):
+        calls.append(payload["topic"])
+        return {"saved": True}
+
+    def fail_progress(*args, **kwargs):
+        raise RuntimeError("private progress diagnostic")
+
+    monkeypatch.setattr(store, "update_progress", fail_progress)
+    runner = MissionRunner(store, make_registry(handler))
+
+    with pytest.raises(RuntimeError, match="private progress diagnostic"):
+        runner.run(mission_id)
+
+    assert store.get(mission_id)["status"] == "PAUSED"
+    step = store.list_step_runs(mission_id)[0]
+    assert step["status"] == "COMPLETED"
+    assert step["result"] == {"saved": True}
+
+    monkeypatch.undo()
+    result = runner.run(mission_id)
+    assert result["status"] == "COMPLETED"
+    assert calls == ["dispatch"]
