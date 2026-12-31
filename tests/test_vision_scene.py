@@ -262,3 +262,14 @@ def test_tracker_reset_starts_a_fresh_track_id_sequence():
     tracker.reset()
     restarted = tracker.update([VisionDetection("car", 0.9, (0, 0, 20, 20))])
     assert restarted[0].track_id == 1
+
+
+@pytest.mark.parametrize("timeout", [float("nan"), True, "1", None])
+def test_vision_session_stop_rejects_invalid_timeout(timeout):
+    session = VisionSession(
+        analyze_frame=lambda frame, previous: "scene",
+        on_result=lambda item: None,
+        on_error=lambda error: None,
+    )
+    with pytest.raises(ValueError, match="non-negative number"):
+        session.stop(timeout=timeout)
