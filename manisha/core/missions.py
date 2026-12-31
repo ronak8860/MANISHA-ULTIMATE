@@ -782,7 +782,7 @@ class MissionStore:
         self.db.execute("BEGIN IMMEDIATE")
         try:
             mission = self.db.execute(
-                "SELECT status FROM missions WHERE id=?", (mission_id,)
+                "SELECT status,worker_id FROM missions WHERE id=?", (mission_id,)
             ).fetchone()
             if mission is None:
                 raise KeyError(mission_id)
