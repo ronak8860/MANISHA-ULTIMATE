@@ -235,7 +235,7 @@ class DesktopController:
             if address is not None and not address.is_global:
                 raise ValueError("Non-public IP destinations are not allowed.")
             if address is None and re.fullmatch(
-                r"(?:0x[0-9a-f]+|[0-9]+)(?:\\.(?:0x[0-9a-f]+|[0-9]+)){0,3}",
+                r"(?:0x[0-9a-f]+|[0-9]+)(?:\.(?:0x[0-9a-f]+|[0-9]+)){0,3}",
                 normalized_host,
             ):
                 # WHATWG URL parsers accept decimal, octal and hexadecimal
