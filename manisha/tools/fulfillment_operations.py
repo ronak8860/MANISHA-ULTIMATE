@@ -175,16 +175,16 @@ def analyze_fulfillment_operations(
                 date_exception = True
                 totals["invalid_date_count"] += 1
 
+            is_rto = any(term in normalized_status for term in _RTO_TERMS)
+            is_exception = any(term in normalized_status for term in _EXCEPTION_TERMS)
             if due_date is None or date_exception:
                 sla_status = "UNKNOWN"
             else:
                 completion_date = delivered_date if delivered_date and not is_rto else cutoff
                 sla_status = "BREACHED" if completion_date > due_date else (
-                    "ON_TIME" if delivered_date else "OPEN"
+                    "ON_TIME" if delivered_date and not is_rto else "OPEN"
                 )
             sla_breached = sla_status == "BREACHED"
-            is_rto = any(term in normalized_status for term in _RTO_TERMS)
-            is_exception = any(term in normalized_status for term in _EXCEPTION_TERMS)
             delivered_to_customer = bool(delivered_date) and not is_rto
             if delivered_to_customer:
                 totals["delivered_count"] += 1
