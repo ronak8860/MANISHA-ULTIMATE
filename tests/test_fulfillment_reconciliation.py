@@ -214,3 +214,46 @@ def test_rejects_invalid_tolerance_and_missing_columns(tmp_path):
         run_flow(paths, tolerance=-1)
     with pytest.raises(ValueError, match="Unknown column"):
         run_flow(paths, orders_quantity_column="Not a column")
+
+
+
+def test_duplicate_dispatch_awb_is_not_matched_to_delivery(tmp_path):
+    orders = make_book(tmp_path / "o.xlsx", ["Order", "Qty"], [["G1", 1], ["G2", 1]])
+    dispatch = make_book(
+        tmp_path / "d.xlsx", ["Order", "AWB", "Qty", "Status"],
+        [["G1", "GW1", 1, "Shipped"], ["G2", "GW1", 1, "Shipped"]],
+    )
+    delivery = make_book(tmp_path / "v.xlsx", ["AWB", "Qty", "Status"], [["GW1", 2, "Delivered"]])
+
+    result = run_flow(
+        [orders, dispatch, delivery],
+        orders_key_column="Order", orders_quantity_column="Qty",
+        dispatch_order_column="Order", dispatch_quantity_column="Qty",
+        dispatch_status_column="Status", delivery_quantity_column="Qty",
+        delivery_status_column="Status",
+    )
+
+    assert result["duplicate_dispatch_awb_count"] == 1
+    assert result["delivered_order_count"] == 0
+    assert all(item["status"] == "DATA_EXCEPTION" for item in result["records"])
+    assert all(item["delivery_status"] is None for item in result["records"])
+
+
+def test_blank_dispatch_awb_is_reported_as_data_exception(tmp_path):
+    orders = make_book(tmp_path / "o.xlsx", ["Order", "Qty"], [["H1", 1]])
+    dispatch = make_book(
+        tmp_path / "d.xlsx", ["Order", "AWB", "Qty", "Status"], [["H1", "", 1, "Shipped"]]
+    )
+    delivery = make_book(tmp_path / "v.xlsx", ["AWB", "Qty", "Status"], [])
+
+    result = run_flow(
+        [orders, dispatch, delivery],
+        orders_key_column="Order", orders_quantity_column="Qty",
+        dispatch_order_column="Order", dispatch_quantity_column="Qty",
+        dispatch_status_column="Status", delivery_quantity_column="Qty",
+        delivery_status_column="Status",
+    )
+
+    assert result["blank_dispatch_awb_count"] == 1
+    assert result["records"][0]["blank_dispatch_awb"] is True
+    assert result["records"][0]["status"] == "DATA_EXCEPTION"
