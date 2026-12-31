@@ -444,6 +444,188 @@ class ExcelBatchTools:
         }
 
     @staticmethod
+    def consolidate_workbooks(
+        sources, sheet, *, key_column=None, max_rows=_DEFAULT_MAX_ROWS,
+        max_cells=2_000_000,
+    ):
+        """Append matching worksheet schemas from up to six files into a new workbook."""
+        from openpyxl import Workbook
+        from openpyxl.styles import Font, PatternFill
+
+        paths = _selected_paths(sources)
+        if not isinstance(sheet, str) or not sheet.strip():
+            raise ValueError("Provide an exact worksheet name.")
+        if (isinstance(max_rows, bool) or not isinstance(max_rows, int)
+                or not 1 <= max_rows <= _DEFAULT_MAX_ROWS):
+            raise ValueError("The row limit must be between 1 and 100000.")
+        if (isinstance(max_cells, bool) or not isinstance(max_cells, int)
+                or not 1 <= max_cells <= 2_000_000):
+            raise ValueError("The cell limit must be between 1 and 2000000.")
+        if key_column is not None and (
+            not isinstance(key_column, str) or not key_column.strip()
+        ):
+            raise ValueError("key_column must be a non-empty exact header when supplied.")
+
+        display_names = _display_names(paths)
+        canonical_headers = None
+        all_rows = []
+        row_counts = []
+        seen_keys = set()
+        duplicate_rows = []
+        duplicate_count = 0
+        blank_key_count = 0
+        skipped_blank_rows = 0
+        analyzed_cells = 0
+
+        for path, display_name in zip(paths, display_names):
+            workbook = load_workbook(
+                path, read_only=True, data_only=False, keep_links=False,
+            )
+            try:
+                if sheet not in workbook.sheetnames:
+                    raise KeyError(f"Worksheet {sheet!r} does not exist in {display_name}.")
+                worksheet = workbook[sheet]
+                if (worksheet.max_row or 0) > max_rows + 1:
+                    raise ValueError(f"{display_name} exceeds the {max_rows} data row limit.")
+                if (worksheet.max_column or 0) > 512:
+                    raise ValueError(f"{display_name} exceeds the 512 column limit.")
+                iterator = worksheet.iter_rows(values_only=True)
+                try:
+                    raw_headers = next(iterator)
+                except StopIteration:
+                    raise ValueError(f"{display_name} has no header row.") from None
+                headers = [
+                    str(value).strip() if value is not None else ""
+                    for value in raw_headers
+                ]
+                if not headers or any(not value for value in headers):
+                    raise ValueError(f"{display_name} has blank or missing column headers.")
+                if len({value.casefold() for value in headers}) != len(headers):
+                    raise ValueError(f"{display_name} column headers must be unique.")
+                if "Source Workbook".casefold() in {value.casefold() for value in headers}:
+                    raise ValueError("Source Workbook is reserved for the provenance column.")
+                if canonical_headers is None:
+                    canonical_headers = headers
+                    if key_column is not None and key_column.strip() not in headers:
+                        raise ValueError(f"Unknown key column: {key_column}")
+                elif headers != canonical_headers:
+                    raise ValueError(
+                        f"{display_name} headers do not match the first workbook exactly."
+                    )
+
+                key_index = headers.index(key_column.strip()) if key_column else None
+                file_row_count = 0
+                for row_number, row in enumerate(iterator, start=2):
+                    values = list(row[:len(headers)])
+                    if all(value is None for value in values):
+                        skipped_blank_rows += 1
+                        continue
+                    file_row_count += 1
+                    if sum(row_counts_item["rows"] for row_counts_item in row_counts) + file_row_count > max_rows:
+                        raise ValueError(f"Combined workbook exceeds the {max_rows} total row limit.")
+                    analyzed_cells += len(headers)
+                    if analyzed_cells > max_cells:
+                        raise ValueError(f"Combined workbook exceeds the {max_cells} cell limit.")
+                    values.extend([None] * (len(headers) - len(values)))
+                    if key_index is not None:
+                        key = _json_value(values[key_index])
+                        if key is None or (isinstance(key, str) and not key.strip()):
+                            blank_key_count += 1
+                        else:
+                            if isinstance(key, str):
+                                key = key.strip()
+                            if key in seen_keys:
+                                duplicate_count += 1
+                                if len(duplicate_rows) < _MAX_DETAIL_ITEMS:
+                                    duplicate_rows.append({
+                                        "key": key, "file_name": display_name,
+                                        "source_row": row_number,
+                                    })
+                            else:
+                                seen_keys.add(key)
+                    all_rows.append([*[_json_value(value) for value in values], display_name])
+                row_counts.append({"file_name": display_name, "rows": file_row_count})
+            finally:
+                workbook.close()
+
+        output_base = paths[0].with_name(
+            f"{paths[0].stem}_MANISHA_Consolidated.xlsx"
+        )
+        output = output_base
+        suffix = 2
+        while output.exists():
+            output = paths[0].with_name(
+                f"{paths[0].stem}_MANISHA_Consolidated_{suffix}.xlsx"
+            )
+            suffix += 1
+
+        workbook = Workbook()
+        data = workbook.active
+        data.title = "Consolidated Data"
+        data.append([*canonical_headers, "Source Workbook"])
+        for row in all_rows:
+            data.append(row)
+
+        summary = workbook.create_sheet("Summary")
+        summary.append(["Metric", "Value"])
+        summary.append(["Source workbooks", len(paths)])
+        summary.append(["Consolidated data rows", len(all_rows)])
+        summary.append(["Blank rows skipped", skipped_blank_rows])
+        summary.append(["Duplicate keys", duplicate_count])
+        summary.append(["Blank key rows", blank_key_count])
+        summary.append(["Duplicate detail rows exported", len(duplicate_rows)])
+        summary.append(["Duplicate details truncated", duplicate_count > len(duplicate_rows)])
+        for item in row_counts:
+            summary.append([f"Rows from {item['file_name']}", item["rows"]])
+
+        duplicates = workbook.create_sheet("Duplicate Keys")
+        duplicates.append(["Key", "Workbook", "Source row"])
+        for item in duplicate_rows:
+            duplicates.append([item["key"], item["file_name"], item["source_row"]])
+
+        for worksheet in workbook.worksheets:
+            worksheet.freeze_panes = "A2"
+            worksheet.auto_filter.ref = worksheet.dimensions
+            for cell in worksheet[1]:
+                cell.font = Font(bold=True, color="FFFFFF")
+                cell.fill = PatternFill(fill_type="solid", fgColor="1F4E78")
+            for column_cells in worksheet.columns:
+                letter = column_cells[0].column_letter
+                width = min(50, max(
+                    12,
+                    max((len(str(cell.value)) for cell in column_cells if cell.value is not None), default=0) + 2,
+                ))
+                worksheet.column_dimensions[letter].width = width
+
+        created_output = False
+        try:
+            with output.open("xb") as handle:
+                created_output = True
+                workbook.save(handle)
+        except Exception:
+            if created_output:
+                output.unlink(missing_ok=True)
+            raise
+        finally:
+            workbook.close()
+
+        return {
+            "output_file": str(output),
+            "file_count": len(paths),
+            "data_row_count": len(all_rows),
+            "duplicate_key_count": duplicate_count,
+            "blank_key_row_count": blank_key_count,
+            "blank_rows_skipped": skipped_blank_rows,
+            "source_files_unchanged": True,
+            "duplicate_details_truncated": duplicate_count > len(duplicate_rows),
+            "note": (
+                "All non-empty source rows are retained; duplicate keys are flagged, "
+                "never removed. Headers must match exactly. Formula expressions are "
+                "copied as stored and are not recalculated."
+            ),
+        }
+
+    @staticmethod
     def put_formula_workbooks(sources, sheet, cell, formula):
         """Write the same explicitly requested formula to one exact cell in up to six output copies."""
         paths = _selected_paths(sources)
