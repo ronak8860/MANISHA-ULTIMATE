@@ -255,8 +255,8 @@ def test_relevant_context_prefers_recent_memory_when_relevance_is_equal(tmp_path
 
     database = tmp_path / "memory.sqlite3"
     store = MemoryStore(database)
-    old = store.add("semantic", "MANISHA mission recovery policy", scope="global")
     fresh = store.add("semantic", "MANISHA mission recovery policy", scope="global")
+    old = store.add("semantic", "MANISHA mission recovery policy", scope="global")
     import sqlite3
     now = datetime(2027, 1, 10, tzinfo=timezone.utc)
     with sqlite3.connect(database) as connection:
