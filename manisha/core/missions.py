@@ -1128,10 +1128,25 @@ class MissionStore:
             if row is None:
                 raise KeyError(mission_id)
             current = row["status"]
-            if current in {"COMPLETED", "CANCELLED"} or row["cancel_requested"]:
+            if current in {"COMPLETED", "CANCELLED"}:
                 self.db.commit()
                 return False
             now = _now()
+            if row["cancel_requested"]:
+                if current != "RUNNING" and "CANCELLED" in _ALLOWED_TRANSITIONS[current]:
+                    reason = "Previously requested cancellation finalized after recovery."
+                    self.db.execute(
+                        "UPDATE missions SET status='CANCELLED',updated_at=?,detail=? WHERE id=?",
+                        (now, reason, mission_id),
+                    )
+                    self._record_event(
+                        mission_id, "status_changed", from_status=current,
+                        to_status="CANCELLED", detail=reason,
+                    )
+                    self.db.commit()
+                    return True
+                self.db.commit()
+                return False
             if current == "RUNNING":
                 self.db.execute(
                     "UPDATE missions SET cancel_requested=1,updated_at=? WHERE id=?",
