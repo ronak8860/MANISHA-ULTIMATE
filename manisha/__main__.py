@@ -280,14 +280,14 @@ class App:
         )
         registry.register(
             name="excel.consolidate_workbooks",
-            description="Append all non-empty rows from up to six selected workbooks when the exact worksheet headers match. Creates a separate collision-safe workbook with a Source Workbook provenance column, summary counts and optional duplicate-key audit. Retains duplicate rows rather than deleting them; bounded to 100000 combined rows, 512 columns per file and 2000000 analyzed data cells.",
+            description="Append all non-empty rows from up to six selected workbooks when the exact worksheet headers match. Creates a separate collision-safe workbook with a Source Workbook provenance column, summary counts and optional duplicate-key audit. Retains duplicate rows rather than deleting them; bounded to 100000 combined rows, 512 columns per file and 500000 analyzed data cells.",
             input_schema={
                 "type": "object",
                 "properties": {
                     "sheet": {"type": "string"},
                     "key_column": {"type": "string", "description": "Optional exact key header for duplicate/blank-key reporting."},
                     "max_rows": {"type": "integer", "minimum": 1, "maximum": 100000},
-                    "max_cells": {"type": "integer", "minimum": 1, "maximum": 2000000},
+                    "max_cells": {"type": "integer", "minimum": 1, "maximum": 500000},
                 },
                 "required": ["sheet"],
                 "additionalProperties": False,
@@ -297,7 +297,7 @@ class App:
                 workbook_paths, payload["sheet"],
                 key_column=payload.get("key_column"),
                 max_rows=payload.get("max_rows", 100000),
-                max_cells=payload.get("max_cells", 2000000),
+                max_cells=payload.get("max_cells", 500000),
             ),
         )
         registry.register(
