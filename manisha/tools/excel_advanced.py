@@ -410,12 +410,15 @@ class ExcelBatchTools:
                 ))
                 worksheet.column_dimensions[letter].width = width
 
+        created_output = False
         try:
             # Exclusive creation closes the race between choosing a free name and saving.
             with output.open("xb") as handle:
+                created_output = True
                 workbook.save(handle)
         except Exception:
-            output.unlink(missing_ok=True)
+            if created_output:
+                output.unlink(missing_ok=True)
             raise
         finally:
             workbook.close()
