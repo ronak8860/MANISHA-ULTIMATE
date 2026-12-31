@@ -314,6 +314,7 @@ def test_dashboard_overview_counts_all_mission_states(tmp_path):
     store.transition(blocked, "PLANNED")
     store.transition(blocked, "BLOCKED")
     store.transition(failed, "PLANNED")
+    store.transition(failed, "RUNNING")
     store.transition(failed, "FAILED")
     store.transition(completed, "PLANNED")
     store.transition(completed, "RUNNING")
