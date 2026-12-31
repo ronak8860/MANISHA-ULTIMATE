@@ -5,6 +5,7 @@ desktop, file, browser or external actions. Team results are reviewed separately
 by the QA specialist before being returned.
 """
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from threading import BoundedSemaphore
 import json
 import math
 
@@ -34,6 +35,8 @@ _PRIVATE_KEY_BLOCK = __import__("re").compile(
     __import__("re").DOTALL,
 )
 _MAX_PROVIDER_TIMEOUT_SECONDS = 120
+_MAX_CONCURRENT_PROVIDER_CALLS = 3
+_PROVIDER_CALL_SLOTS = BoundedSemaphore(_MAX_CONCURRENT_PROVIDER_CALLS)
 
 
 def _redact_sensitive_text(value):
@@ -92,7 +95,12 @@ def register_specialist_tools(registry, settings, api_key, *, timeout=35):
             )},
         ]
         messages[1]["content"] = _redact_sensitive_text(messages[1]["content"])
-        result = chat_completion(settings, api_key, messages, timeout=timeout)
+        if not _PROVIDER_CALL_SLOTS.acquire(timeout=timeout):
+            raise TimeoutError("Specialist provider capacity was unavailable within the configured timeout.")
+        try:
+            result = chat_completion(settings, api_key, messages, timeout=timeout)
+        finally:
+            _PROVIDER_CALL_SLOTS.release()
         if not isinstance(result, str):
             raise ValueError("Specialist returned an invalid response.")
         result = _redact_sensitive_text(result)
