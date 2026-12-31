@@ -28,6 +28,7 @@ from manisha.core.desktop_control import (
 )
 from manisha.core.desktop_tools import register_desktop_tools
 from manisha.tools.excel import ExcelTools
+from manisha.tools.excel_advanced import ExcelBatchTools
 from manisha.core.memory import MemoryStore, MemoryValidationError
 from manisha.core.skill_factory import SkillProposalStore, SkillProposalError
 from manisha.core.skill_sandbox import WindowsSkillSandbox, SkillSandboxError
@@ -66,6 +67,7 @@ class App:
         self.emergency_stopped = False
         self.active_task_session = None
         self.active_workbook = None
+        self.active_workbooks = []
         self.wake_listener = None
         self.speech = None
         root.protocol("WM_DELETE_WINDOW", self._on_close)
@@ -187,26 +189,57 @@ class App:
         panel = tk.Frame(self.content, bg=PANEL, padx=20, pady=20)
         panel.pack(fill="x")
         self._label(panel, "ACTIVE WORKBOOK", 9, MUTED, True).pack(anchor="w")
-        self.workbook_label = self._label(panel, self.active_workbook or "No workbook selected", 10, TEXT)
+        selected_label = "\n".join(self.active_workbooks) if self.active_workbooks else (self.active_workbook or "No workbook selected")
+        self.workbook_label = self._label(panel, selected_label, 10, TEXT)
         self.workbook_label.pack(anchor="w", pady=(8, 14))
-        self._button(panel, "Choose Excel workbook", self.choose_workbook, True).pack(anchor="w")
-        self._label(self.content, "In AI Chat: inspect ranges, write formulas, create charts and native PivotTables. Native PivotTables require Microsoft Excel desktop on Windows. Edits are saved to a new _MANISHA copy; the original stays unchanged.", 9, MUTED).pack(anchor="w", pady=16)
+        self._button(panel, "Choose 1–6 Excel workbooks", self.choose_workbook, True).pack(anchor="w")
+        self._label(self.content, "In AI Chat: inspect one or multiple workbooks, reconcile rows by a shared ID/SKU, write formulas, create charts and native PivotTables. Multi-file comparison is read-only; edits to a workbook are saved to a new _MANISHA copy.", 9, MUTED).pack(anchor="w", pady=16)
 
     def choose_workbook(self):
-        selected = filedialog.askopenfilename(
-            title="Select an Excel workbook",
-            filetypes=[("Excel workbooks", "*.xlsx *.xlsm"), ("All files", "*.*")],
+        selected = filedialog.askopenfilenames(
+            title="Select up to six Excel workbooks",
+            filetypes=[("Excel workbooks", "*.xlsx *.xlsm")],
         )
         if selected:
-            self.active_workbook = selected
-            self.workbook_label.configure(text=selected)
-            self.status.configure(text="● EXCEL WORKBOOK READY", fg=GREEN)
+            if len(selected) > 6:
+                messagebox.showwarning("Excel selection limit", "Select no more than six workbooks at a time.")
+                return
+            self.active_workbooks = list(selected)
+            self.active_workbook = selected[0]
+            self.workbook_label.configure(text="\n".join(selected))
+            self.status.configure(text=f"● {len(selected)} EXCEL WORKBOOK(S) READY", fg=GREEN)
 
     def _excel_tool_registry(self):
-        if not self.active_workbook:
+        workbook_paths = tuple(self.active_workbooks or ([self.active_workbook] if self.active_workbook else []))
+        if not workbook_paths:
             return None
         registry = ToolRegistry()
-        workbook_path = self.active_workbook
+        workbook_path = workbook_paths[0]
+        registry.register(
+            name="excel.batch_workbook_info",
+            description="Inspect the structure of all 1–6 explicitly selected Excel workbooks without editing them.",
+            input_schema={"type": "object", "properties": {}, "required": [], "additionalProperties": False},
+            action={"kind": "read", "scope": "local"},
+            handler=lambda payload: ExcelBatchTools.inspect_workbooks(workbook_paths),
+        )
+        registry.register(
+            name="excel.compare_workbooks",
+            description="Read-only reconciliation across 1–6 selected workbooks using an exact worksheet, shared key column and comparison columns. Reports missing keys, duplicate/blank keys and value mismatches; never edits source files.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "sheet": {"type": "string", "description": "Exact worksheet name present in every selected workbook."},
+                    "key_column": {"type": "string", "description": "Exact shared unique identifier header, such as Order ID, SKU or AWB."},
+                    "compare_columns": {"type": "array", "description": "Exact column headers to compare across files."},
+                },
+                "required": ["sheet", "key_column", "compare_columns"],
+                "additionalProperties": False,
+            },
+            action={"kind": "read", "scope": "local"},
+            handler=lambda payload: ExcelBatchTools.compare_by_key(
+                workbook_paths, payload["sheet"], payload["key_column"], payload["compare_columns"]
+            ),
+        )
         registry.register(
             name="excel.workbook_info",
             description="Inspect the active Excel workbook and list worksheet names and dimensions.",
