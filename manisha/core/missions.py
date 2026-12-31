@@ -614,6 +614,16 @@ class MissionStore:
                 raise InvalidMissionTransition(
                     f"Transition from {current} to {new_status} is not allowed."
                 )
+            if new_status == "COMPLETED":
+                unfinished = self.db.execute(
+                    "SELECT COUNT(*) FROM mission_step_runs "
+                    "WHERE mission_id=? AND status!='COMPLETED'",
+                    (mission_id,),
+                ).fetchone()[0]
+                if unfinished:
+                    raise InvalidMissionTransition(
+                        "Mission cannot be completed until all persisted steps are completed."
+                    )
             clean_reason = reason.strip() if reason and reason.strip() else None
             progress = 100 if new_status == "COMPLETED" else row["progress"]
             self.db.execute(
