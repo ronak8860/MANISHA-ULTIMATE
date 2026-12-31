@@ -591,6 +591,22 @@ def register_mission_tools(tool_registry, mission_store, permission_context=None
         handler=mission_ready_steps,
     )
 
+    def mission_dispatch_plan(payload):
+        return mission_store.get_dispatch_plan(
+            payload["mission_id"], max_workers=payload.get("max_workers", 1),
+        )
+
+    tool_registry.register(
+        name="mission.dispatch_plan",
+        description="Read bounded dependency-ready dispatch candidates and a worker ceiling; planning only, never dispatches or starts parallel execution.",
+        input_schema={"type": "object", "properties": {
+            "mission_id": {"type": "integer"},
+            "max_workers": {"type": "integer"},
+        }, "required": ["mission_id"], "additionalProperties": False},
+        action={"kind": "read", "scope": "local", "reversible": True},
+        handler=mission_dispatch_plan,
+    )
+
     def mission_recovery_status(payload):
         return mission_store.get_recovery_status(payload["mission_id"])
 
