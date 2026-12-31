@@ -264,7 +264,7 @@ def test_tracker_reset_starts_a_fresh_track_id_sequence():
     assert restarted[0].track_id == 1
 
 
-@pytest.mark.parametrize("timeout", [float("nan"), True, "1", None])
+@pytest.mark.parametrize("timeout", [float("nan"), float("inf"), float("-inf"), True, "1", None])
 def test_vision_session_stop_rejects_invalid_timeout(timeout):
     session = VisionSession(
         analyze_frame=lambda frame, previous: "scene",
