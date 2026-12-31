@@ -414,10 +414,10 @@ def test_summary_dashboard_copy_builds_kpis_and_category_chart(tmp_path):
     assert result["total_numeric_value"] == 17
     assert result["blank_category_rows"] == 1
     assert dashboard["A1"].value == "MANISHA Dashboard"
-    assert dashboard["A4"].value == "Total numeric value"
-    assert dashboard["B4"].value == 17
-    assert dashboard["A8"].value == "Delhi"
-    assert dashboard["B8"].value == 7
+    assert dashboard["A5"].value == "Total numeric value"
+    assert dashboard["B5"].value == 17
+    assert dashboard["A11"].value == "Delhi"
+    assert dashboard["B11"].value == 7
     assert len(dashboard._charts) == 1
     assert load_workbook(source)["Dispatch"].max_row == 5
 
