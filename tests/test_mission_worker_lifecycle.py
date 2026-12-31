@@ -99,6 +99,8 @@ def test_previous_worker_cannot_write_step_progress_or_transition_after_reclaim(
     store.recover_running_mission(mission_id)
     store.reset_interrupted_step(mission_id, "one")
     assert store.claim_for_run(mission_id, worker_id="worker-beta") is True
+    with pytest.raises(InvalidMissionTransition, match="does not own"):
+        store.record_step_started(mission_id, "one", worker_id="worker-alpha")
     store.record_step_started(mission_id, "one", worker_id="worker-beta")
 
     with pytest.raises(InvalidMissionTransition, match="does not own"):
