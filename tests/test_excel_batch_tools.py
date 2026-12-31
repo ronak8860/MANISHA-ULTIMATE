@@ -705,3 +705,24 @@ def test_audit_stock_movement_marks_arithmetic_overflow_invalid(tmp_path):
     assert result["invalid_quantity_count"] == 1
     assert result["records"][0]["status"] == "INVALID_QUANTITY"
     assert result["records"][0]["expected_closing"] is None
+
+
+
+def test_audit_stock_movement_does_not_skip_rows_with_other_data(tmp_path):
+    source = make_workbook(
+        tmp_path / "notes.xlsx",
+        [
+            ["SKU", "Opening", "Inward", "Outward", "Closing", "Notes"],
+            ["", None, None, None, None, "Needs SKU mapping"],
+        ],
+    )
+
+    result = ExcelBatchTools.audit_stock_movement(
+        [source], "Orders", "SKU", "Opening", "Inward", "Outward", "Closing",
+    )
+
+    assert result["row_count"] == 1
+    assert result["blank_sku_count"] == 1
+    assert result["invalid_quantity_count"] == 1
+    assert result["blank_rows_skipped"] == 0
+    assert result["records"][0]["status"] == "INVALID_QUANTITY"
