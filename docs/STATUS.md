@@ -306,3 +306,13 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - If a cancellation request survives a process crash and recovery moves the mission to PAUSED with an interrupted step, repeating the explicit cancel action finalizes CANCELLED while preserving the INTERRUPTED step and its attempt count.
 - Regression tests cover queued cancellation, cancellation during a running or failed step, cancellation during the final step, interrupted-step preservation, atomic step-start and final-completion races, explicit tool intent/ID validation, permission-level boundaries and legacy database migration.
 - Tests are committed but have not been executed locally or by GitHub Actions in this session. The latest runner-allocation failure remains an unverified CI blocker; Windows runtime and installer checks remain pending.
+
+
+## Bounded mission execution batches — 2026-12-31
+
+- MissionRunner now accepts a strict per-invocation step budget from 1 to 100; default is 20 steps, keeping a long plan from monopolizing one run.
+- At the budget boundary, the mission pauses at a safe step boundary. Completed results remain persisted and are skipped on the next explicit run; the next pending step is not started and its attempt counter is unchanged.
+- Existing cancellation checks, Emergency Stop checks, dependency ordering, attempt ceilings and uncertain-outcome recovery remain in force.
+- Added regression coverage for invalid limits, pause/resume without replay, exact-boundary completion and preserving the pending step's attempt count.
+- These tests are committed but not executed in this session. GitHub Actions currently fails before a runner is assigned; this feature is not claimed as test-verified.
+- The step budget does not forcibly terminate a specialist handler already in progress. It is enforced only between steps so external side effects are not abandoned mid-operation.
