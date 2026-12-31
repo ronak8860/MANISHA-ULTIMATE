@@ -40,3 +40,13 @@
 - Stop checks run at step boundaries. If the stop-check callback raises or its result cannot be evaluated, the runner fails closed and pauses rather than treating the failure as permission to continue.
 - If the stop check fails after a step has completed, its result remains persisted as COMPLETED and the mission pauses before dispatching another step. The completed action is not replayed.
 - Stop-guard exception details are withheld from mission history and user-facing results.
+
+
+## Worker lifecycle and recovery fencing
+
+- Each MissionRunner instance receives a unique worker identifier. Atomic mission claims persist that identifier plus UTC start and heartbeat timestamps.
+- The runner refreshes its heartbeat at safe step boundaries and after a specialist returns. A long-running specialist call can therefore appear stale while it is still executing; stale classification is diagnostic, not proof of process death.
+- `mission.worker_status` is read-only and reports worker identity, heartbeat age and stale state. It never changes mission status or triggers recovery.
+- Heartbeat refresh is accepted only from the worker currently recorded on the RUNNING mission.
+- Unexpected runner failures attempt quarantine only when the same worker still owns the mission, with ownership checked inside the recovery transaction. An older runner cannot use its exception handler to pause a newer worker's claim.
+- Explicit recovery still marks uncertain in-flight steps INTERRUPTED and requires user review before retry. No stale lease takeover, automatic replay or background heartbeat thread is enabled.
