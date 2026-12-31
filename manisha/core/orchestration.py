@@ -1,4 +1,5 @@
 """Bounded specialist dispatch and resumable, step-by-step mission execution.
+import time
 
 Specialists are trusted in-process handlers registered by application code. Plans
 cannot provide Python, shell commands, module paths or executable source.
@@ -258,9 +259,14 @@ class MissionRunner:
         self.store = mission_store
         self.specialists = specialists
 
-    def run(self, mission_id, should_stop=None, *, max_steps=20):
+    def run(self, mission_id, should_stop=None, *, max_steps=20, max_duration_seconds=60):
         if isinstance(max_steps, bool) or not isinstance(max_steps, int) or not 1 <= max_steps <= 100:
             raise MissionPlanError("max_steps must be an integer from 1 to 100.")
+        if (isinstance(max_duration_seconds, bool)
+                or not isinstance(max_duration_seconds, (int, float))
+                or not math.isfinite(max_duration_seconds)
+                or not 1 <= max_duration_seconds <= 300):
+            raise MissionPlanError("max_duration_seconds must be a finite number from 1 to 300.")
         if should_stop is not None and not callable(should_stop):
             raise MissionPlanError("Mission stop guard must be callable.")
         stop_guard = should_stop if should_stop is not None else (lambda: False)
@@ -322,6 +328,7 @@ class MissionRunner:
             }
         total = len(steps)
         executed_steps = 0
+        deadline = time.monotonic() + float(max_duration_seconds)
         try:
             for step in steps:
                 if self.store.is_cancel_requested(mission_id):
@@ -358,6 +365,16 @@ class MissionRunner:
                     self.store.transition(mission_id, "PAUSED", reason=reason)
                     return {
                         "status": "PAUSED", "budget_exhausted": "max_steps",
+                        "executed_steps": executed_steps,
+                        "reason": reason, "mission": self.store.get(mission_id),
+                    }
+                if time.monotonic() >= deadline:
+                    reason = (
+                        "Execution paused after reaching the per-run time budget."
+                    )
+                    self.store.transition(mission_id, "PAUSED", reason=reason)
+                    return {
+                        "status": "PAUSED", "budget_exhausted": "max_duration_seconds",
                         "executed_steps": executed_steps,
                         "reason": reason, "mission": self.store.get(mission_id),
                     }
