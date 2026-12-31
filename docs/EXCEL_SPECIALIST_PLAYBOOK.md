@@ -162,3 +162,13 @@ Example warehouse reconciliation:
 - It is read-only. It does not normalize values, remove duplicates, infer a business key, or recalculate formulas. Leading-zero signals are warnings only; never convert identifiers without an explicit rule.
 - Formula cells are counted as formulas, not treated as evaluated numeric results. Stored error cells are counted separately; a string that merely resembles an Excel error is not necessarily a stored error cell.
 - Use the profile to choose a focused next step: key reconciliation, formula audit, text cleanup, formatting or dashboard creation. Review duplicate-row samples and blank/header warnings before any write operation.
+
+
+## 14. Exportable multi-workbook reconciliation reports
+
+- Use `excel.export_reconciliation_report` when the user wants a shareable Excel output after matching 1–6 selected workbooks by an exact common key (Order ID, SKU, AWB, etc.).
+- The tool first runs the existing read-only key comparison, then writes a new `*_MANISHA_Reconciliation.xlsx` file beside the first selected workbook. Existing files are never overwritten; numbered suffixes are chosen when a name already exists.
+- The report contains Summary, Missing Keys, Duplicate Keys, Blank Keys, Mismatches and Matched Records sheets. Headers are styled, filters enabled and header rows frozen.
+- Duplicate-key rows and blank-key rows are excluded from valid matching, exactly as in the read-only comparison. Never silently choose one duplicate as authoritative.
+- Detail rows are bounded by the existing comparison sample caps (up to 1,000 issue details and 100 matched-record samples); the result explicitly reports when details were truncated.
+- The report is a static snapshot of stored workbook values. It does not recalculate formulas, edit source files or resolve business discrepancies automatically. Explain that a human should review mismatches before stock/order corrections.
