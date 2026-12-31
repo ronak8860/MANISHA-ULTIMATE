@@ -232,3 +232,34 @@ def test_formula_like_identifiers_are_literal_in_dashboard_export(tmp_path):
     assert cell.value == order_id
     assert cell.data_type == "s"
     report.close()
+
+
+
+def test_rto_return_date_is_not_counted_as_customer_delivery(tmp_path):
+    path = make_shipments(tmp_path / "rto_return.xlsx", [
+        ["O1", "A1", "Courier R", date(2026, 12, 20), date(2026, 12, 25),
+         date(2026, 12, 21), date(2026, 12, 29), "RTO Delivered"],
+    ])
+
+    result = analyze(path)
+
+    assert result["rto_count"] == 1
+    assert result["delivered_count"] == 0
+    assert result["records"][0]["delivered_to_customer"] is False
+    assert result["records"][0]["sla_status"] == "BREACHED"
+    assert result["aging_buckets"][-1]["rto_count"] == 1
+
+
+def test_ageing_rto_aggregates_cover_rows_beyond_detail_sample(tmp_path):
+    rows = [
+        [f"O{i}", f"A{i}", "RTO Courier", date(2026, 12, 31), date(2027, 1, 3),
+         date(2026, 12, 31), None, "RTO In Transit"]
+        for i in range(1, 1004)
+    ]
+    path = make_shipments(tmp_path / "rto_bounded.xlsx", rows)
+
+    result = analyze(path)
+
+    bucket = next(item for item in result["aging_buckets"] if item["bucket"] == "0-2")
+    assert bucket["count"] == 1003
+    assert bucket["rto_count"] == 1003
