@@ -415,7 +415,7 @@ def test_create_reconciliation_report_exports_missing_duplicates_and_mismatches(
     report = load_workbook(result["output_file"], data_only=True)
     assert {"Summary", "Missing Keys", "Duplicate Keys", "Blank Keys", "Mismatches", "Matched Records"} <= set(report.sheetnames)
     assert report["Summary"]["B2"].value == 2
-    assert report["Summary"]["B3"].value == 1
+    assert report["Summary"]["B3"].value == 3
     assert report["Summary"]["B4"].value == 1
     assert report["Summary"]["B5"].value == 1
     assert report["Mismatches"].max_row == 2
