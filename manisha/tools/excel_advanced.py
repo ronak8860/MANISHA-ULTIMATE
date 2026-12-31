@@ -941,3 +941,214 @@ class ExcelBatchTools:
                 "from reconciliation; source workbooks are never modified."
             ),
         }
+
+
+    @staticmethod
+    def audit_stock_movement(
+        sources, sheet, sku_column, opening_column, inward_column,
+        outward_column, closing_column, *, tolerance=0, max_rows=_DEFAULT_MAX_ROWS,
+    ):
+        """Audit row-level stock movement math across up to six workbooks.
+
+        Expected closing = opening + inward - outward. Duplicate SKUs are
+        flagged per workbook and never aggregated or silently deduplicated.
+        Formula cells, blanks and non-finite/non-numeric quantities are
+        reported as invalid rather than evaluated or coerced.
+        """
+        from decimal import Decimal, InvalidOperation
+
+        paths = _selected_paths(sources)
+        if not isinstance(sheet, str) or not sheet.strip():
+            raise ValueError("Provide an exact worksheet name.")
+        if (isinstance(max_rows, bool) or not isinstance(max_rows, int)
+                or not 1 <= max_rows <= _DEFAULT_MAX_ROWS):
+            raise ValueError("The row limit must be between 1 and 100000.")
+        if (isinstance(tolerance, bool) or not isinstance(tolerance, (int, float, Decimal))):
+            raise ValueError("Tolerance must be a finite non-negative number.")
+        try:
+            tolerance_value = Decimal(str(tolerance))
+        except (InvalidOperation, ValueError):
+            raise ValueError("Tolerance must be a finite non-negative number.") from None
+        if not tolerance_value.is_finite() or tolerance_value < 0:
+            raise ValueError("Tolerance must be a finite non-negative number.")
+
+        sku_name = sku_column.strip() if isinstance(sku_column, str) else ""
+        quantity_names = [
+            value.strip() if isinstance(value, str) else ""
+            for value in (opening_column, inward_column, outward_column, closing_column)
+        ]
+        requested = [sku_name, *quantity_names]
+        if any(not value for value in requested) or len(set(requested)) != 5:
+            raise ValueError("Provide five distinct, non-empty exact column headers.")
+
+        def as_quantity(value):
+            if isinstance(value, bool) or value is None:
+                return None
+            if not isinstance(value, (int, float, Decimal)):
+                return None
+            try:
+                number = Decimal(str(value))
+            except (InvalidOperation, ValueError):
+                return None
+            return number if number.is_finite() else None
+
+        names = _display_names(paths)
+        records = []
+        file_summaries = []
+        totals = {
+            "row_count": 0, "exact_match_count": 0,
+            "within_tolerance_count": 0, "shortage_count": 0,
+            "surplus_count": 0, "variance_count": 0,
+            "duplicate_sku_count": 0, "blank_sku_count": 0,
+            "invalid_quantity_count": 0, "blank_rows_skipped": 0,
+        }
+
+        for path, display_name in zip(paths, names):
+            workbook = load_workbook(
+                path, read_only=True, data_only=False, keep_links=False,
+            )
+            try:
+                if sheet not in workbook.sheetnames:
+                    raise KeyError(f"Worksheet {sheet!r} does not exist in {display_name}.")
+                worksheet = workbook[sheet]
+                if worksheet.max_row is not None and worksheet.max_row - 1 > max_rows:
+                    raise ValueError(f"{display_name} exceeds the {max_rows} data row limit.")
+                rows = worksheet.iter_rows(values_only=True)
+                try:
+                    header_values = next(rows)
+                except StopIteration:
+                    raise ValueError(f"{display_name} has no header row.") from None
+                headers = [
+                    str(value).strip() if value is not None else ""
+                    for value in header_values
+                ]
+                if any(not value for value in headers):
+                    raise ValueError(f"{display_name} has a blank column header.")
+                folded = [value.casefold() for value in headers]
+                if len(set(folded)) != len(folded):
+                    raise ValueError(f"{display_name} column headers must be unique.")
+                missing = [name for name in requested if name not in headers]
+                if missing:
+                    raise ValueError(
+                        f"Unknown column(s) in {display_name}: " + ", ".join(missing)
+                    )
+                positions = {name: headers.index(name) for name in requested}
+                file_counts = {
+                    "row_count": 0, "exact_match_count": 0,
+                    "within_tolerance_count": 0, "shortage_count": 0,
+                    "surplus_count": 0, "variance_count": 0,
+                    "duplicate_sku_count": 0, "blank_sku_count": 0,
+                    "invalid_quantity_count": 0, "blank_rows_skipped": 0,
+                }
+                seen_skus = set()
+                for row_number, row in enumerate(rows, start=2):
+                    if row_number - 1 > max_rows:
+                        raise ValueError(f"{display_name} exceeds the {max_rows} data row limit.")
+                    raw_values = [
+                        row[positions[name]] if positions[name] < len(row) else None
+                        for name in requested
+                    ]
+                    if all(value is None for value in raw_values):
+                        file_counts["blank_rows_skipped"] += 1
+                        continue
+                    file_counts["row_count"] += 1
+                    sku = raw_values[0]
+                    if sku is None or (isinstance(sku, str) and not sku.strip()):
+                        sku_value = None
+                        file_counts["blank_sku_count"] += 1
+                        duplicate_sku = False
+                    else:
+                        sku_value = _json_value(sku)
+                        if isinstance(sku_value, str):
+                            sku_value = sku_value.strip()
+                        duplicate_sku = sku_value in seen_skus
+                        if duplicate_sku:
+                            file_counts["duplicate_sku_count"] += 1
+                        else:
+                            seen_skus.add(sku_value)
+
+                    quantities = [as_quantity(value) for value in raw_values[1:]]
+                    invalid = any(value is None for value in quantities)
+                    item = {
+                        "file_name": display_name,
+                        "source_row": row_number,
+                        "sku": sku_value,
+                        "duplicate_sku": duplicate_sku,
+                    }
+                    if invalid:
+                        file_counts["invalid_quantity_count"] += 1
+                        item.update({
+                            "status": "INVALID_QUANTITY",
+                            "opening": _json_value(raw_values[1]),
+                            "inward": _json_value(raw_values[2]),
+                            "outward": _json_value(raw_values[3]),
+                            "closing": _json_value(raw_values[4]),
+                            "expected_closing": None,
+                            "variance": None,
+                        })
+                    else:
+                        opening, inward, outward, closing = quantities
+                        expected = opening + inward - outward
+                        variance = closing - expected
+                        item.update({
+                            "opening": _json_value(raw_values[1]),
+                            "inward": _json_value(raw_values[2]),
+                            "outward": _json_value(raw_values[3]),
+                            "closing": _json_value(raw_values[4]),
+                            "expected_closing": float(expected),
+                            "variance": float(variance),
+                        })
+                        if variance == 0:
+                            status = "MATCH"
+                            file_counts["exact_match_count"] += 1
+                        elif abs(variance) <= tolerance_value:
+                            status = "WITHIN_TOLERANCE"
+                            file_counts["within_tolerance_count"] += 1
+                        elif variance < 0:
+                            status = "SHORTAGE"
+                            file_counts["shortage_count"] += 1
+                            file_counts["variance_count"] += 1
+                        else:
+                            status = "SURPLUS"
+                            file_counts["surplus_count"] += 1
+                            file_counts["variance_count"] += 1
+                        item["status"] = status
+                    if len(records) < _MAX_DETAIL_ITEMS:
+                        records.append(item)
+            finally:
+                workbook.close()
+
+            file_summaries.append({"file_name": display_name, **file_counts})
+            for key, value in file_counts.items():
+                totals[key] += value
+
+        exception_count = (
+            totals["variance_count"] + totals["invalid_quantity_count"]
+            + totals["duplicate_sku_count"] + totals["blank_sku_count"]
+        )
+        return {
+            "file_count": len(paths),
+            "files": names,
+            "sheet": sheet,
+            "sku_column": sku_name,
+            "quantity_columns": {
+                "opening": quantity_names[0], "inward": quantity_names[1],
+                "outward": quantity_names[2], "closing": quantity_names[3],
+            },
+            "formula": "Expected Closing = Opening + Inward - Outward",
+            "variance_definition": "Actual Closing - Expected Closing",
+            "tolerance": float(tolerance_value),
+            **totals,
+            "exception_count": exception_count,
+            "file_summaries": file_summaries,
+            "records": records,
+            "records_truncated": totals["row_count"] > len(records),
+            "source_files_unchanged": True,
+            "read_only": True,
+            "row_limit_per_file": max_rows,
+            "note": (
+                "Duplicate SKUs are flagged per workbook and rows are never aggregated. "
+                "Formula cells and non-numeric quantities are not evaluated; they are "
+                "reported as INVALID_QUANTITY. Review exceptions before changing inventory."
+            ),
+        }
