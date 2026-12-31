@@ -298,3 +298,81 @@ def test_due_queue_tool_returns_metadata_without_raw_plan_payload(tmp_path):
     assert mission["title"] == "Do not expose raw plan"
     assert "plan" not in mission
     assert "private_note" not in str(mission)
+
+
+def test_scheduler_reports_per_status_outcome_counts(tmp_path):
+    from manisha.core.orchestration import MissionRunner, MissionScheduler, SpecialistRegistry
+
+    store = MissionStore(tmp_path / "missions.sqlite")
+    invalid = store.create("Invalid", plan={"steps": []})
+    completed = store.create("Completed", plan={"steps": [{
+        "id": "step", "title": "Step", "specialist": "research",
+        "capability": "research.lookup", "input": {},
+    }]})
+    registry = SpecialistRegistry()
+    registry.register("research", {"research.lookup"},
+                      lambda capability, payload: {"ok": True})
+
+    result = MissionScheduler(store, MissionRunner(store, registry)).run_due(limit=2)
+
+    assert result["processed"] == 2
+    assert result["outcome_counts"] == {"COMPLETED": 1, "ERROR": 1}
+    assert result["failed"] == 1
+    assert result["completed"] == 1
+    assert result["stop_reason"] is None
+
+
+def test_scheduler_reports_emergency_stop_without_dispatching(tmp_path):
+    from manisha.core.orchestration import MissionRunner, MissionScheduler, SpecialistRegistry
+
+    store = MissionStore(tmp_path / "missions.sqlite")
+    store.create("Queued")
+    scheduler = MissionScheduler(store, MissionRunner(store, SpecialistRegistry()))
+
+    result = scheduler.run_due(should_stop=lambda: True)
+
+    assert result == {
+        "status": "PAUSED", "processed": 0, "results": [],
+        "outcome_counts": {}, "completed": 0, "failed": 0,
+        "stop_reason": "stop_requested",
+    }
+
+
+def test_scheduler_fails_closed_and_reports_guard_error(tmp_path):
+    from manisha.core.orchestration import MissionRunner, MissionScheduler, SpecialistRegistry
+
+    store = MissionStore(tmp_path / "missions.sqlite")
+    store.create("Queued")
+
+    def broken_guard():
+        raise RuntimeError("private internal detail")
+
+    result = MissionScheduler(
+        store, MissionRunner(store, SpecialistRegistry())
+    ).run_due(should_stop=broken_guard)
+
+    assert result["status"] == "PAUSED"
+    assert result["processed"] == 0
+    assert result["stop_reason"] == "stop_guard_error"
+    assert "private internal detail" not in repr(result)
+
+
+def test_scheduler_reports_stop_after_partial_batch(tmp_path):
+    from manisha.core.orchestration import MissionRunner, MissionScheduler, SpecialistRegistry
+
+    store = MissionStore(tmp_path / "missions.sqlite")
+    for index in range(2):
+        store.create(f"Invalid {index}", plan={"steps": []})
+    checks = {"count": 0}
+
+    def stop_after_first_check():
+        checks["count"] += 1
+        return checks["count"] >= 3
+
+    result = MissionScheduler(
+        store, MissionRunner(store, SpecialistRegistry())
+    ).run_due(limit=2, should_stop=stop_after_first_check)
+
+    assert result["processed"] == 1
+    assert result["stop_reason"] == "stop_requested"
+    assert result["failed"] == 1
