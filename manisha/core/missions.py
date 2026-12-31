@@ -615,12 +615,18 @@ class MissionStore:
                     f"Transition from {current} to {new_status} is not allowed."
                 )
             if current == "PAUSED" and new_status == "RUNNING":
-                interrupted = self.db.execute(
-                    "SELECT COUNT(*) FROM mission_step_runs "
-                    "WHERE mission_id=? AND status='INTERRUPTED'",
+                unresolved = self.db.execute(
+                    "SELECT status, COUNT(*) AS count FROM mission_step_runs "
+                    "WHERE mission_id=? AND status IN ('INTERRUPTED','RUNNING') "
+                    "GROUP BY status",
                     (mission_id,),
-                ).fetchone()[0]
-                if interrupted:
+                ).fetchall()
+                unresolved_statuses = {row["status"]: row["count"] for row in unresolved}
+                if unresolved_statuses.get("RUNNING", 0):
+                    raise InvalidMissionTransition(
+                        "A mission step is still in-flight; recover it before resuming."
+                    )
+                if unresolved_statuses.get("INTERRUPTED", 0):
                     raise InvalidMissionTransition(
                         "Interrupted mission steps must be reviewed and explicitly "
                         "authorized for retry before the mission can resume."
