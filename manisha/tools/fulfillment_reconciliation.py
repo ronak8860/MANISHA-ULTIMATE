@@ -13,6 +13,9 @@ _MAX_COLUMNS = 512
 _DEFAULT_DELIVERED_STATUSES = {
     "delivered", "delivered successfully", "completed", "complete",
 }
+_DEFAULT_CANCELLED_DISPATCH_STATUSES = {
+    "cancelled", "canceled", "void", "failed", "rejected",
+}
 
 
 def _paths(sources):
@@ -240,6 +243,8 @@ def reconcile_fulfillment_flow(
         "invalid_delivery_quantity_count": 0,
         "data_exception_count": 0,
         "delivery_exception_count": 0,
+        "dispatch_exception_count": 0,
+        "dispatched_order_count": 0,
     }
     for order_id, order in orders["records"].items():
         order_duplicate = order_id in orders["duplicate_keys"]
@@ -254,10 +259,18 @@ def reconcile_fulfillment_flow(
         blank_dispatch_awb = dispatch_row is not None and awb is None
         dispatch_awb_duplicate = awb in duplicate_dispatch_awbs if awb is not None else False
         delivery_duplicate = awb in delivery["duplicate_keys"] if awb is not None else False
+        dispatch_status = _status(dispatch_row.get(dispatch_status_name)) if dispatch_row else None
+        dispatch_cancelled = (
+            dispatch_status is not None
+            and dispatch_status.casefold() in _DEFAULT_CANCELLED_DISPATCH_STATUSES
+        )
         delivery_row = (
-            None if blank_dispatch_awb or dispatch_awb_duplicate or delivery_duplicate
+            None if blank_dispatch_awb or dispatch_awb_duplicate
+            or delivery_duplicate or dispatch_cancelled
             else delivery["records"].get(awb) if awb is not None else None
         )
+        if dispatch_row is not None and not dispatch_cancelled:
+            totals["dispatched_order_count"] += 1
 
         ordered = _quantity(order.get(order_qty_name))
         dispatched = _quantity(dispatch_row.get(dispatch_qty_name)) if dispatch_row else None
@@ -284,7 +297,6 @@ def reconcile_fulfillment_flow(
         if quantity_mismatch:
             totals["quantity_mismatch_count"] += 1
 
-        dispatch_status = _status(dispatch_row.get(dispatch_status_name)) if dispatch_row else None
         delivery_status = _status(delivery_row.get(delivery_status_name)) if delivery_row else None
         is_delivered = (
             delivery_status is not None
@@ -298,6 +310,9 @@ def reconcile_fulfillment_flow(
         if data_exception:
             status = "DATA_EXCEPTION"
             totals["data_exception_count"] += 1
+        elif dispatch_cancelled:
+            status = "DISPATCH_EXCEPTION"
+            totals["dispatch_exception_count"] += 1
         elif dispatch_row is None:
             status = "PENDING_DISPATCH"
             totals["pending_dispatch_count"] += 1
@@ -341,12 +356,8 @@ def reconcile_fulfillment_flow(
             role: paths[index].name for role, index in indices.items()
         },
         "order_count": orders["row_count"],
-        "dispatched_order_count": sum(
-            1 for order_id in orders["records"]
-            if order_id in dispatch["records"]
-            and order_id not in dispatch["duplicate_keys"]
-            and order_id not in orders["duplicate_keys"]
-        ),
+        "dispatched_order_count": totals["dispatched_order_count"],
+        "dispatch_exception_count": totals["dispatch_exception_count"],
         "delivered_order_count": totals["delivered_order_count"],
         "pending_dispatch_count": totals["pending_dispatch_count"],
         "not_delivered_count": totals["not_delivered_count"],
