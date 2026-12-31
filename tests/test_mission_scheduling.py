@@ -162,6 +162,7 @@ def test_existing_mission_database_migrates_scheduled_at_column(tmp_path):
     store.close()
 
     with sqlite3.connect(path) as connection:
+        connection.execute("DROP INDEX idx_missions_status_scheduled")
         connection.execute("ALTER TABLE missions DROP COLUMN scheduled_at")
 
     migrated = MissionStore(path)
