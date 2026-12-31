@@ -291,3 +291,106 @@ def test_interrupted_step_retry_is_rejected_until_mission_is_paused(tmp_path):
         store.reset_interrupted_step(mission_id, "first")
     assert store.list_step_runs(mission_id)[0]["status"] == "INTERRUPTED"
     assert store.get(mission_id)["status"] == "RUNNING"
+
+
+def test_running_mission_cancellation_is_deferred_until_step_finishes(tmp_path):
+    from threading import Event, Thread
+
+    store = MissionStore(tmp_path / "cancel-running.sqlite")
+    plan = {"steps": [
+        {"id": "first", "title": "First", "specialist": "research",
+         "capability": "research.lookup", "input": {"query": "one"}},
+        {"id": "second", "title": "Second", "specialist": "research",
+         "capability": "research.lookup", "input": {"query": "two"},
+         "depends_on": ["first"]},
+    ]}
+    mission_id = store.create("Cancel safely", plan=plan)
+    entered, release = Event(), Event()
+    calls = []
+
+    def handler(capability, payload):
+        calls.append(payload["query"])
+        if payload["query"] == "one":
+            entered.set()
+            assert release.wait(5)
+        return {"query": payload["query"]}
+
+    registry = SpecialistRegistry()
+    registry.register("research", {"research.lookup"}, handler)
+    runner = MissionRunner(store, registry)
+    results = []
+    worker = Thread(target=lambda: results.append(runner.run(mission_id)))
+    worker.start()
+    assert entered.wait(5)
+    assert store.request_cancel(mission_id) is True
+    release.set()
+    worker.join(5)
+
+    assert not worker.is_alive()
+    assert results[0]["status"] == "CANCELLED"
+    assert store.get(mission_id)["status"] == "CANCELLED"
+    saved = {item["step_id"]: item for item in store.list_step_runs(mission_id)}
+    assert saved["first"]["status"] == "COMPLETED"
+    assert saved["first"]["result"] == {"query": "one"}
+    assert saved["second"]["status"] == "PENDING"
+    assert calls == ["one"]
+
+
+def test_queued_mission_can_be_cancelled_without_dispatch(tmp_path):
+    store = MissionStore(tmp_path / "cancel-queued.sqlite")
+    mission_id = store.create("Cancel queued", plan={
+        "steps": [{"id": "first", "title": "First", "specialist": "research",
+                   "capability": "research.lookup", "input": {}}]
+    })
+    assert store.request_cancel(mission_id) is True
+    assert store.get(mission_id)["status"] == "CANCELLED"
+    assert store.request_cancel(mission_id) is False
+    assert store.get(mission_id)["status"] == "CANCELLED"
+
+
+def test_cancel_request_during_last_step_wins_over_completion(tmp_path):
+    from threading import Event, Thread
+
+    store = MissionStore(tmp_path / "cancel-last.sqlite")
+    mission_id = store.create("Cancel final step", plan={
+        "steps": [{"id": "only", "title": "Only", "specialist": "research",
+                   "capability": "research.lookup", "input": {}}]
+    })
+    entered, release = Event(), Event()
+
+    def handler(capability, payload):
+        entered.set()
+        assert release.wait(5)
+        return {"ok": True}
+
+    registry = SpecialistRegistry()
+    registry.register("research", {"research.lookup"}, handler)
+    results = []
+    worker = Thread(target=lambda: results.append(MissionRunner(store, registry).run(mission_id)))
+    worker.start()
+    assert entered.wait(5)
+    assert store.request_cancel(mission_id) is True
+    release.set()
+    worker.join(5)
+
+    assert not worker.is_alive()
+    assert results[0]["status"] == "CANCELLED"
+    assert store.get(mission_id)["status"] == "CANCELLED"
+    assert store.list_step_runs(mission_id)[0]["status"] == "COMPLETED"
+
+
+def test_cancel_does_not_auto_retry_interrupted_side_effect(tmp_path):
+    store = MissionStore(tmp_path / "cancel-interrupted.sqlite")
+    mission_id = store.create("Cancel interrupted", plan={
+        "steps": [{"id": "only", "title": "Only", "specialist": "research",
+                   "capability": "research.lookup", "input": {}}]
+    })
+    store.initialize_step_runs(mission_id, store.get(mission_id)["plan"]["steps"])
+    store.claim_for_run(mission_id)
+    store.record_step_started(mission_id, "only")
+    store.record_step_interrupted(mission_id, "only")
+    store.transition(mission_id, "PAUSED")
+    assert store.request_cancel(mission_id) is True
+    assert store.get(mission_id)["status"] == "CANCELLED"
+    assert store.list_step_runs(mission_id)[0]["status"] == "INTERRUPTED"
+
