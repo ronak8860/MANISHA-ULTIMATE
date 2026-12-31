@@ -1789,7 +1789,8 @@ class App:
         items = [
             ("Task management", "IMPLEMENTED", GREEN),
             ("Math calculator · bounded Decimal arithmetic", "IMPLEMENTED", GREEN),
-            ("Excel read / exact-cell formula / fill / chart", "IMPLEMENTED · OUTPUT COPY", GREEN),
+            ("Excel · formulas / fill / charts", "PARTIAL · OUTPUT COPY", GREEN),
+            ("Excel · multi-workbook reconciliation (up to 6)", "PARTIAL · READ ONLY", "#e8b86b"),
             ("Native C++ screen analysis", "PARTIAL · CI VERIFYING", "#e8b86b"),
             ("English / Hindi OCR", "PARTIAL · WINDOWS BUNDLE", "#e8b86b"),
             ("Cloud AI chat", "NEEDS CONFIGURATION", "#e8b86b"),
@@ -1800,7 +1801,7 @@ class App:
             ("Specialist agents · Research/Coding/QA/Excel/Operations/Logistics/Business/Documents", "PARTIAL · INDEPENDENT TOOL-LESS MODEL CALLS", "#e8b86b"),
             ("Skill Factory", "PARTIAL · STATIC SCAN + WINDOWS SANDBOX REVIEW", "#e8b86b"),
             ("Uniware / GeM integrations", "NOT IMPLEMENTED", MUTED),
-            ("Native Excel PivotTables", "NOT IMPLEMENTED", MUTED),
+            ("Native Excel PivotTables", "PARTIAL · WINDOWS EXCEL REQUIRED", "#e8b86b"),
         ]
         for name, state, color in items:
             line = tk.Frame(self.content, bg=PANEL, padx=16, pady=14); line.pack(fill="x", pady=4)
