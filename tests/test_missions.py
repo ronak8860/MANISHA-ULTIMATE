@@ -615,3 +615,52 @@ def test_mission_step_is_blocked_when_dependency_failed(tmp_path):
         store.record_step_started(mission_id, "execute")
 
     assert store.list_step_runs(mission_id)[1]["status"] == "PENDING"
+
+
+def test_mission_cannot_complete_while_any_step_is_pending_or_running(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Prevent premature mission completion")
+    store.initialize_step_runs(mission_id, [
+        {"id": "first", "title": "First", "specialist": "research",
+         "capability": "research.first", "input": {}},
+        {"id": "second", "title": "Second", "specialist": "research",
+         "capability": "research.second", "input": {}},
+    ])
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
+    store.record_step_started(mission_id, "first")
+    store.record_step_finished(mission_id, "first", result={"ok": True})
+
+    with pytest.raises(InvalidMissionTransition, match="steps"):
+        store.transition(mission_id, "COMPLETED")
+
+    assert store.get(mission_id)["status"] == "RUNNING"
+
+
+def test_mission_completes_when_every_persisted_step_is_completed(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Complete mission after all steps")
+    store.initialize_step_runs(mission_id, [
+        {"id": "first", "title": "First", "specialist": "research",
+         "capability": "research.first", "input": {}},
+        {"id": "second", "title": "Second", "specialist": "research",
+         "capability": "research.second", "input": {}},
+    ])
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
+    for step_id in ("first", "second"):
+        store.record_step_started(mission_id, step_id)
+        store.record_step_finished(mission_id, step_id, result={"ok": True})
+
+    completed = store.transition(mission_id, "COMPLETED")
+    assert completed["status"] == "COMPLETED"
+    assert completed["progress"] == 100
+
+
+def test_mission_without_persisted_steps_can_complete_normally(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Legacy mission without step records")
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
+
+    assert store.transition(mission_id, "COMPLETED")["status"] == "COMPLETED"
