@@ -355,6 +355,11 @@ class ExcelBatchTools:
             summary.append([f"Missing keys in {file_name}", comparison["missing_key_counts"][file_name]])
         summary.append(["Detail sample limit", _MAX_DETAIL_ITEMS])
         summary.append(["Records sample limit", _MAX_RECORD_SAMPLES])
+        summary.append(["Missing-key details truncated", any(comparison["missing_keys_truncated"].values())])
+        summary.append(["Duplicate-key details truncated", comparison["duplicate_keys_truncated"]])
+        summary.append(["Blank-key details truncated", comparison["blank_key_rows_truncated"]])
+        summary.append(["Mismatch details truncated", comparison["mismatches_truncated"]])
+        summary.append(["Matched-record samples truncated", comparison["records_truncated"]])
         summary.append(["Source files modified", "No"])
         summary.append(["Formula recalculation", "Not performed"])
 
@@ -406,7 +411,9 @@ class ExcelBatchTools:
                 worksheet.column_dimensions[letter].width = width
 
         try:
-            workbook.save(output)
+            # Exclusive creation closes the race between choosing a free name and saving.
+            with output.open("xb") as handle:
+                workbook.save(handle)
         except Exception:
             output.unlink(missing_ok=True)
             raise
