@@ -575,3 +575,114 @@ def test_consolidate_workbooks_preserves_native_date_values(tmp_path):
     output = load_workbook(result["output_file"], data_only=True)["Consolidated Data"]
 
     assert output["B2"].value == date(2026, 12, 31)
+
+
+
+def test_audit_stock_movement_calculates_closing_variance_and_tolerance(tmp_path):
+    source = make_workbook(
+        tmp_path / "stock.xlsx",
+        [
+            ["SKU", "Opening", "Inward", "Outward", "Closing"],
+            ["SKU-1", 10, 5, 3, 12],
+            ["SKU-2", 8, 0, 2, 7],
+            ["SKU-3", 4, 1, 1, 4.5],
+        ],
+    )
+
+    result = ExcelBatchTools.audit_stock_movement(
+        [source], "Orders", "SKU", "Opening", "Inward", "Outward", "Closing",
+        tolerance=0.5,
+    )
+
+    assert result["row_count"] == 3
+    assert result["exact_match_count"] == 1
+    assert result["shortage_count"] == 1
+    assert result["surplus_count"] == 0
+    assert result["within_tolerance_count"] == 1
+    assert result["records"][1]["variance"] == -1
+    assert result["source_files_unchanged"] is True
+
+
+def test_audit_stock_movement_flags_duplicate_blank_keys_and_invalid_quantities(tmp_path):
+    source = make_workbook(
+        tmp_path / "quality.xlsx",
+        [
+            ["SKU", "Opening", "Inward", "Outward", "Closing"],
+            ["SKU-1", 10, 2, 1, 11],
+            ["SKU-1", 5, 0, 0, 5],
+            ["", 2, 1, 0, 3],
+            ["SKU-4", "unknown", 0, 0, 1],
+        ],
+    )
+
+    result = ExcelBatchTools.audit_stock_movement(
+        [source], "Orders", "SKU", "Opening", "Inward", "Outward", "Closing",
+    )
+
+    assert result["duplicate_sku_count"] == 1
+    assert result["blank_sku_count"] == 1
+    assert result["invalid_quantity_count"] == 1
+    assert result["exception_count"] == 3
+    assert result["records"][0]["status"] == "MATCH"
+    assert result["records"][1]["status"] == "INVALID_QUANTITY"
+
+
+def test_audit_stock_movement_supports_six_workbooks_and_reports_each_file(tmp_path):
+    paths = [
+        make_workbook(
+            tmp_path / f"stock-{index}.xlsx",
+            [["SKU", "Opening", "Inward", "Outward", "Closing"], [f"S{index}", 5, 2, 1, 6]],
+        )
+        for index in range(6)
+    ]
+
+    result = ExcelBatchTools.audit_stock_movement(
+        paths, "Orders", "SKU", "Opening", "Inward", "Outward", "Closing",
+    )
+
+    assert result["file_count"] == 6
+    assert result["row_count"] == 6
+    assert result["file_summaries"][0]["file_name"] == "stock-0.xlsx"
+    assert all(item["variance_count"] == 0 for item in result["file_summaries"])
+
+
+def test_audit_stock_movement_rejects_invalid_tolerance_headers_and_row_limits(tmp_path):
+    source = make_workbook(
+        tmp_path / "bad.xlsx",
+        [["SKU", "Opening", "Inward", "Outward", "Closing"], ["S1", 1, 1, 0, 2]],
+    )
+
+    with pytest.raises(ValueError, match="tolerance"):
+        ExcelBatchTools.audit_stock_movement(
+            [source], "Orders", "SKU", "Opening", "Inward", "Outward", "Closing",
+            tolerance=-1,
+        )
+    with pytest.raises(ValueError, match="Unknown column"):
+        ExcelBatchTools.audit_stock_movement(
+            [source], "Orders", "AWB", "Opening", "Inward", "Outward", "Closing",
+        )
+    with pytest.raises(ValueError, match="row limit"):
+        ExcelBatchTools.audit_stock_movement(
+            [source], "Orders", "SKU", "Opening", "Inward", "Outward", "Closing",
+            max_rows=0,
+        )
+
+
+def test_audit_stock_movement_rejects_non_finite_values_and_formula_cells(tmp_path):
+    from openpyxl import load_workbook
+    source = make_workbook(
+        tmp_path / "unsafe-values.xlsx",
+        [
+            ["SKU", "Opening", "Inward", "Outward", "Closing"],
+            ["S1", float("inf"), 1, 0, 2],
+            ["S2", 1, "=1+1", 0, 2],
+        ],
+    )
+
+    result = ExcelBatchTools.audit_stock_movement(
+        [source], "Orders", "SKU", "Opening", "Inward", "Outward", "Closing",
+    )
+
+    assert result["invalid_quantity_count"] == 2
+    assert all(item["status"] == "INVALID_QUANTITY" for item in result["records"])
+    assert load_workbook(source, data_only=False)["Orders"]["C3"].data_type == "f"
