@@ -388,6 +388,7 @@ def create_fulfillment_mis_report(sources, **options):
     """Create a separate, collision-safe XLSX MIS report; never alter source files."""
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 
     paths = _paths(sources)
     result = reconcile_fulfillment_flow(paths, **options)
@@ -406,109 +407,113 @@ def create_fulfillment_mis_report(sources, **options):
             suffix += 1
 
     workbook = Workbook()
-    summary = workbook.active
-    summary.title = "Summary"
-    details = workbook.create_sheet("Order Details")
-    quality = workbook.create_sheet("Data Quality")
-
-    def append_literal(sheet, values):
-        sheet.append([None] * len(values))
-        row_number = sheet.max_row
-        for column_number, value in enumerate(values, start=1):
-            cell = sheet.cell(row=row_number, column=column_number, value=value)
-            if isinstance(value, str):
-                cell.data_type = "s"
-
-    def style_sheet(sheet):
-        sheet.freeze_panes = "A2"
-        sheet.auto_filter.ref = sheet.dimensions
-        for cell in sheet[1]:
-            cell.font = Font(bold=True, color="FFFFFF")
-            cell.fill = PatternFill("solid", fgColor="26364A")
-            cell.alignment = Alignment(vertical="center")
-        for column_cells in sheet.columns:
-            width = min(max(
-                max((len(str(cell.value)) for cell in column_cells if cell.value is not None), default=10) + 2,
-                12,
-            ), 42)
-            sheet.column_dimensions[column_cells[0].column_letter].width = width
-
-    append_literal(summary, ["Metric", "Value"])
-    summary_rows = [
-        ("Orders file", result["role_files"]["orders"]),
-        ("Dispatch file", result["role_files"]["dispatch"]),
-        ("Delivery file", result["role_files"]["delivery"]),
-        ("Order rows", result["order_count"]),
-        ("Dispatched orders matched", result["dispatched_order_count"]),
-        ("Delivered orders", result["delivered_order_count"]),
-        ("Pending dispatch", result["pending_dispatch_count"]),
-        ("Not delivered / in transit", result["not_delivered_count"]),
-        ("Delivery exceptions", result["delivery_exception_count"]),
-        ("Dispatch quantity mismatches", result["dispatch_quantity_mismatch_count"]),
-        ("Delivery quantity mismatches", result["delivery_quantity_mismatch_count"]),
-        ("Total quantity mismatches", result["quantity_mismatch_count"]),
-        ("Data exceptions", result["data_exception_count"]),
-        ("Duplicate Order IDs", result["duplicate_order_key_count"]),
-        ("Duplicate dispatch Order IDs", result["duplicate_dispatch_order_count"]),
-        ("Duplicate dispatch AWBs", result["duplicate_dispatch_awb_count"]),
-        ("Duplicate delivery AWBs", result["duplicate_delivery_awb_count"]),
-        ("Blank Order IDs", result["blank_order_key_count"]),
-        ("Blank dispatch Order IDs", result["blank_dispatch_order_count"]),
-        ("Blank dispatch AWBs", result["blank_dispatch_awb_count"]),
-        ("Blank delivery AWBs", result["blank_delivery_awb_count"]),
-        ("Invalid order quantities", result["invalid_order_quantity_count"]),
-        ("Invalid dispatch quantities", result["invalid_dispatch_quantity_count"]),
-        ("Invalid delivery quantities", result["invalid_delivery_quantity_count"]),
-        ("Quantity tolerance", result["tolerance"]),
-        ("Detail sample truncated", result["records_truncated"]),
-        ("Read-only source audit", True),
-        ("Grain limitation", result["note"]),
-    ]
-    for row in summary_rows:
-        append_literal(summary, list(row))
-
-    detail_headers = [
-        "Order ID", "AWB", "Ordered Qty", "Dispatched Qty", "Delivered Qty",
-        "Dispatch Status", "Delivery Status", "Dispatch Qty Variance",
-        "Delivery Qty Variance", "Dispatch Qty Mismatch", "Delivery Qty Mismatch",
-        "Duplicate Order ID", "Duplicate Dispatch Order", "Duplicate Dispatch AWB",
-        "Blank Dispatch AWB", "Duplicate Delivery AWB", "Final Status",
-    ]
-    append_literal(details, detail_headers)
-    detail_fields = [
-        "order_id", "awb", "ordered_quantity", "dispatched_quantity",
-        "delivered_quantity", "dispatch_status", "delivery_status",
-        "dispatch_quantity_variance", "delivery_quantity_variance",
-        "dispatch_quantity_mismatch", "delivery_quantity_mismatch",
-        "duplicate_order_key", "duplicate_dispatch_order", "duplicate_dispatch_awb",
-        "blank_dispatch_awb", "duplicate_delivery_awb", "status",
-    ]
-    for record in result["records"]:
-        append_literal(details, [record.get(field) for field in detail_fields])
-
-    append_literal(quality, ["Source Role", "File", "Rows", "Duplicate Keys", "Blank Keys"])
-    for role, row, key in (
-        ("Orders", "order_count", "duplicate_order_key_count"),
-        ("Dispatch", "dispatch_row_count", "duplicate_dispatch_order_count"),
-        ("Delivery", "delivery_row_count", "duplicate_delivery_awb_count"),
-    ):
-        blank_key = {
-            "Orders": "blank_order_key_count",
-            "Dispatch": "blank_dispatch_order_count",
-            "Delivery": "blank_delivery_awb_count",
-        }[role]
-        append_literal(quality, [
-            role, result["role_files"][role.casefold()],
-            result[row], result[key], result[blank_key],
-        ])
-    for sheet in (summary, details, quality):
-        style_sheet(sheet)
-
     try:
+        summary.title = "Summary"
+        details = workbook.create_sheet("Order Details")
+        quality = workbook.create_sheet("Data Quality")
+    
+        def append_literal(sheet, values):
+            sheet.append([None] * len(values))
+            row_number = sheet.max_row
+            for column_number, value in enumerate(values, start=1):
+                if isinstance(value, str):
+                    value = ILLEGAL_CHARACTERS_RE.sub("", value)
+                cell = sheet.cell(row=row_number, column=column_number, value=value)
+                if isinstance(value, str):
+                    cell.data_type = "s"
+    
+        def style_sheet(sheet):
+            sheet.freeze_panes = "A2"
+            sheet.auto_filter.ref = sheet.dimensions
+            for cell in sheet[1]:
+                cell.font = Font(bold=True, color="FFFFFF")
+                cell.fill = PatternFill("solid", fgColor="26364A")
+                cell.alignment = Alignment(vertical="center")
+            for column_cells in sheet.columns:
+                width = min(max(
+                    max((len(str(cell.value)) for cell in column_cells if cell.value is not None), default=10) + 2,
+                    12,
+                ), 42)
+                sheet.column_dimensions[column_cells[0].column_letter].width = width
+    
+        append_literal(summary, ["Metric", "Value"])
+        summary_rows = [
+            ("Orders file", result["role_files"]["orders"]),
+            ("Dispatch file", result["role_files"]["dispatch"]),
+            ("Delivery file", result["role_files"]["delivery"]),
+            ("Order rows", result["order_count"]),
+            ("Dispatched orders matched", result["dispatched_order_count"]),
+            ("Delivered orders", result["delivered_order_count"]),
+            ("Pending dispatch", result["pending_dispatch_count"]),
+            ("Not delivered / in transit", result["not_delivered_count"]),
+            ("Delivery exceptions", result["delivery_exception_count"]),
+            ("Dispatch quantity mismatches", result["dispatch_quantity_mismatch_count"]),
+            ("Delivery quantity mismatches", result["delivery_quantity_mismatch_count"]),
+            ("Total quantity mismatches", result["quantity_mismatch_count"]),
+            ("Data exceptions", result["data_exception_count"]),
+            ("Duplicate Order IDs", result["duplicate_order_key_count"]),
+            ("Duplicate dispatch Order IDs", result["duplicate_dispatch_order_count"]),
+            ("Duplicate dispatch AWBs", result["duplicate_dispatch_awb_count"]),
+            ("Duplicate delivery AWBs", result["duplicate_delivery_awb_count"]),
+            ("Blank Order IDs", result["blank_order_key_count"]),
+            ("Blank dispatch Order IDs", result["blank_dispatch_order_count"]),
+            ("Blank dispatch AWBs", result["blank_dispatch_awb_count"]),
+            ("Blank delivery AWBs", result["blank_delivery_awb_count"]),
+            ("Invalid order quantities", result["invalid_order_quantity_count"]),
+            ("Invalid dispatch quantities", result["invalid_dispatch_quantity_count"]),
+            ("Invalid delivery quantities", result["invalid_delivery_quantity_count"]),
+            ("Quantity tolerance", result["tolerance"]),
+            ("Detail sample truncated", result["records_truncated"]),
+            ("Read-only source audit", True),
+            ("Grain limitation", result["note"]),
+        ]
+        for row in summary_rows:
+            append_literal(summary, list(row))
+    
+        detail_headers = [
+            "Order ID", "AWB", "Ordered Qty", "Dispatched Qty", "Delivered Qty",
+            "Dispatch Status", "Delivery Status", "Dispatch Qty Variance",
+            "Delivery Qty Variance", "Dispatch Qty Mismatch", "Delivery Qty Mismatch",
+            "Duplicate Order ID", "Duplicate Dispatch Order", "Duplicate Dispatch AWB",
+            "Blank Dispatch AWB", "Duplicate Delivery AWB", "Final Status",
+        ]
+        append_literal(details, detail_headers)
+        detail_fields = [
+            "order_id", "awb", "ordered_quantity", "dispatched_quantity",
+            "delivered_quantity", "dispatch_status", "delivery_status",
+            "dispatch_quantity_variance", "delivery_quantity_variance",
+            "dispatch_quantity_mismatch", "delivery_quantity_mismatch",
+            "duplicate_order_key", "duplicate_dispatch_order", "duplicate_dispatch_awb",
+            "blank_dispatch_awb", "duplicate_delivery_awb", "status",
+        ]
+        for record in result["records"]:
+            append_literal(details, [record.get(field) for field in detail_fields])
+    
+        append_literal(quality, ["Source Role", "File", "Rows", "Duplicate Keys", "Blank Keys"])
+        for role, row, key in (
+            ("Orders", "order_count", "duplicate_order_key_count"),
+            ("Dispatch", "dispatch_row_count", "duplicate_dispatch_order_count"),
+            ("Delivery", "delivery_row_count", "duplicate_delivery_awb_count"),
+        ):
+            blank_key = {
+                "Orders": "blank_order_key_count",
+                "Dispatch": "blank_dispatch_order_count",
+                "Delivery": "blank_delivery_awb_count",
+            }[role]
+            append_literal(quality, [
+                role, result["role_files"][role.casefold()],
+                result[row], result[key], result[blank_key],
+            ])
+        for sheet in (summary, details, quality):
+            style_sheet(sheet)
+    
         with handle:
             workbook.save(handle)
+    
+    
     except Exception:
         try:
+            handle.close()
             output.unlink(missing_ok=True)
         except OSError:
             pass
