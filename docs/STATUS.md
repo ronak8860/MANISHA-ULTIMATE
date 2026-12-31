@@ -369,7 +369,7 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Excel Workspace can select up to six .xlsx / .xlsm workbooks at once.
 - Added read-only batch workbook inspection and key-based comparison for a shared worksheet, exact key header and explicitly selected comparison columns.
 - Reports missing keys, duplicate keys, blank-key rows and field mismatches. Duplicate-key rows are excluded rather than silently choosing a record; same-named files receive distinct display labels.
-- Batch reads are bounded to 100,000 data rows per workbook. Source workbooks are never modified by these batch-analysis tools.
+- Batch reads are bounded to 100,000 data rows per workbook. Returned detail is bounded (up to 1,000 mismatch/missing/duplicate/blank samples and 100 record samples) with separate counts/truncation flags, preventing oversized model payloads. Source workbooks are never modified by these batch-analysis tools.
 - Existing single-workbook formula, fill, chart and native PivotTable operations remain available; edits continue to target a new _MANISHA output copy.
 - Regression tests cover one-to-six workbook bounds, missing/duplicate/blank keys, column validation, row limits, date serialization and duplicate filenames.
 - Exact-head CI has not yet executed these tests. Native PivotTable behavior still requires real Microsoft Excel desktop on Windows; formula recalculation and complex workbook fidelity are not guaranteed by openpyxl.
