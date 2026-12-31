@@ -3,6 +3,21 @@ import pytest
 from manisha.core.full_control import evaluate_full_control_action
 
 
+
+def test_explicit_cancel_is_allowed_only_inside_active_full_control_task():
+    action = {"kind": "cancel", "scope": "local", "reversible": False}
+    assert evaluate_full_control_action(
+        action, enabled=True, task_active=True
+    )["decision"] == "allow"
+    assert evaluate_full_control_action(
+        action, enabled=True, task_active=False
+    )["decision"] == "deny"
+    assert evaluate_full_control_action(
+        action, enabled=True, task_active=True, emergency_stopped=True
+    )["decision"] == "deny"
+
+
+
 @pytest.mark.parametrize("action", [
     {"kind": "read", "scope": "local"},
     {"kind": "launch_app", "scope": "local"},
