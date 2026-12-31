@@ -421,3 +421,6 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - The standalone diagnostic workflow was removed after it confirmed the same failure. The two-OS probe remains in the main workflow temporarily so the next successful run can verify runner allocation independently of the build.
 - **Test status:** no Python pytest, C++ CTest, Rust Cargo tests, native ABI verification, Windows packaging or installer artifact generation ran in these failed jobs. No pass/fail result for source tests is inferred from a pre-runner failure.
 - **Next unblock:** inspect the annotation on a failed job and the repository owner's Actions usage/budget/permissions; then retry once that condition is cleared. Keep PR #27 Draft, open and unmerged. Do not publish an installer before the exact-head CI and Windows smoke-test gates pass.
+
+
+- Follow-up on the latest code commit `5ed6c2ca7b7bf5ba7fa6207e144dc55c3e43f1ee`: Push run `52898816148` and PR run `52898822293` both completed as failures. Each run shows `runner_id: 0`, empty `runner_name`, and `steps: []` for the Ubuntu probe, Windows probe and Windows build. Each failed check has one annotation, but its message is not exposed by the connected GitHub read tool. The run detail pages are the place to inspect that annotation.
