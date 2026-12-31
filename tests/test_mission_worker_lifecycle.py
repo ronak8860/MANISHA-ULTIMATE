@@ -1,6 +1,8 @@
 import pytest
 
 from manisha.core.missions import InvalidMissionTransition, MissionStore
+from manisha.core.orchestration import MissionRunner, SpecialistRegistry, register_mission_tools
+from manisha.core.tool_registry import ToolRegistry
 
 
 def _running_mission(store):
@@ -77,3 +79,43 @@ def test_worker_status_validates_staleness_window_and_unknown_mission(tmp_path):
 
     with pytest.raises(KeyError):
         store.get_worker_status(999)
+
+
+def test_runner_claims_a_unique_worker_and_refreshes_heartbeat(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Runner heartbeat", plan={"steps": [{
+        "id": "one", "title": "One", "specialist": "worker",
+        "capability": "worker.run", "input": {},
+    }]})
+    specialists = SpecialistRegistry()
+    specialists.register("worker", {"worker.run"}, lambda capability, payload: {"ok": True})
+
+    result = MissionRunner(store, specialists).run(mission_id)
+
+    assert result["status"] == "COMPLETED"
+    status = store.get_worker_status(mission_id)
+    assert status["worker_id"]
+    assert len(status["worker_id"]) == 32
+    assert status["started_at"]
+    assert status["heartbeat_at"]
+    assert status["state"] == "inactive"
+
+
+def test_worker_status_tool_is_read_only_and_does_not_recover_stale_mission(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = _running_mission(store)
+    registry = ToolRegistry()
+    register_mission_tools(registry, store)
+
+    result = registry.call(
+        "mission.worker_status",
+        {"mission_id": mission_id, "stale_after_seconds": 30},
+        autonomy_level=2,
+    )
+
+    assert result["status"] == "success"
+    assert result["result"]["worker_id"] == "worker-alpha"
+    spec = next(item for item in registry.describe()
+                if item["name"] == "mission.worker_status")
+    assert spec["action"]["kind"] == "read"
+    assert store.get(mission_id)["status"] == "RUNNING"
