@@ -167,3 +167,59 @@ def test_existing_mission_database_migrates_scheduled_at_column(tmp_path):
     migrated = MissionStore(path)
     assert migrated.get(mission_id)["scheduled_at"] is None
     assert migrated.is_due(mission_id) is True
+
+
+def test_scheduler_processes_due_missions_in_a_bounded_batch(tmp_path):
+    from manisha.core.orchestration import MissionRunner, MissionScheduler, SpecialistRegistry
+
+    store = MissionStore(tmp_path / "missions.sqlite")
+    plan = {"steps": [{
+        "id": "step", "title": "Step", "specialist": "research",
+        "capability": "research.lookup", "input": {},
+    }]}
+    first = store.create("First due", plan=plan)
+    second = store.create("Second due", plan=plan)
+    calls = []
+    registry = SpecialistRegistry()
+    registry.register("research", {"research.lookup"},
+                      lambda capability, payload: calls.append(1) or {"ok": True})
+
+    results = MissionScheduler(store, MissionRunner(store, registry)).run_due(limit=2)
+
+    assert results["processed"] == 2
+    assert [item["mission_id"] for item in results["results"]] == [first, second]
+    assert [item["status"] for item in results["results"]] == ["COMPLETED", "COMPLETED"]
+    assert len(calls) == 2
+
+
+def test_scheduler_stops_before_dispatch_when_safety_guard_is_active(tmp_path):
+    from manisha.core.orchestration import MissionRunner, MissionScheduler, SpecialistRegistry
+
+    store = MissionStore(tmp_path / "missions.sqlite")
+    plan = {"steps": [{
+        "id": "step", "title": "Step", "specialist": "research",
+        "capability": "research.lookup", "input": {},
+    }]}
+    mission_id = store.create("Do not dispatch", plan=plan)
+    calls = []
+    registry = SpecialistRegistry()
+    registry.register("research", {"research.lookup"},
+                      lambda capability, payload: calls.append(1))
+    scheduler = MissionScheduler(store, MissionRunner(store, registry))
+
+    result = scheduler.run_due(should_stop=lambda: True)
+
+    assert result["status"] == "PAUSED"
+    assert result["processed"] == 0
+    assert store.get(mission_id)["status"] == "QUEUED"
+    assert calls == []
+
+
+def test_scheduler_rejects_unbounded_batch_size(tmp_path):
+    from manisha.core.orchestration import MissionRunner, MissionScheduler, SpecialistRegistry
+
+    store = MissionStore(tmp_path / "missions.sqlite")
+    scheduler = MissionScheduler(store, MissionRunner(store, SpecialistRegistry()))
+    for limit in [0, 21, True, 1.5]:
+        with pytest.raises(ValueError, match="batch limit"):
+            scheduler.run_due(limit=limit)
