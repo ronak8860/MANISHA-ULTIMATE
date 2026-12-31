@@ -526,3 +526,38 @@ def test_mission_plan_rejection_does_not_create_partial_mission(tmp_path):
 
     assert store.list() == []
     assert store.db.execute("SELECT COUNT(*) FROM mission_events").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("number", [float("nan"), float("inf"), float("-inf")])
+def test_mission_plan_rejects_non_finite_numbers(tmp_path, number):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    with pytest.raises(ValueError, match="bounded JSON"):
+        store.create("Reject non-finite plan number", plan={"value": number})
+
+
+def test_mission_plan_rejects_overlong_strings(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    with pytest.raises(ValueError, match="bounded JSON"):
+        store.create("Reject overlong plan string", plan={"value": "x" * 50001})
+
+
+def test_mission_plan_rejects_encoded_size_over_256_kb(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    with pytest.raises(ValueError, match="256 KB"):
+        store.create("Reject oversized encoded plan", plan={"value": "x" * (256 * 1024)})
+
+
+def test_mission_plan_rejects_non_json_container_types(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    with pytest.raises(ValueError, match="bounded JSON"):
+        store.create("Reject tuple in plan", plan={"values": (1, 2, 3)})
+
+
+def test_saved_mission_plan_is_detached_from_caller_mutations(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    plan = {"steps": ["inspect"]}
+    mission_id = store.create("Snapshot mission plan", plan=plan)
+
+    plan["steps"].append("mutated-after-save")
+
+    assert store.get(mission_id)["plan"] == {"steps": ["inspect"]}
