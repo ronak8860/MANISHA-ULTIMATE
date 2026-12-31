@@ -157,7 +157,7 @@ Example warehouse reconciliation:
 ## 13. Automated workbook data-quality profiling
 
 - Use `excel.profile_workbooks` before reconciliation or cleanup when the selected 1–6 files have unknown structure or quality.
-- The profiler inspects every worksheet, validates nonblank unique headers, and enforces 100,000 data rows and 512 columns per sheet by default.
+- The profiler inspects every worksheet, validates nonblank unique headers, and enforces 100,000 data rows, 512 columns and 2,000,000 analyzed data cells per sheet by default.
 - It reports data rows, fully blank rows, exact duplicate rows, duplicate-row sample locations, per-column blanks/non-empty/unique counts, data-type distributions, numeric count/sum/min/max, date min/max, formula/error-cell counts, outer-whitespace anomalies and text values that appear to contain leading-zero identifiers.
 - It is read-only. It does not normalize values, remove duplicates, infer a business key, or recalculate formulas. Leading-zero signals are warnings only; never convert identifiers without an explicit rule.
 - Formula cells are counted as formulas, not treated as evaluated numeric results. Stored error cells are counted separately; a string that merely resembles an Excel error is not necessarily a stored error cell.
