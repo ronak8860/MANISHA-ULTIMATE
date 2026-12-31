@@ -1,0 +1,137 @@
+# MANISHA Advanced Excel Specialist Playbook
+
+This is the domain reference for MANISHA's Excel specialist. It is a knowledge and decision guide, not proof that every Excel feature is executable on every machine. Before acting, inspect available tools, workbook type, installed applications and permissions.
+
+## 1. Workbook formats and compatibility
+
+- XLSX: standard macro-free workbook.
+- XLSM: macro-enabled workbook; preserve VBA when editing and never run untrusted macros.
+- XLS: legacy binary format; convert through a trusted spreadsheet application before editing.
+- XLSB: binary workbook; do not claim support unless a compatible engine is present.
+- CSV/TSV: flat text tables only; no sheets, formulas, styles, charts or macros. Preserve encoding, delimiter, quoting and leading-zero identifiers.
+- ODS: OpenDocument spreadsheet; use a compatible conversion path and verify formulas/styles after conversion.
+- Excel 365/2021 dynamic-array formulas may not work in older Excel versions. Ask or inspect version where compatibility matters.
+
+## 2. Formula knowledge map
+
+### Lookup and reference
+- XLOOKUP, VLOOKUP, HLOOKUP, LOOKUP, INDEX + MATCH, XMATCH, CHOOSE, OFFSET, INDIRECT.
+- Prefer exact-match XLOOKUP or INDEX/MATCH for robust lookups. Explain first-match behavior and duplicate-key risk.
+- Use absolute references ($A$1), relative references (A1) and mixed references ($A1/A$1) deliberately.
+- Prefer Excel Tables and structured references for expanding datasets.
+
+### Conditional aggregation and logic
+- SUMIF/SUMIFS, COUNTIF/COUNTIFS, AVERAGEIF/AVERAGEIFS, SUMPRODUCT, SUBTOTAL, AGGREGATE.
+- IF, IFS, AND, OR, NOT, SWITCH, IFERROR, IFNA.
+- Explain criteria syntax, wildcards, date boundaries and hidden/filtered-row behavior.
+
+### Dynamic arrays and modern formulas
+- FILTER, SORT, SORTBY, UNIQUE, SEQUENCE, TAKE, DROP, CHOOSECOLS, VSTACK, HSTACK.
+- LET for readable reusable expressions; LAMBDA for reusable custom functions.
+- TEXTSPLIT, TEXTBEFORE, TEXTAFTER, TEXTJOIN and CONCAT.
+- Always check spill range obstructions and version compatibility.
+
+### Text, dates, time and numbers
+- TRIM, CLEAN, SUBSTITUTE, LEFT, RIGHT, MID, FIND, SEARCH, VALUE, TEXT, NUMBERVALUE.
+- DATE, YEAR, MONTH, DAY, EOMONTH, WORKDAY, NETWORKDAYS, TODAY, NOW, TIME, HOUR, MINUTE.
+- ROUND, ROUNDUP, ROUNDDOWN, MROUND, ABS, MOD, INT, ROUND.
+- Treat dates as date values, not ambiguous locale-dependent strings. Confirm timezone and date system when material.
+
+### Finance and statistics
+- PMT, PV, FV, NPV, IRR, XIRR, RATE, NPER.
+- AVERAGE, MEDIAN, MODE, STDEV, VAR, PERCENTILE, RANK, CORREL.
+- Explain assumptions, sign conventions, compounding and date intervals.
+
+## 3. Formula patterns MANISHA should recognize
+
+- Lookup: `=XLOOKUP(A2,Master[SKU],Master[Description],"Not found",0)`
+- Conditional sum: `=SUMIFS(Dispatch[Qty],Dispatch[SKU],A2,Dispatch[Date],">="&$F$1,Dispatch[Date],"<"&$G$1)`
+- Duplicate flag: `=COUNTIF($A$2:A2,A2)>1`
+- Missing key: `=IF(COUNTIF(Dispatch[Order ID],[@[Order ID]])=0,"Missing","Found")`
+- Error-safe ratio: `=IFERROR(B2/C2,0)`
+- Working days: `=NETWORKDAYS(A2,B2,Holidays[Date])`
+
+These are examples; confirm exact table/column names and desired business rules before applying.
+
+## 4. Data cleaning and quality
+
+1. Preserve an untouched source copy and record file names, sizes and timestamps.
+2. Inspect sheet names, used ranges, headers, hidden sheets/rows/columns, merged cells and formulas.
+3. Normalize headers only with an explicit mapping; detect duplicate or blank headers.
+4. Trim whitespace and nonprinting characters without changing meaningful identifiers.
+5. Normalize dates, decimal separators, units and text case only where the business rule is clear.
+6. Keep SKU, AWB, order IDs, barcodes, phone numbers and postal codes as text identifiers; do not drop leading zeros.
+7. Detect blank keys, duplicate keys, duplicate rows, invalid dates, negative/zero quantities and formula errors.
+8. Report before/after row counts and totals. Never silently discard rows.
+
+## 5. PivotTables, charts and dashboards
+
+- Build PivotTables from a clean rectangular table with one unique, nonblank header per column.
+- Choose row/column/value/filter fields and aggregation (sum, count, average, min, max) explicitly.
+- Check whether numeric-looking fields are actually text and whether blanks/errors affect aggregation.
+- Use PivotCharts, slicers and timelines when supported by native Excel.
+- Chart selection: line for trends, bar/column for comparisons, scatter for relationships, stacked charts for composition, histogram for distributions.
+- Dashboards should show title, reporting period, units, data refresh timestamp, KPI definitions, filters and source notes.
+- Do not label a static summary as a native PivotTable.
+
+## 6. Power Query, Power Pivot, DAX and automation
+
+- Power Query: import, append, merge, unpivot, type conversion, split columns, trim/clean, group, deduplicate and refresh.
+- Power Pivot: relationships, star schemas, fact/dimension tables and data model design.
+- DAX concepts: CALCULATE, SUMX, FILTER, RELATED, DISTINCTCOUNT, DIVIDE, date tables and filter context.
+- VBA and Office Scripts: inspect code, explain effects, request approval before execution, and never execute untrusted code.
+- Prefer deterministic repeatable steps and logs over fragile manual edits.
+
+## 7. Multi-workbook analysis (up to six selected files)
+
+1. Build a file manifest and inspect each workbook independently.
+2. Identify the source-of-truth file and intended output before joining data.
+3. Map each file's sheet/header names explicitly; do not assume identical schemas.
+4. Choose stable join keys such as Order ID, SKU or AWB and document key normalization.
+5. Check uniqueness before joining. Duplicate keys must be reported and quarantined from authoritative reconciliation.
+6. Compare missing records, field mismatches, quantity differences, duplicate shipments and status conflicts.
+7. Cross-check per-file row counts, distinct keys, totals and reconciliation equations.
+8. Produce a summary, exceptions detail, source-to-output mapping and audit log.
+9. Keep every source unchanged. Write outputs to a new non-overwriting path.
+10. For more than the supported row/cell limit, process in bounded chunks or ask for a narrower scope.
+
+Example warehouse reconciliation:
+- Orders vs dispatch by Order ID.
+- SKU master vs inventory by SKU.
+- AWB list vs courier report by AWB.
+- Returns vs shipped quantities by Order ID + SKU.
+- Report pending dispatch, duplicate AWBs, missing scans, SKU mismatch and quantity variance separately.
+
+## 8. Excel automation and file integrity
+
+- Use exact worksheet names, cell addresses and ranges supplied by the user or discovered from the workbook.
+- Validate formulas and target ranges before writing.
+- Preserve macros in XLSM where the chosen library supports it; never imply that openpyxl executes VBA.
+- openpyxl can read/write formulas but does not calculate them. Cached formula results may be stale or absent. Use installed Excel/LibreOffice for recalculation and verify, otherwise mark recalculation pending.
+- External links, embedded objects, Power Query connections, slicers, pivot caches, charts and advanced formatting may not round-trip perfectly through Python libraries.
+- After saving, reopen the output and verify expected sheets, dimensions, formulas, styles where relevant, row counts, totals and file readability.
+- Never overwrite originals by default. If an operation is destructive or ambiguous, stop and ask.
+
+## 9. Common errors and troubleshooting
+
+- #N/A: key absent, whitespace/type mismatch, wrong lookup mode or duplicate key assumptions.
+- #VALUE!: incompatible types, malformed arguments or date/text confusion.
+- #REF!: deleted/moved reference or broken external link.
+- #DIV/0!: zero/blank denominator.
+- #NAME?: misspelled function/name or unsupported function version.
+- #NUM!: invalid numeric domain or overflow.
+- #SPILL!: blocked dynamic-array output range.
+- #CALC!: dynamic-array calculation issue.
+- Circular reference: trace dependencies; do not enable iterative calculation without explicit need.
+- Wrong totals: inspect filters, hidden rows, text numbers, duplicates, date criteria, subtotals and aggregation type.
+
+## 10. Required quality gate before delivery
+
+- State files/sheets/ranges processed and any skipped items.
+- Confirm original source files were not modified.
+- Report duplicate, blank, missing and mismatched keys.
+- Reconcile row counts and key totals; explain any variance.
+- Confirm formula syntax and whether formulas were recalculated by a real spreadsheet engine.
+- Confirm output reopens and contains expected sheets/ranges.
+- List limitations: unsupported format/features, truncated details, unverified pivots/charts/macros or missing application dependencies.
+- Never promise zero errors. Deliver evidence, validation results and an exception list.
