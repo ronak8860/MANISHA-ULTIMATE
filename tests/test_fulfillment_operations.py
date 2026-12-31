@@ -178,6 +178,7 @@ def test_analysis_is_read_only_and_bounds_detail_samples(tmp_path):
     assert len(result["records"]) == 1000
     assert result["records_truncated"] is True
     assert result["total_shipments"] == 1003
+    assert next(item for item in result["aging_buckets"] if item["bucket"] == "0-2")["count"] == 1003
     assert path.read_bytes() == before
 
 
@@ -204,7 +205,7 @@ def test_dashboard_export_creates_five_sheets_and_never_overwrites(tmp_path):
     assert report.sheetnames == [
         "Summary", "Daily SLA", "Courier Exceptions", "Aging & RTO", "Shipment Details"
     ]
-    assert report["Summary"]["B2"].value == 2
+    assert report["Summary"]["B5"].value == 2
     assert existing.read_bytes() == b"keep"
     assert result["report_created_without_overwriting"] is True
     report.close()
