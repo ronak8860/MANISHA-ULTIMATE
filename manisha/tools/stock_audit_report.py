@@ -73,7 +73,7 @@ def export_stock_movement_audit_report(result, destination_dir, *, stem="MANISHA
     summary.append(["Generated (UTC)", datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")])
     summary.append(["Formula", result.get("formula", "Expected Closing = Opening + Inward - Outward")])
     summary.append(["Variance definition", result.get("variance_definition", "Actual Closing - Expected Closing")])
-    summary.append(["Source workbooks", ", ".join(str(name) for name in result.get("files", []))])
+    summary.append(["Source workbooks", _safe_text(", ".join(str(name) for name in result.get("files", [])))])
     summary.append(["Worksheet", _safe_text(result.get("sheet", ""))])
     summary.append(["SKU column", _safe_text(result.get("sku_column", ""))])
     summary.append(["Tolerance", result.get("tolerance", 0)])

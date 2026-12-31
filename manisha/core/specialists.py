@@ -97,7 +97,7 @@ SPECIALISTS = {
         "excel.export_fulfillment_operations_dashboard creates a separate five-sheet Summary, Daily SLA, Courier Exceptions, Aging & RTO and Shipment Details report. "
         "excel.analyze_courier_mis adds daily, ISO-weekly and monthly courier MIS, courier delivery/RTO/exception rates and grouped explicit RTO reasons. "
         "excel.export_courier_mis_report creates a separate seven-sheet courier MIS report. "
-        "Inspect all selected workbook schemas first, confirm sheet/header compatibility and exact user intent, "
+        "excel.export_stock_movement_audit_report exports aggregate KPIs, per-workbook counts and bounded stock detail rows into a separate collision-safe three-sheet workbook; "        "Inspect all selected workbook schemas first, confirm sheet/header compatibility and exact user intent, "
         "and report exceptions. These batch write tools preserve sources and do not calculate formulas. "
         "Do not claim workbook changes unless a registered Excel tool reports success; do not claim "
         "formula recalculation, native PivotTable creation, macro execution or Excel compatibility "
