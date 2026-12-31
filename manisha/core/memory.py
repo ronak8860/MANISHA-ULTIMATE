@@ -268,7 +268,7 @@ class MemoryStore:
         return visible[:limit]
 
 
-    def relevant_context(self, query, *, limit=6, max_chars=4000):
+    def relevant_context(self, query, *, limit=6, max_chars=4000, now=None):
         """Return bounded, multilingual, confidence-aware global/MANISHA context."""
         self._validate_limit(limit)
         if not isinstance(max_chars, int) or isinstance(max_chars, bool) or not 256 <= max_chars <= 12000:
@@ -297,7 +297,27 @@ class MemoryStore:
                 "SELECT * FROM memories WHERE scope IN ('global', 'manisha') "
                 "ORDER BY id DESC LIMIT 10000"
             ).fetchall()
-        now = datetime.now(timezone.utc)
+        if now is None:
+            reference_time = datetime.now(timezone.utc)
+        else:
+            if isinstance(now, str):
+                try:
+                    parsed_now = datetime.fromisoformat(now.replace("Z", "+00:00"))
+                except ValueError as exc:
+                    raise MemoryValidationError(
+                        "Reference time must be a timezone-aware ISO date/time."
+                    ) from exc
+            elif isinstance(now, datetime):
+                parsed_now = now
+            else:
+                raise MemoryValidationError(
+                    "Reference time must be a timezone-aware ISO date/time."
+                )
+            if parsed_now.tzinfo is None or parsed_now.utcoffset() is None:
+                raise MemoryValidationError(
+                    "Reference time must be a timezone-aware ISO date/time."
+                )
+            reference_time = parsed_now.astimezone(timezone.utc)
         ranked = []
         normalized_query = " ".join(query.casefold().split())
         for row in rows:
@@ -315,6 +335,14 @@ class MemoryStore:
             if item["category"] in {"project", "preference"}:
                 score += 0.25
             score += float(item["confidence"]) * 0.25
+            try:
+                created_at = self._parse_time(item["created_at"])
+            except MemoryValidationError:
+                created_at = reference_time
+            age_days = max(0.0, (reference_time - created_at).total_seconds() / 86400)
+            # Freshness is a small tie-breaker, never enough to outweigh a meaningful
+            # relevance or confidence difference.
+            score += 0.1 / (1.0 + age_days / 30.0)
             ranked.append((score, item["id"], item))
         ranked.sort(key=lambda entry: (entry[0], entry[1]), reverse=True)
         lines = []
