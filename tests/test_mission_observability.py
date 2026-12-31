@@ -49,7 +49,7 @@ def test_event_page_cursor_walks_back_without_duplicates_or_gaps(tmp_path):
             break
         cursor = page["next_before_id"]
 
-    all_ids = [event["id"] for page in pages for event in page["events"]]
+    all_ids = [event["id"] for page in reversed(pages) for event in page["events"]]
     assert all_ids == sorted(all_ids)
     assert len(all_ids) == len(set(all_ids)) == 8
     assert pages[-1]["has_more"] is False
