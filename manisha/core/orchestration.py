@@ -765,7 +765,7 @@ def register_mission_tools(tool_registry, mission_store, permission_context=None
         return {
             "mission_id": mission_id,
             "accepted": accepted,
-            "status": "CANCELLATION_REQUESTED" if accepted and mission["status"] == "RUNNING" else mission["status"],
+            "status": "CANCELLATION_REQUESTED" if mission["status"] == "RUNNING" and mission.get("cancel_requested") else mission["status"],
         }
 
     tool_registry.register(
