@@ -322,6 +322,33 @@ class App:
             ),
         )
         registry.register(
+            name="excel.audit_stock_movement",
+            description="Run a read-only stock ledger audit across up to six selected workbooks. Calculates Expected Closing = Opening + Inward - Outward, compares actual closing with an optional tolerance, and reports shortages, surpluses, duplicate/blank SKUs and invalid quantities. Formula cells are not evaluated; sources are unchanged.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "sheet": {"type": "string", "description": "Exact worksheet name present in every selected workbook."},
+                    "sku_column": {"type": "string", "description": "Exact SKU or item-code header."},
+                    "opening_column": {"type": "string"},
+                    "inward_column": {"type": "string"},
+                    "outward_column": {"type": "string"},
+                    "closing_column": {"type": "string"},
+                    "tolerance": {"type": "number", "minimum": 0},
+                    "max_rows": {"type": "integer", "minimum": 1, "maximum": 100000},
+                },
+                "required": ["sheet", "sku_column", "opening_column", "inward_column", "outward_column", "closing_column"],
+                "additionalProperties": False,
+            },
+            action={"kind": "read", "scope": "local"},
+            handler=lambda payload: ExcelBatchTools.audit_stock_movement(
+                workbook_paths, payload["sheet"], payload["sku_column"],
+                payload["opening_column"], payload["inward_column"],
+                payload["outward_column"], payload["closing_column"],
+                tolerance=payload.get("tolerance", 0),
+                max_rows=payload.get("max_rows", 100000),
+            ),
+        )
+        registry.register(
             name="excel.batch_put_formula",
             description="Write one user-specified formula to the exact same cell in all 1–6 selected workbooks, saving separate copies. The batch removes completed outputs if a later workbook fails. Formula results are not recalculated by openpyxl.",
             input_schema={
