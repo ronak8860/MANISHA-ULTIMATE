@@ -664,3 +664,38 @@ def test_mission_without_persisted_steps_can_complete_normally(tmp_path):
     store.transition(mission_id, "RUNNING")
 
     assert store.transition(mission_id, "COMPLETED")["status"] == "COMPLETED"
+
+
+def test_paused_mission_cannot_resume_while_interrupted_steps_remain(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = store.create("Require review before mission resume")
+    store.initialize_step_runs(mission_id, [
+        {"id": "first", "title": "First", "specialist": "research",
+         "capability": "research.first", "input": {}},
+        {"id": "second", "title": "Second", "specialist": "research",
+         "capability": "research.second", "input": {}},
+    ])
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
+    store.record_step_started(mission_id, "first")
+    store.record_step_started(mission_id, "second")
+    store.recover_running_mission(mission_id)
+
+    with pytest.raises(InvalidMissionTransition, match="interrupted"):
+        store.transition(mission_id, "RUNNING")
+
+    assert store.get(mission_id)["status"] == "PAUSED"
+    assert [step["status"] for step in store.list_step_runs(mission_id)] == [
+        "INTERRUPTED", "INTERRUPTED"
+    ]
+
+    store.reset_interrupted_step(mission_id, "first")
+    with pytest.raises(InvalidMissionTransition, match="interrupted"):
+        store.transition(mission_id, "RUNNING")
+
+    store.reset_interrupted_step(mission_id, "second")
+    resumed = store.transition(mission_id, "RUNNING")
+    assert resumed["status"] == "RUNNING"
+    assert [step["status"] for step in store.list_step_runs(mission_id)] == [
+        "PENDING", "PENDING"
+    ]
