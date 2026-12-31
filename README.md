@@ -45,3 +45,9 @@ All calculations use explicit user-supplied assumptions. They do not read or mod
 - Packaged Windows builds include Tesseract with English and Hindi language data; actual OCR quality must still be smoke-tested on a clean Windows device.
 
 These features remain subject to the exact-head Windows CI and clean-device release gates. External services such as Uniware, GeM, email and calendar require separately configured supported integrations and credentials.
+
+## MANISHA VISION AI (live camera preview)
+
+The initial Vision AI workspace can analyze a live camera scene after the user explicitly starts the camera and approves the permission prompt. It samples bounded JPEG frames, shows a live preview and scene explanation in a popup, and stops when the user presses Stop, leaves the Vision AI page, or closes the app. Frames are processed in memory and are not recorded or saved by MANISHA. This is a scene-description foundation, not yet a dedicated object-tracking engine or a related media/news research portal.
+
+Install the optional free camera dependency with `pip install ".[vision]"`. Configure a vision-capable provider/model in Settings. Scene descriptions may cover generic people/actions, animals, vehicles, machines, products, text and surroundings. MANISHA does not identify people or infer sensitive personal traits; movement requires multiple observations. Provider-side handling follows the configured provider's privacy and retention terms. CI and real-device camera testing remain pending.

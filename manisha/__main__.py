@@ -46,6 +46,7 @@ from manisha.core.speech import SpeechController
 from manisha.core.provider_health import check_provider_health
 from manisha.core.screen_capture import capture_active_window, capture_screen
 from manisha.core.vision import analyze_image, VisionError
+from manisha.core.vision_scene import VisionSession, scene_analysis_prompt
 from manisha.core.document_tools import register_document_tools
 from manisha.core.calculator import register_calculator_tools
 from manisha.core.native_runtime import inspect_native_runtime
@@ -59,7 +60,7 @@ ACCENT = "#6c8cff"
 GREEN = "#35c99a"
 
 class App:
-    NAV = ("Dashboard", "AI Chat", "Excel", "Memory", "Mission Control", "Skills", "Settings", "Diagnostics")
+    NAV = ("Dashboard", "AI Chat", "Vision AI", "Excel", "Memory", "Mission Control", "Skills", "Settings", "Diagnostics")
 
     def __init__(self, root):
         APP_DIR.mkdir(parents=True, exist_ok=True)
@@ -78,6 +79,8 @@ class App:
         self.active_workbooks = []
         self.wake_listener = None
         self.speech = None
+        self.vision_session = None
+        self.vision_popup = None
         root.protocol("WM_DELETE_WINDOW", self._on_close)
         root.title("MANISHA ULTIMATE")
         root.geometry("1180x760")
@@ -160,12 +163,15 @@ class App:
         return card
 
     def show(self, page):
+        if page != "Vision AI" and self.vision_session is not None:
+            self._stop_vision()
         self.page = page
         self._clear()
         for name, button in self.nav_buttons.items():
             button.configure(bg="#263654" if name == page else PANEL, fg=TEXT)
         if page == "Dashboard": self._dashboard()
         elif page == "AI Chat": self._chat_page()
+        elif page == "Vision AI": self._vision_page()
         elif page == "Excel": self._excel_page()
         elif page == "Memory": self._memory_page()
         elif page == "Mission Control": self._mission_page()
@@ -896,6 +902,130 @@ class App:
             ),
         )
         return registry
+
+    def _vision_page(self):
+        self._heading(
+            "MANISHA VISION AI",
+            "Live scene understanding for objects, people (generic actions only), animals, vehicles, machines, text and surroundings.",
+        )
+        panel = tk.Frame(self.content, bg=PANEL, padx=20, pady=18)
+        panel.pack(fill="x")
+        self._label(panel, "CAMERA PRIVACY", 11, TEXT, True).pack(anchor="w")
+        self._label(
+            panel,
+            "Camera stays OFF until you press Start and approve the permission prompt. Sampled frames are analyzed in memory and sent to your configured vision provider. MANISHA does not record or save video. Stop scanning at any time.",
+            9, MUTED,
+        ).pack(anchor="w", pady=(6, 12))
+        controls = tk.Frame(panel, bg=PANEL)
+        controls.pack(fill="x")
+        self.vision_camera_index = tk.IntVar(value=0)
+        self._label(controls, "Camera index", 9, MUTED, True).pack(side="left", padx=(0, 8))
+        ttk.Combobox(
+            controls, textvariable=self.vision_camera_index, values=(0, 1, 2, 3, 4),
+            state="readonly", width=5,
+        ).pack(side="left")
+        self._button(controls, "Start live scanning", self._start_vision, True).pack(side="left", padx=10)
+        self._button(controls, "Stop camera", self._stop_vision).pack(side="left")
+        self.vision_status = self._label(panel, "● CAMERA OFF", 9, MUTED, True)
+        self.vision_status.pack(anchor="w", pady=(12, 0))
+        self._label(
+            self.content,
+            "Analysis is throttled to one frame every 2 seconds. Movement is described only when supported by multiple observations. Face identity and sensitive personal traits are never inferred. A compatible vision model and the free OpenCV vision extra are required.",
+            9, MUTED,
+        ).pack(anchor="w", pady=(14, 0))
+
+    def _start_vision(self):
+        if self.vision_session is not None and self.vision_session.running:
+            messagebox.showinfo("MANISHA VISION AI", "Live camera scanning is already active.")
+            return
+        config = self.settings.load()
+        api_key = self.settings.get_api_key()
+        if not config.get("model") or not api_key:
+            messagebox.showwarning("MANISHA VISION AI", "Configure a vision-capable AI provider and API key in Settings first.")
+            return
+        if not messagebox.askyesno(
+            "Allow camera access?",
+            "MANISHA will turn on the selected camera and send sampled frames to your configured AI provider for live scene analysis. Frames are held in memory only and are not recorded or saved. Continue?",
+            default="no",
+        ):
+            return
+        try:
+            self.vision_popup = tk.Toplevel(self.root)
+            self.vision_popup.title("MANISHA VISION AI · Live Scene")
+            self.vision_popup.geometry("900x720")
+            self.vision_popup.configure(bg=PANEL)
+            self.vision_popup.transient(self.root)
+            self._label(self.vision_popup, "LIVE CAMERA · FRAME PREVIEW", 10, TEXT, True).pack(anchor="w", padx=14, pady=(12, 6))
+            self.vision_preview_label = tk.Label(self.vision_popup, bg=PANEL)
+            self.vision_preview_label.pack(fill="both", expand=True, padx=12, pady=6)
+            self.vision_analysis = tk.Text(
+                self.vision_popup, bg=PANEL_ALT, fg=TEXT, wrap="word",
+                height=8, relief="flat", padx=12, pady=10,
+            )
+            self.vision_analysis.pack(fill="x", padx=12, pady=(4, 12))
+            self.vision_analysis.insert("end", "Waiting for the first camera frame…")
+            self.vision_analysis.configure(state="disabled")
+            self.vision_popup.protocol("WM_DELETE_WINDOW", self._stop_vision)
+            self.vision_session = VisionSession(
+                camera_index=self.vision_camera_index.get(),
+                interval=2.0,
+                analyze_frame=lambda frame, previous: analyze_image(
+                    config, api_key, frame, scene_analysis_prompt(previous), timeout=20
+                ),
+                on_result=lambda result: self.root.after(
+                    0, lambda item=result: self._show_vision_result(item)
+                ),
+                on_error=lambda error: self.root.after(
+                    0, lambda message=error: self._vision_error(message)
+                ),
+            )
+            self.vision_session.start()
+            self.vision_status.configure(text="● CAMERA STARTING · LIVE ANALYSIS", fg=ACCENT)
+            self.status.configure(text="● VISION AI ACTIVE · CAMERA ON", fg=GREEN)
+        except Exception as exc:
+            self._stop_vision()
+            messagebox.showerror("MANISHA VISION AI", str(exc))
+
+    def _show_vision_result(self, result):
+        if self.vision_popup is None or not self.vision_popup.winfo_exists():
+            return
+        try:
+            from PIL import Image, ImageTk
+            image = Image.open(BytesIO(result["frame"]))
+            image.thumbnail((840, 420))
+            photo = ImageTk.PhotoImage(image)
+            self.vision_preview_label.configure(image=photo)
+            self.vision_preview_label.image = photo
+            self.vision_analysis.configure(state="normal")
+            self.vision_analysis.delete("1.0", "end")
+            self.vision_analysis.insert("end", result["analysis"])
+            self.vision_analysis.configure(state="disabled")
+            self.vision_status.configure(text="● CAMERA ON · SCENE UPDATED", fg=GREEN)
+        except Exception as exc:
+            self._vision_error("Could not display the camera preview: " + str(exc))
+
+    def _vision_error(self, message):
+        self._stop_vision()
+        if hasattr(self, "vision_status") and self.vision_status.winfo_exists():
+            self.vision_status.configure(text="● VISION AI STOPPED · " + message[:120], fg="#ff9b8f")
+        self.status.configure(text="● VISION AI STOPPED", fg="#ff9b8f")
+        messagebox.showerror("MANISHA VISION AI", message)
+
+    def _stop_vision(self):
+        session = self.vision_session
+        if session is not None:
+            stopped = session.stop(timeout=2)
+            self.vision_session = None if stopped else session
+        if hasattr(self, "vision_status") and self.vision_status.winfo_exists():
+            self.vision_status.configure(text="● CAMERA OFF", fg=MUTED)
+        self.status.configure(text="● CAMERA OFF", fg=MUTED)
+        popup, self.vision_popup = self.vision_popup, None
+        if popup is not None:
+            try:
+                if popup.winfo_exists():
+                    popup.destroy()
+            except tk.TclError:
+                pass
 
     def _chat_page(self):
         self._heading("AI Chat", "Connect an OpenAI-compatible provider in Settings to enable cloud responses.")
@@ -2319,6 +2449,7 @@ class App:
         self._submit_message(message, source="VOICE")
 
     def _on_close(self):
+        self._stop_vision()
         if self.active_task_session is not None:
             self.active_task_session.stop()
         self._stop_wake_listener()
@@ -2337,6 +2468,7 @@ class App:
             ("Excel · formulas / fill / charts", "PARTIAL · OUTPUT COPY", GREEN),
             ("Excel · multi-workbook profiling / reconciliation / consolidation (up to 6)", "PARTIAL · OUTPUT REPORTS", "#e8b86b"),
             ("Native C++ screen analysis", "PARTIAL · CI VERIFYING", "#e8b86b"),
+            ("Vision AI · live camera scene understanding", "IMPLEMENTED · CI / CAMERA TEST PENDING", "#e8b86b"),
             ("English / Hindi OCR", "PARTIAL · WINDOWS BUNDLE", "#e8b86b"),
             ("Cloud AI chat", "NEEDS CONFIGURATION", "#e8b86b"),
             ("Wake word and offline speech", "PARTIALLY IMPLEMENTED", "#e8b86b"),

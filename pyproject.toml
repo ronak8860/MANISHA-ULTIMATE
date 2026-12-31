@@ -18,6 +18,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+vision = ["opencv-python-headless>=4.10"]
 build = ["pyinstaller>=6.0"]
 test = ["pytest>=8"]
 voice = ["vosk>=0.3.45", "sounddevice>=0.4.6", "pyttsx3>=2.90"]
