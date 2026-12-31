@@ -430,5 +430,5 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 
 - Added `excel.profile_workbooks`, a read-only profiler for every worksheet across up to six selected XLSX/XLSM files.
 - It reports blank rows/cells, exact duplicate rows and bounded row samples, per-column unique/non-empty counts, type distributions, numeric totals/min/max, date ranges, formula counts, stored error-cell counts, outer-whitespace anomalies and leading-zero text signals.
-- Each sheet is bounded to 100,000 data rows and 512 columns by default; header names must be nonblank and unique. The profiler never edits source files, removes duplicates, normalizes identifiers or recalculates formulas.
+- Each sheet is bounded to 100,000 data rows, 512 columns and 2,000,000 analyzed data cells by default; header names must be nonblank and unique. The profiler never edits source files, removes duplicates, normalizes identifiers or recalculates formulas.
 - Added regression tests for multi-file profiling, data-quality metrics, formulas/errors, row/column bounds and invalid headers. Tests are committed but not yet executed because GitHub Actions hosted runners are blocked by exhausted included Actions compute usage; local execution has not yet been performed in this session.
