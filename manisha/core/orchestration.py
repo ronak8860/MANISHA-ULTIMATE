@@ -369,7 +369,10 @@ class MissionRunner:
                     reason = (
                         f"Execution paused after the per-run limit of {max_steps} steps."
                     )
-                    self.store.transition(mission_id, "PAUSED", reason=reason)
+                    self.store.transition(
+                        mission_id, "PAUSED", reason=reason,
+                        expected_worker_id=self.worker_id,
+                    )
                     return {
                         "status": "PAUSED", "budget_exhausted": "max_steps",
                         "executed_steps": executed_steps,
@@ -379,7 +382,10 @@ class MissionRunner:
                     reason = (
                         "Execution paused after reaching the per-run time budget."
                     )
-                    self.store.transition(mission_id, "PAUSED", reason=reason)
+                    self.store.transition(
+                        mission_id, "PAUSED", reason=reason,
+                        expected_worker_id=self.worker_id,
+                    )
                     return {
                         "status": "PAUSED", "budget_exhausted": "max_duration_seconds",
                         "executed_steps": executed_steps,
@@ -469,7 +475,10 @@ class MissionRunner:
                         "could not be verified."
                         if guard_failed else "Execution paused after the current step."
                     )
-                    self.store.transition(mission_id, "PAUSED", reason=reason)
+                    self.store.transition(
+                        mission_id, "PAUSED", reason=reason,
+                        expected_worker_id=self.worker_id,
+                    )
                     return {"status": "PAUSED", "mission": self.store.get(mission_id)}
             mission = self.store.transition(
                 mission_id, "COMPLETED", reason="All mission steps completed.",
