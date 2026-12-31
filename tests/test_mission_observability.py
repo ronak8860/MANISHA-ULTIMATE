@@ -280,3 +280,127 @@ def test_mission_snapshot_read_tool_rejects_unknown_mission(tmp_path):
         "mission.snapshot", {"mission_id": 9876}, autonomy_level=2,
     )
     assert result["status"] == "error"
+
+
+def test_dashboard_overview_returns_zeroed_status_counts_for_empty_store(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    overview = store.get_overview()
+    assert overview["total_missions"] == 0
+    assert overview["due_count"] == 0
+    assert overview["active_count"] == 0
+    assert all(count == 0 for count in overview["status_counts"].values())
+    assert overview["missions"] == []
+
+
+def test_dashboard_overview_counts_all_mission_states(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    queued = store.create("Queued")
+    planned = store.create("Planned")
+    running = store.create("Running")
+    paused = store.create("Paused")
+    blocked = store.create("Blocked")
+    failed = store.create("Failed")
+    completed = store.create("Completed")
+    store.transition(planned, "PLANNED")
+    store.transition(running, "PLANNED")
+    store.transition(running, "RUNNING")
+    store.transition(paused, "PLANNED")
+    store.transition(paused, "RUNNING")
+    store.transition(paused, "PAUSED")
+    store.transition(blocked, "PLANNED")
+    store.transition(blocked, "BLOCKED")
+    store.transition(failed, "PLANNED")
+    store.transition(failed, "FAILED")
+    store.transition(completed, "PLANNED")
+    store.transition(completed, "RUNNING")
+    store.transition(completed, "COMPLETED")
+
+    overview = store.get_overview()
+    assert overview["total_missions"] == 7
+    assert overview["status_counts"]["QUEUED"] == 1
+    assert overview["status_counts"]["PLANNED"] == 1
+    assert overview["status_counts"]["RUNNING"] == 0
+    assert overview["status_counts"]["PAUSED"] == 1
+    assert overview["status_counts"]["BLOCKED"] == 1
+    assert overview["status_counts"]["FAILED"] == 1
+    assert overview["status_counts"]["COMPLETED"] == 1
+    assert overview["active_count"] == 3
+    assert queued in [item["id"] for item in overview["missions"]]
+
+
+def test_dashboard_overview_counts_due_and_future_queued_missions(tmp_path):
+    from datetime import datetime, timedelta, timezone
+
+    store = MissionStore(tmp_path / "missions.sqlite")
+    now = datetime(2027, 1, 1, 10, tzinfo=timezone.utc)
+    store.create("Immediate")
+    store.create("Already due", scheduled_at=(now - timedelta(minutes=1)).isoformat())
+    store.create("Future", scheduled_at=(now + timedelta(minutes=1)).isoformat())
+
+    overview = store.get_overview(now=now)
+    assert overview["due_count"] == 2
+    assert overview["status_counts"]["QUEUED"] == 3
+
+
+def test_dashboard_overview_returns_latest_missions_in_descending_id_order(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    ids = [store.create(f"Mission {index}") for index in range(4)]
+    overview = store.get_overview(limit=3)
+    assert [item["id"] for item in overview["missions"]] == list(reversed(ids[-3:]))
+
+
+@pytest.mark.parametrize("limit", [0, -1, 101, True, 1.5, "10", None])
+def test_dashboard_overview_rejects_invalid_limits(tmp_path, limit):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    with pytest.raises(ValueError, match="limit"):
+        store.get_overview(limit=limit)
+
+
+@pytest.mark.parametrize("now", ["2027-01-01T10:00:00", "bad-time", 123, True])
+def test_dashboard_overview_rejects_invalid_current_time(tmp_path, now):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    with pytest.raises(ValueError, match="timezone-aware"):
+        store.get_overview(now=now)
+
+
+def test_dashboard_overview_metadata_excludes_plan_and_detail(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = _mission_with_steps(store, "No secret payloads")
+    overview = store.get_overview()
+    item = next(row for row in overview["missions"] if row["id"] == mission_id)
+    assert "plan" not in item
+    assert "detail" not in item
+    assert "private" not in repr(item)
+
+
+def test_dashboard_overview_has_fixed_status_schema(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    overview = store.get_overview()
+    assert set(overview["status_counts"]) == {
+        "QUEUED", "PLANNED", "AWAITING_APPROVAL", "RUNNING",
+        "PAUSED", "BLOCKED", "FAILED", "COMPLETED", "CANCELLED",
+    }
+
+
+def test_dashboard_overview_active_count_includes_only_live_work_states(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    planned = store.create("Planned")
+    awaiting = store.create("Approval")
+    running = store.create("Running")
+    paused = store.create("Paused")
+    blocked = store.create("Blocked")
+    for mission_id in (planned, awaiting, running, paused, blocked):
+        store.transition(mission_id, "PLANNED")
+    store.transition(awaiting, "AWAITING_APPROVAL")
+    store.transition(running, "RUNNING")
+    store.transition(paused, "RUNNING")
+    store.transition(paused, "PAUSED")
+    store.transition(blocked, "BLOCKED")
+
+    assert store.get_overview()["active_count"] == 5
+
+
+def test_dashboard_overview_respects_zero_mission_limit_boundaries(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    store.create("One")
+    assert store.get_overview(limit=1)["total_missions"] == 1
