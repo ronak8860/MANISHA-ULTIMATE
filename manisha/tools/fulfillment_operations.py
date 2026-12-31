@@ -98,7 +98,8 @@ def analyze_fulfillment_operations(
         headers = [_text(cell.value) for cell in header_cells]
         if len(headers) > _MAX_COLUMNS:
             raise ValueError(f"Worksheet exceeds the {_MAX_COLUMNS}-column limit.")
-        if len(headers) != len(set(headers)):
+        populated_headers = [header for header in headers if header]
+        if len(populated_headers) != len(set(populated_headers)):
             raise ValueError("Worksheet contains duplicate column headers.")
         missing = [name for name in columns.values() if name.strip() not in headers]
         if missing:
@@ -169,14 +170,15 @@ def analyze_fulfillment_operations(
             if due_date is None or date_exception:
                 sla_status = "UNKNOWN"
             else:
-                completion_date = delivered_date or cutoff
+                completion_date = delivered_date if delivered_date and not is_rto else cutoff
                 sla_status = "BREACHED" if completion_date > due_date else (
                     "ON_TIME" if delivered_date else "OPEN"
                 )
             sla_breached = sla_status == "BREACHED"
             is_rto = any(term in normalized_status for term in _RTO_TERMS)
             is_exception = any(term in normalized_status for term in _EXCEPTION_TERMS)
-            if delivered_date:
+            delivered_to_customer = bool(delivered_date) and not is_rto
+            if delivered_to_customer:
                 totals["delivered_count"] += 1
             if sla_breached:
                 totals["sla_breach_count"] += 1
@@ -193,7 +195,7 @@ def analyze_fulfillment_operations(
                 day = order_date.isoformat()
                 daily[day]["date"] = day
                 daily[day]["orders"] += 1
-                daily[day]["delivered"] += int(bool(delivered_date))
+                daily[day]["delivered"] += int(delivered_to_customer)
                 daily[day]["sla_breaches"] += int(sla_breached)
                 daily[day]["rto"] += int(is_rto)
                 daily[day]["exceptions"] += int(is_exception)
@@ -203,7 +205,7 @@ def analyze_fulfillment_operations(
             courier_row["exceptions"] += int(is_exception)
             courier_row["rto"] += int(is_rto)
             courier_row["sla_breaches"] += int(sla_breached)
-            courier_row["delivered"] += int(bool(delivered_date))
+            courier_row["delivered"] += int(delivered_to_customer)
 
             age_start = dispatch_date or order_date
             age_end = delivered_date or cutoff
@@ -228,6 +230,7 @@ def analyze_fulfillment_operations(
                 "sla_due_date": due_date.isoformat() if due_date else None,
                 "dispatch_date": dispatch_date.isoformat() if dispatch_date else None,
                 "delivered_date": delivered_date.isoformat() if delivered_date else None,
+                "delivered_to_customer": delivered_to_customer,
                 "sla_status": sla_status, "sla_breached": sla_breached,
                 "age_days": age_days, "age_bucket": bucket if age_days is not None else None,
                 "is_rto": is_rto, "is_exception": is_exception,
@@ -323,7 +326,7 @@ def export_fulfillment_operations_dashboard(source, **options):
             ("Worksheet", result["worksheet"]),
             ("As-of date", result["as_of_date"]),
             ("Total shipments", result["total_shipments"]),
-            ("Delivered", result["delivered_count"]),
+            ("Delivered to customer", result["delivered_count"]),
             ("SLA breaches", result["sla_breach_count"]),
             ("Open within SLA", result["open_within_sla_count"]),
             ("Unknown SLA dates", result["unknown_sla_count"]),
@@ -359,19 +362,28 @@ def export_fulfillment_operations_dashboard(source, **options):
 
         detail_headers = [
             "Order ID", "AWB", "Courier", "Status", "Order Date", "SLA Due Date",
-            "Dispatch Date", "Delivered Date", "SLA Status", "Age Days",
+            "Dispatch Date", "Delivered Date", "Delivered to Customer", "SLA Status", "Age Days",
             "Age Bucket", "RTO", "Exception", "Duplicate Order ID", "Duplicate AWB",
             "Date Exception",
         ]
         prepare_sheet(details, detail_headers)
         fields = [
             "order_id", "awb", "courier", "status", "order_date", "sla_due_date",
-            "dispatch_date", "delivered_date", "sla_status", "age_days",
+            "dispatch_date", "delivered_date", "delivered_to_customer", "sla_status", "age_days",
             "age_bucket", "is_rto", "is_exception", "duplicate_order_id",
             "duplicate_awb", "date_exception",
         ]
         for item in result["records"]:
             append_row(details, [item[field] for field in fields])
+
+        for target in (summary, daily, courier, aging, details):
+            target.auto_filter.ref = target.dimensions
+            for column_cells in target.columns:
+                width = min(max(
+                    max((len(str(cell.value)) for cell in column_cells if cell.value is not None), default=10) + 2,
+                    12,
+                ), 42)
+                target.column_dimensions[column_cells[0].column_letter].width = width
 
         with handle:
             workbook.save(handle)
