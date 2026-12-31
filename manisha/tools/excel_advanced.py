@@ -90,6 +90,9 @@ class ExcelBatchTools:
         """Read the same bounded range from every selected workbook."""
         paths = _selected_paths(sources)
         min_col, min_row, max_col, max_row = ExcelTools._cell_range(cell_range)
+        if (isinstance(max_cells, bool) or not isinstance(max_cells, int)
+                or not 1 <= max_cells <= 500):
+            raise ValueError("Cell limit must be between 1 and 500.")
         cell_count = (max_col - min_col + 1) * (max_row - min_row + 1)
         if cell_count > max_cells:
             raise ValueError(f"Read range is too large; limit is {max_cells} cells per workbook.")

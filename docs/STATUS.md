@@ -546,3 +546,7 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Added an explicit user-triggered OCR action for the latest in-memory camera frame. OCR runs locally with Tesseract/pytesseract; it does not send the frame or recognized text to a cloud provider.
 - Supports English, Hindi or combined language packs when installed. Input is restricted to PNG/JPEG, 2 MB and 16 megapixels; returned text is capped at 4,000 characters. OCR output is labeled as untrusted visible content and is never executed as instructions.
 - OCR work runs off the UI thread and stale results are discarded when the camera session stops. Tests cover image validation, payload/pixel/text limits, language validation and unavailable OCR engines; they have not been executed in this session.
+
+## Advanced Excel range-limit hardening — 2026-12-31
+- The multi-workbook range reader now validates its per-workbook cell budget as a strict integer from 1 to 500. Booleans, strings, floats, null, zero, negative and oversized values fail closed before workbook iteration.
+- Added regression cases for invalid limits and the exact 500-cell boundary. Tests have been added but have not been executed; exact-head CI remains deferred until the planned allowance reset and approval.
