@@ -194,3 +194,15 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Recovery preserves completed step results and quarantines only steps that were still running.
 - Added regression tests for unresolved interrupted steps, in-flight steps, retry authorization sequencing, and preservation of completed work.
 - Exact-head Windows CI and installer verification remain pending. No test pass is claimed until the workflow actually executes.
+
+
+## Mission scheduling, bounded retries and recovery — 2026-12-31
+
+- Persistent missions now support optional timezone-aware ISO 8601 scheduled times, normalized to UTC, with a database migration for existing installations.
+- Due-queue queries return only queued missions whose schedule has arrived; immediate missions are returned first. Queued missions cannot be promoted to PLANNED before their scheduled time.
+- Queued missions can be rescheduled with an append-only audit event. Non-queued missions cannot be rescheduled.
+- Mission Control exposes `mission.list_due` and `mission.run_due`; scheduler batches are limited to 1–20 missions and use the normal MissionRunner, specialist capability allowlists, permission context and Emergency Stop guard.
+- `run_due` is a bounded scheduler tick invoked by the host/tool; a persistent background timer/service and automatic startup scheduling are not yet implemented.
+- Each persisted step has a hard maximum of three execution attempts across failed and interrupted runs. Retry authorization cannot exceed this budget.
+- Added regression coverage for due-time visibility, UTC normalization, invalid/naive timestamps, rescheduling rules, old-database migration, early-run prevention, bounded batch execution, Emergency Stop behavior and retry exhaustion.
+- The exact-head Windows test and installer workflow must complete before these changes are considered verified. GitHub Actions runner failures with no workflow steps are not test results.
