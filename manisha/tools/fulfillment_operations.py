@@ -172,7 +172,10 @@ def analyze_fulfillment_operations(
                 for field in ("order_date", "sla_due", "dispatch_date", "delivered_date")
             )
             date_sequence_exception = bool(
-                (order_date and due_date and due_date < order_date)
+                (order_date and order_date > cutoff)
+                or (dispatch_date and dispatch_date > cutoff)
+                or (delivered_date and delivered_date > cutoff)
+                or (order_date and due_date and due_date < order_date)
                 or (order_date and dispatch_date and dispatch_date < order_date)
                 or (dispatch_date and delivered_date and delivered_date < dispatch_date)
             )
