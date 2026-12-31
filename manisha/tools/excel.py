@@ -307,17 +307,17 @@ class ExcelTools:
                     raise ValueError(f"Dashboard source exceeds the {max_rows} data row limit.")
                 category = row[category_index] if category_index < len(row) else None
                 metric = row[metric_index] if metric_index < len(row) else None
+                if isinstance(metric, (int, float)) and not isinstance(metric, bool) and math.isfinite(metric):
+                    value = metric
+                    numeric_total += value
+                else:
+                    non_numeric_metric_rows += 1
+                    value = 0
                 if category is None or (isinstance(category, str) and not category.strip()):
                     blank_category_rows += 1
                     continue
                 label = str(category).strip() if isinstance(category, str) else str(category)
-                if isinstance(metric, (int, float)) and not isinstance(metric, bool) and math.isfinite(metric):
-                    value = metric
-                else:
-                    non_numeric_metric_rows += 1
-                    value = 0
                 grouped[label] = grouped.get(label, 0) + value
-                numeric_total += value
             dashboard = workbook.create_sheet("MANISHA_Dashboard")
             dashboard["A1"] = title.strip()
             dashboard["A1"].font = Font(size=16, bold=True, color="FFFFFF")
