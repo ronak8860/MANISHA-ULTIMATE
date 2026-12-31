@@ -321,6 +321,9 @@ class MissionRunner:
         total = len(steps)
         try:
             for step in steps:
+                if self.store.is_cancel_requested(mission_id):
+                    mission = self.store.finalize_cancellation(mission_id)
+                    return {"status": "CANCELLED", "mission": mission}
                 stop, guard_failed = stop_requested()
                 if stop:
                     reason = (
@@ -356,6 +359,16 @@ class MissionRunner:
                     )
                 except TaskCancelledError:
                     self.store.record_step_interrupted(mission_id, step["id"])
+                    if self.store.is_cancel_requested(mission_id):
+                        mission = self.store.finalize_cancellation(
+                            mission_id,
+                            reason="Mission cancelled after the active step was interrupted.",
+                        )
+                        return {
+                            "status": "CANCELLED", "interrupted_step": step["id"],
+                            "reason": "Mission cancelled; the interrupted step remains marked for outcome review.",
+                            "mission": mission,
+                        }
                     self.store.transition(
                         mission_id, "PAUSED",
                         reason=f"Step {step['id']} was interrupted; review its outcome before retrying.",
@@ -380,6 +393,9 @@ class MissionRunner:
                     mission_id, int(completed * 100 / total),
                     detail=f"Completed {completed} of {total} mission steps.",
                 )
+                if self.store.is_cancel_requested(mission_id):
+                    mission = self.store.finalize_cancellation(mission_id)
+                    return {"status": "CANCELLED", "mission": mission}
                 stop, guard_failed = stop_requested()
                 if stop:
                     reason = (
