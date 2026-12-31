@@ -29,6 +29,7 @@ from manisha.core.desktop_control import (
 from manisha.core.desktop_tools import register_desktop_tools
 from manisha.tools.excel import ExcelTools
 from manisha.tools.excel_advanced import ExcelBatchTools
+from manisha.tools.fulfillment_reconciliation import reconcile_fulfillment_flow
 from manisha.core.memory import MemoryStore, MemoryValidationError
 from manisha.core.skill_factory import SkillProposalStore, SkillProposalError
 from manisha.core.skill_sandbox import WindowsSkillSandbox, SkillSandboxError
@@ -318,6 +319,61 @@ class App:
             handler=lambda payload: ExcelBatchTools.create_reconciliation_report(
                 workbook_paths, payload["sheet"], payload["key_column"],
                 payload["compare_columns"],
+                max_rows=payload.get("max_rows", 100000),
+            ),
+        )
+        registry.register(
+            name="excel.reconcile_fulfillment_flow",
+            description="Read-only three-stage order → dispatch → delivery reconciliation using three distinct selected workbook indices (choose from 3–6 selected workbooks). Matches Orders by Order ID to Dispatch, then Dispatch AWB to Delivery. Compares ordered, dispatched and delivered quantities with optional tolerance; reports pending dispatch, non-delivery, status exceptions, duplicate/blank keys and invalid quantities. Assumes one row per order and one row per AWB; aggregate split shipments/multi-line orders first. Formula cells are never recalculated and source files are unchanged.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "orders_file_index": {"type": "integer", "minimum": 0, "maximum": 5},
+                    "dispatch_file_index": {"type": "integer", "minimum": 0, "maximum": 5},
+                    "delivery_file_index": {"type": "integer", "minimum": 0, "maximum": 5},
+                    "orders_sheet": {"type": "string"},
+                    "orders_key_column": {"type": "string"},
+                    "orders_quantity_column": {"type": "string"},
+                    "dispatch_sheet": {"type": "string"},
+                    "dispatch_order_column": {"type": "string"},
+                    "dispatch_awb_column": {"type": "string"},
+                    "dispatch_quantity_column": {"type": "string"},
+                    "dispatch_status_column": {"type": "string"},
+                    "delivery_sheet": {"type": "string"},
+                    "delivery_awb_column": {"type": "string"},
+                    "delivery_quantity_column": {"type": "string"},
+                    "delivery_status_column": {"type": "string"},
+                    "tolerance": {"type": "number", "minimum": 0},
+                    "max_rows": {"type": "integer", "minimum": 1, "maximum": 100000},
+                },
+                "required": [
+                    "orders_sheet", "orders_key_column", "orders_quantity_column",
+                    "dispatch_sheet", "dispatch_order_column", "dispatch_awb_column",
+                    "dispatch_quantity_column", "dispatch_status_column",
+                    "delivery_sheet", "delivery_awb_column",
+                    "delivery_quantity_column", "delivery_status_column",
+                ],
+                "additionalProperties": False,
+            },
+            action={"kind": "read", "scope": "local"},
+            handler=lambda payload: reconcile_fulfillment_flow(
+                workbook_paths,
+                orders_file_index=payload.get("orders_file_index", 0),
+                dispatch_file_index=payload.get("dispatch_file_index", 1),
+                delivery_file_index=payload.get("delivery_file_index", 2),
+                orders_sheet=payload["orders_sheet"],
+                orders_key_column=payload["orders_key_column"],
+                orders_quantity_column=payload["orders_quantity_column"],
+                dispatch_sheet=payload["dispatch_sheet"],
+                dispatch_order_column=payload["dispatch_order_column"],
+                dispatch_awb_column=payload["dispatch_awb_column"],
+                dispatch_quantity_column=payload["dispatch_quantity_column"],
+                dispatch_status_column=payload["dispatch_status_column"],
+                delivery_sheet=payload["delivery_sheet"],
+                delivery_awb_column=payload["delivery_awb_column"],
+                delivery_quantity_column=payload["delivery_quantity_column"],
+                delivery_status_column=payload["delivery_status_column"],
+                tolerance=payload.get("tolerance", 0),
                 max_rows=payload.get("max_rows", 100000),
             ),
         )
