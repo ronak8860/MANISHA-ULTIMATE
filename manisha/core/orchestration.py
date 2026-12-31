@@ -772,7 +772,7 @@ def register_mission_tools(tool_registry, mission_store, permission_context=None
         input_schema={"type": "object", "properties": {
             "mission_id": {"type": "integer"},
         }, "required": ["mission_id"], "additionalProperties": False},
-        action={"kind": "write", "scope": "local", "reversible": False},
+        action={"kind": "cancel", "scope": "local", "reversible": False},
         handler=cancel_mission,
     )
 
