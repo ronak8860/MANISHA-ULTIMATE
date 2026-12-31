@@ -193,7 +193,7 @@ class App:
         self.workbook_label = self._label(panel, selected_label, 10, TEXT)
         self.workbook_label.pack(anchor="w", pady=(8, 14))
         self._button(panel, "Choose 1–6 Excel workbooks", self.choose_workbook, True).pack(anchor="w")
-        self._label(self.content, "In AI Chat: inspect up to six workbooks, reconcile by shared ID/SKU/AWB, batch-clean text, batch-format reports, audit formulas, write formulas, create charts and native PivotTables. Batch edits create separate _MANISHA copies; source files remain unchanged. Formula auditing is static and does not recalculate formulas.", 9, MUTED).pack(anchor="w", pady=16)
+        self._label(self.content, "In AI Chat: inspect up to six workbooks, reconcile by shared ID/SKU/AWB, batch-clean text, batch-format reports, batch-write exact-cell formulas, audit formulas, create KPI dashboards, charts and native PivotTables. Batch edits create separate _MANISHA copies; source files remain unchanged. Formula auditing is static and does not recalculate formulas.", 9, MUTED).pack(anchor="w", pady=16)
 
     def choose_workbook(self):
         selected = filedialog.askopenfilenames(
@@ -255,6 +255,45 @@ class App:
             action={"kind": "read", "scope": "local"},
             handler=lambda payload: ExcelBatchTools.compare_by_key(
                 workbook_paths, payload["sheet"], payload["key_column"], payload["compare_columns"]
+            ),
+        )
+        registry.register(
+            name="excel.batch_put_formula",
+            description="Write one user-specified formula to the exact same cell in all 1–6 selected workbooks, saving separate copies. The batch removes completed outputs if a later workbook fails. Formula results are not recalculated by openpyxl.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "sheet": {"type": "string"},
+                    "cell": {"type": "string", "description": "Exact single cell, e.g. G2."},
+                    "formula": {"type": "string", "description": "Formula beginning with =."},
+                },
+                "required": ["sheet", "cell", "formula"],
+                "additionalProperties": False,
+            },
+            action={"kind": "write", "scope": "local", "reversible": True},
+            handler=lambda payload: ExcelBatchTools.put_formula_workbooks(
+                workbook_paths, payload["sheet"], payload["cell"], payload["formula"]
+            ),
+        )
+        registry.register(
+            name="excel.create_dashboard",
+            description="Create a separate workbook copy with a KPI summary and category-sum bar chart using exact source sheet, category header and numeric metric header. Reports blank categories and non-numeric metrics; formulas are not recalculated.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "sheet": {"type": "string"},
+                    "category_column": {"type": "string"},
+                    "metric_column": {"type": "string"},
+                    "title": {"type": "string"},
+                },
+                "required": ["sheet", "category_column", "metric_column"],
+                "additionalProperties": False,
+            },
+            action={"kind": "write", "scope": "local", "reversible": True},
+            handler=lambda payload: ExcelTools.create_summary_dashboard_copy(
+                workbook_path, ExcelTools.safe_output_path(workbook_path),
+                payload["sheet"], payload["category_column"], payload["metric_column"],
+                title=payload.get("title", "MANISHA Dashboard"),
             ),
         )
         registry.register(
