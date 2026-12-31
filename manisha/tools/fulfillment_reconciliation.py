@@ -105,10 +105,9 @@ def _read_unique_rows(path, sheet_name, key_column, value_columns, max_rows, rol
             for name in requested[1:]:
                 index = positions[name]
                 item[name] = row[index] if index < len(row) else None
-            if key in records or key in duplicate_keys:
+            if key in records:
                 duplicate_keys.add(key)
-                records.pop(key, None)
-            else:
+            elif key not in duplicate_keys:
                 records[key] = item
         return {
             "records": records,
@@ -225,14 +224,20 @@ def reconcile_fulfillment_flow(
         "data_exception_count": 0,
     }
     for order_id, order in orders["records"].items():
-        dispatch_row = dispatch["records"].get(order_id)
+        order_duplicate = order_id in orders["duplicate_keys"]
+        dispatch_duplicate = order_id in dispatch["duplicate_keys"]
+        dispatch_row = (
+            None if order_duplicate or dispatch_duplicate
+            else dispatch["records"].get(order_id)
+        )
         awb = dispatch_row.get(dispatch_awb_name) if dispatch_row else None
         if isinstance(awb, str):
             awb = awb.strip() or None
-        delivery_row = delivery["records"].get(awb) if awb is not None else None
-        order_duplicate = order_id in orders["duplicate_keys"]
-        dispatch_duplicate = order_id in dispatch["duplicate_keys"]
         delivery_duplicate = awb in delivery["duplicate_keys"] if awb is not None else False
+        delivery_row = (
+            None if delivery_duplicate
+            else delivery["records"].get(awb) if awb is not None else None
+        )
 
         ordered = _quantity(order.get(order_qty_name))
         dispatched = _quantity(dispatch_row.get(dispatch_qty_name)) if dispatch_row else None
@@ -314,7 +319,9 @@ def reconcile_fulfillment_flow(
         "order_count": orders["row_count"],
         "dispatched_order_count": sum(
             1 for order_id in orders["records"]
-            if order_id in dispatch["records"] and order_id not in dispatch["duplicate_keys"]
+            if order_id in dispatch["records"]
+            and order_id not in dispatch["duplicate_keys"]
+            and order_id not in orders["duplicate_keys"]
         ),
         "delivered_order_count": totals["delivered_order_count"],
         "pending_dispatch_count": totals["pending_dispatch_count"],
@@ -334,7 +341,7 @@ def reconcile_fulfillment_flow(
         "data_exception_count": totals["data_exception_count"],
         "tolerance": float(tolerance_value),
         "records": detail,
-        "records_truncated": orders["row_count"] > len(detail),
+        "records_truncated": len(orders["records"]) > len(detail),
         "source_files_unchanged": True,
         "read_only": True,
         "max_rows_per_file": max_rows,
