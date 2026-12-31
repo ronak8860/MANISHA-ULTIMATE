@@ -178,7 +178,8 @@ def reconcile_fulfillment_flow(
         tolerance_value = Decimal(str(tolerance))
     except (InvalidOperation, ValueError):
         raise ValueError("Tolerance must be a finite non-negative number.") from None
-    if not tolerance_value.is_finite() or tolerance_value < 0:
+    if (not tolerance_value.is_finite() or tolerance_value < 0
+            or not math.isfinite(float(tolerance_value))):
         raise ValueError("Tolerance must be a finite non-negative number.")
 
     indices = {
@@ -210,6 +211,22 @@ def reconcile_fulfillment_flow(
     delivery_qty_name = delivery_quantity_column.strip()
     delivery_status_name = delivery_status_column.strip()
 
+    dispatch_awb_counts = {}
+    blank_dispatch_awb_count = 0
+    for dispatch_order_id, dispatch_item in dispatch["records"].items():
+        if dispatch_order_id in dispatch["duplicate_keys"]:
+            continue
+        dispatch_awb = dispatch_item.get(dispatch_awb_name)
+        if isinstance(dispatch_awb, str):
+            dispatch_awb = dispatch_awb.strip() or None
+        if dispatch_awb is None:
+            blank_dispatch_awb_count += 1
+        else:
+            dispatch_awb_counts[dispatch_awb] = dispatch_awb_counts.get(dispatch_awb, 0) + 1
+    duplicate_dispatch_awbs = {
+        awb for awb, count in dispatch_awb_counts.items() if count > 1
+    }
+
     detail = []
     totals = {
         "pending_dispatch_count": 0,
@@ -233,9 +250,11 @@ def reconcile_fulfillment_flow(
         awb = dispatch_row.get(dispatch_awb_name) if dispatch_row else None
         if isinstance(awb, str):
             awb = awb.strip() or None
+        blank_dispatch_awb = dispatch_row is not None and awb is None
+        dispatch_awb_duplicate = awb in duplicate_dispatch_awbs if awb is not None else False
         delivery_duplicate = awb in delivery["duplicate_keys"] if awb is not None else False
         delivery_row = (
-            None if delivery_duplicate
+            None if blank_dispatch_awb or dispatch_awb_duplicate or delivery_duplicate
             else delivery["records"].get(awb) if awb is not None else None
         )
 
@@ -271,7 +290,8 @@ def reconcile_fulfillment_flow(
             and delivery_status.casefold() in _DEFAULT_DELIVERED_STATUSES
         )
         data_exception = (
-            order_duplicate or dispatch_duplicate or delivery_duplicate
+            order_duplicate or dispatch_duplicate or dispatch_awb_duplicate
+            or blank_dispatch_awb or delivery_duplicate
             or invalid_order or invalid_dispatch or invalid_delivery
         )
         if data_exception:
@@ -304,6 +324,8 @@ def reconcile_fulfillment_flow(
             "delivery_quantity_mismatch": bool(delivery_mismatch),
             "duplicate_order_key": order_duplicate,
             "duplicate_dispatch_order": dispatch_duplicate,
+            "duplicate_dispatch_awb": dispatch_awb_duplicate,
+            "blank_dispatch_awb": blank_dispatch_awb,
             "duplicate_delivery_awb": delivery_duplicate,
             "status": status,
         }
@@ -326,15 +348,20 @@ def reconcile_fulfillment_flow(
         "delivered_order_count": totals["delivered_order_count"],
         "pending_dispatch_count": totals["pending_dispatch_count"],
         "not_delivered_count": totals["not_delivered_count"],
+        "delivery_exception_count": sum(1 for item in detail if item["status"] == "DELIVERY_EXCEPTION"),
         "dispatch_quantity_mismatch_count": totals["dispatch_quantity_mismatch_count"],
         "delivery_quantity_mismatch_count": totals["delivery_quantity_mismatch_count"],
         "quantity_mismatch_count": totals["quantity_mismatch_count"],
         "duplicate_order_key_count": orders["duplicate_count"],
         "duplicate_dispatch_order_count": dispatch["duplicate_count"],
         "duplicate_delivery_awb_count": delivery["duplicate_count"],
+        "duplicate_dispatch_awb_count": len(duplicate_dispatch_awbs),
         "blank_order_key_count": orders["blank_key_count"],
         "blank_dispatch_order_count": dispatch["blank_key_count"],
+        "blank_dispatch_awb_count": blank_dispatch_awb_count,
         "blank_delivery_awb_count": delivery["blank_key_count"],
+        "dispatch_row_count": dispatch["row_count"],
+        "delivery_row_count": delivery["row_count"],
         "invalid_order_quantity_count": totals["invalid_order_quantity_count"],
         "invalid_dispatch_quantity_count": totals["invalid_dispatch_quantity_count"],
         "invalid_delivery_quantity_count": totals["invalid_delivery_quantity_count"],
