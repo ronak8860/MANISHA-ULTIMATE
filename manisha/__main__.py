@@ -32,6 +32,9 @@ from manisha.tools.excel_advanced import ExcelBatchTools
 from manisha.tools.fulfillment_reconciliation import (
     reconcile_fulfillment_flow, create_fulfillment_mis_report,
 )
+from manisha.tools.fulfillment_operations import (
+    analyze_fulfillment_operations, export_fulfillment_operations_dashboard,
+)
 from manisha.core.memory import MemoryStore, MemoryValidationError
 from manisha.core.skill_factory import SkillProposalStore, SkillProposalError
 from manisha.core.skill_sandbox import WindowsSkillSandbox, SkillSandboxError
@@ -431,6 +434,88 @@ class App:
                 delivery_quantity_column=payload["delivery_quantity_column"],
                 delivery_status_column=payload["delivery_status_column"],
                 tolerance=payload.get("tolerance", 0),
+                max_rows=payload.get("max_rows", 100000),
+            ),
+        )
+        registry.register(
+            name="excel.analyze_fulfillment_operations",
+            description="Read-only shipment register analytics: date-wise SLA, shipment ageing, courier-wise exceptions and RTO. Requires exact worksheet/header names and an explicit as-of date. Reports duplicate/blank identifiers and invalid dates; never changes source files or fetches live carrier status.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "sheet": {"type": "string"},
+                    "order_id_column": {"type": "string"},
+                    "awb_column": {"type": "string"},
+                    "courier_column": {"type": "string"},
+                    "order_date_column": {"type": "string"},
+                    "sla_due_column": {"type": "string"},
+                    "dispatch_date_column": {"type": "string"},
+                    "delivered_date_column": {"type": "string"},
+                    "status_column": {"type": "string"},
+                    "as_of_date": {"type": "string"},
+                    "max_rows": {"type": "integer", "minimum": 1, "maximum": 100000},
+                },
+                "required": [
+                    "sheet", "order_id_column", "awb_column", "courier_column",
+                    "order_date_column", "sla_due_column", "dispatch_date_column",
+                    "delivered_date_column", "status_column", "as_of_date",
+                ],
+                "additionalProperties": False,
+            },
+            action={"kind": "read", "scope": "local"},
+            handler=lambda payload: analyze_fulfillment_operations(
+                workbook_paths[0],
+                sheet=payload["sheet"],
+                order_id_column=payload["order_id_column"],
+                awb_column=payload["awb_column"],
+                courier_column=payload["courier_column"],
+                order_date_column=payload["order_date_column"],
+                sla_due_column=payload["sla_due_column"],
+                dispatch_date_column=payload["dispatch_date_column"],
+                delivered_date_column=payload["delivered_date_column"],
+                status_column=payload["status_column"],
+                as_of_date=payload["as_of_date"],
+                max_rows=payload.get("max_rows", 100000),
+            ),
+        )
+        registry.register(
+            name="excel.export_fulfillment_operations_dashboard",
+            description="Create a separate collision-safe five-sheet Excel operations dashboard with Summary, Daily SLA, Courier Exceptions, Aging & RTO, and Shipment Details. Requires an explicit as-of date; source workbook remains unchanged and detail rows are bounded.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "sheet": {"type": "string"},
+                    "order_id_column": {"type": "string"},
+                    "awb_column": {"type": "string"},
+                    "courier_column": {"type": "string"},
+                    "order_date_column": {"type": "string"},
+                    "sla_due_column": {"type": "string"},
+                    "dispatch_date_column": {"type": "string"},
+                    "delivered_date_column": {"type": "string"},
+                    "status_column": {"type": "string"},
+                    "as_of_date": {"type": "string"},
+                    "max_rows": {"type": "integer", "minimum": 1, "maximum": 100000},
+                },
+                "required": [
+                    "sheet", "order_id_column", "awb_column", "courier_column",
+                    "order_date_column", "sla_due_column", "dispatch_date_column",
+                    "delivered_date_column", "status_column", "as_of_date",
+                ],
+                "additionalProperties": False,
+            },
+            action={"kind": "write", "scope": "local", "reversible": True},
+            handler=lambda payload: export_fulfillment_operations_dashboard(
+                workbook_paths[0],
+                sheet=payload["sheet"],
+                order_id_column=payload["order_id_column"],
+                awb_column=payload["awb_column"],
+                courier_column=payload["courier_column"],
+                order_date_column=payload["order_date_column"],
+                sla_due_column=payload["sla_due_column"],
+                dispatch_date_column=payload["dispatch_date_column"],
+                delivered_date_column=payload["delivered_date_column"],
+                status_column=payload["status_column"],
+                as_of_date=payload["as_of_date"],
                 max_rows=payload.get("max_rows", 100000),
             ),
         )
