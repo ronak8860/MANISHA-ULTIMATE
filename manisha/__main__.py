@@ -29,8 +29,9 @@ from manisha.core.desktop_control import (
 from manisha.core.desktop_tools import register_desktop_tools
 from manisha.tools.excel import ExcelTools
 from manisha.tools.excel_advanced import ExcelBatchTools
-from manisha.tools.fulfillment_reconciliation import reconcile_fulfillment_flow
-from manisha.tools.fulfillment_reconciliation import create_fulfillment_mis_report
+from manisha.tools.fulfillment_reconciliation import (
+    reconcile_fulfillment_flow, create_fulfillment_mis_report,
+)
 from manisha.core.memory import MemoryStore, MemoryValidationError
 from manisha.core.skill_factory import SkillProposalStore, SkillProposalError
 from manisha.core.skill_sandbox import WindowsSkillSandbox, SkillSandboxError
