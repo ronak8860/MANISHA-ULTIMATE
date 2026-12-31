@@ -193,7 +193,7 @@ class App:
         self.workbook_label = self._label(panel, selected_label, 10, TEXT)
         self.workbook_label.pack(anchor="w", pady=(8, 14))
         self._button(panel, "Choose 1–6 Excel workbooks", self.choose_workbook, True).pack(anchor="w")
-        self._label(self.content, "In AI Chat: inspect up to six workbooks, reconcile by shared ID/SKU/AWB, batch-clean text, batch-format reports, batch-write exact-cell formulas, audit formulas, create KPI dashboards, charts and native PivotTables. Batch edits create separate _MANISHA copies; source files remain unchanged. Formula auditing is static and does not recalculate formulas.", 9, MUTED).pack(anchor="w", pady=16)
+        self._label(self.content, "In AI Chat: profile data quality across every sheet in up to six workbooks, reconcile by shared ID/SKU/AWB, batch-clean text, batch-format reports, batch-write exact-cell formulas, audit formulas, create KPI dashboards, charts and native PivotTables. Batch edits create separate _MANISHA copies; source files remain unchanged. Formula auditing is static and does not recalculate formulas.", 9, MUTED).pack(anchor="w", pady=16)
 
     def choose_workbook(self):
         selected = filedialog.askopenfilenames(
