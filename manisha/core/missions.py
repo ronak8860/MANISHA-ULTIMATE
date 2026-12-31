@@ -471,7 +471,8 @@ class MissionStore:
         self.db.execute("BEGIN IMMEDIATE")
         try:
             row = self.db.execute(
-                "SELECT status,attempts FROM mission_step_runs WHERE mission_id=? AND step_id=?",
+                "SELECT status,attempts,depends_on_json FROM mission_step_runs "
+                "WHERE mission_id=? AND step_id=?",
                 (mission_id, step_id),
             ).fetchone()
             if row is None:
@@ -483,6 +484,22 @@ class MissionStore:
                 raise ValueError("Mission step is already running; duplicate execution is blocked.")
             if row["status"] == "INTERRUPTED":
                 raise ValueError("Interrupted mission step requires an explicit retry authorization.")
+            dependencies = json.loads(row["depends_on_json"] or "[]")
+            if dependencies:
+                placeholders = ",".join("?" for _ in dependencies)
+                completed = {
+                    dependency["step_id"]
+                    for dependency in self.db.execute(
+                        "SELECT step_id FROM mission_step_runs "
+                        "WHERE mission_id=? AND status='COMPLETED' "
+                        f"AND step_id IN ({placeholders})",
+                        (mission_id, *dependencies),
+                    ).fetchall()
+                }
+                if len(completed) != len(dependencies):
+                    raise ValueError(
+                        "Mission step cannot start until all dependencies are completed."
+                    )
             if row["status"] not in {"PENDING", "FAILED"}:
                 raise ValueError("Mission step is not in a startable state.")
             attempts = row["attempts"] + 1
