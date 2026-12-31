@@ -171,7 +171,7 @@ Example warehouse reconciliation:
 - The report contains Summary, Missing Keys, Duplicate Keys, Blank Keys, Mismatches and Matched Records sheets. Headers are styled, filters enabled and header rows frozen.
 - Duplicate-key rows and blank-key rows are excluded from valid matching, exactly as in the read-only comparison. Never silently choose one duplicate as authoritative.
 - Detail rows are bounded by the existing comparison sample caps (up to 1,000 issue details and 100 matched-record samples); the result explicitly reports when details were truncated.
-- The report is a static snapshot of stored workbook values. It does not recalculate formulas, edit source files or resolve business discrepancies automatically. Explain that a human should review mismatches before stock/order corrections.
+- The report is a static snapshot of stored workbook values. All report strings are written as literal text so source values resembling formulas cannot execute. It does not recalculate formulas, edit source files or resolve business discrepancies automatically. Explain that a human should review mismatches before stock/order corrections.
 
 
 ## 15. Safe multi-workbook consolidation
@@ -182,4 +182,4 @@ Example warehouse reconciliation:
 - Output is a new collision-safe `*_MANISHA_Consolidated.xlsx` beside the first source workbook, with Consolidated Data, Summary and Duplicate Keys sheets. Existing files are never overwritten.
 - The combined output is bounded to 100,000 data rows, 512 columns per source sheet and 2,000,000 analyzed data cells. Completely blank rows are skipped and counted.
 - Headers must match exactly; do not auto-map or reorder columns. If schemas differ, stop and ask for an explicit mapping rather than guessing.
-- Formula expressions are copied as stored and are not recalculated. Review duplicate/blank-key counts and totals before using the consolidated workbook for operational changes.
+- Native date/value types are retained, stored formula cells remain formulas, and literal text cells that resemble formulas remain text (not executable). Formula expressions are not recalculated. Review duplicate/blank-key counts and totals before using the consolidated workbook for operational changes.
