@@ -254,6 +254,130 @@ class ExcelTools:
         finally:
             workbook.close()
 
+    @staticmethod
+    def create_summary_dashboard_copy(
+        source, output, sheet, category_column, metric_column, *,
+        title="MANISHA Dashboard", max_rows=100_000,
+    ):
+        """Create a bounded KPI/category-sum dashboard in a separate workbook copy."""
+        import math
+        source = Path(source).expanduser().resolve()
+        output = Path(output).expanduser().resolve()
+        if source == output:
+            raise ValueError("Output must be a separate copy; source files are never overwritten.")
+        if output.exists():
+            raise FileExistsError(f"Output already exists: {output}")
+        if source.suffix.lower() not in {".xlsx", ".xlsm"}:
+            raise ValueError("Only .xlsx and .xlsm workbooks are supported for editing.")
+        if not isinstance(title, str) or not title.strip() or len(title) > 120:
+            raise ValueError("Dashboard title must be non-empty text up to 120 characters.")
+        if (isinstance(max_rows, bool) or not isinstance(max_rows, int)
+                or not 1 <= max_rows <= 100_000):
+            raise ValueError("max_rows must be between 1 and 100000.")
+        if (not isinstance(category_column, str) or not category_column.strip()
+                or not isinstance(metric_column, str) or not metric_column.strip()
+                or category_column.strip() == metric_column.strip()):
+            raise ValueError("Provide two distinct exact category and numeric metric headers.")
+        workbook = ExcelTools._load(source)
+        try:
+            worksheet = ExcelTools._sheet(workbook, sheet)
+            if "MANISHA_Dashboard" in workbook.sheetnames:
+                raise ValueError("Workbook already contains a MANISHA_Dashboard sheet.")
+            if worksheet.max_row is not None and worksheet.max_row - 1 > max_rows:
+                raise ValueError(f"Dashboard source exceeds the {max_rows} data row limit.")
+            rows = worksheet.iter_rows(values_only=True)
+            try:
+                headers = [str(value).strip() if value is not None else "" for value in next(rows)]
+            except StopIteration:
+                raise ValueError("Dashboard source worksheet is empty.") from None
+            if any(not value for value in headers) or len({h.casefold() for h in headers}) != len(headers):
+                raise ValueError("Dashboard source requires unique, non-empty headers.")
+            if category_column.strip() not in headers or metric_column.strip() not in headers:
+                raise ValueError("Unknown category or metric column header.")
+            category_index = headers.index(category_column.strip())
+            metric_index = headers.index(metric_column.strip())
+            grouped = {}
+            blank_category_rows = 0
+            non_numeric_metric_rows = 0
+            numeric_total = 0
+            data_rows = 0
+            for row in rows:
+                data_rows += 1
+                if data_rows > max_rows:
+                    raise ValueError(f"Dashboard source exceeds the {max_rows} data row limit.")
+                category = row[category_index] if category_index < len(row) else None
+                metric = row[metric_index] if metric_index < len(row) else None
+                if category is None or (isinstance(category, str) and not category.strip()):
+                    blank_category_rows += 1
+                    continue
+                label = str(category).strip() if isinstance(category, str) else str(category)
+                if isinstance(metric, (int, float)) and not isinstance(metric, bool) and math.isfinite(metric):
+                    value = metric
+                else:
+                    non_numeric_metric_rows += 1
+                    value = 0
+                grouped[label] = grouped.get(label, 0) + value
+                numeric_total += value
+            dashboard = workbook.create_sheet("MANISHA_Dashboard")
+            dashboard["A1"] = title.strip()
+            dashboard["A1"].font = Font(size=16, bold=True, color="FFFFFF")
+            dashboard["A1"].fill = PatternFill(fill_type="solid", fgColor="1F4E78")
+            dashboard.merge_cells("A1:B1")
+            kpis = [
+                ("Source worksheet", sheet),
+                ("Data rows scanned", data_rows),
+                ("Total numeric value", numeric_total),
+                ("Unique categories", len(grouped)),
+                ("Blank category rows", blank_category_rows),
+                ("Non-numeric metric rows", non_numeric_metric_rows),
+            ]
+            for row_index, (label, value) in enumerate(kpis, start=3):
+                dashboard.cell(row_index, 1, label).font = Font(bold=True)
+                dashboard.cell(row_index, 2, value)
+            header_row = 10
+            dashboard.cell(header_row, 1, category_column.strip())
+            dashboard.cell(header_row, 2, f"Sum of {metric_column.strip()}")
+            for cell in dashboard[header_row]:
+                cell.font = Font(bold=True, color="FFFFFF")
+                cell.fill = PatternFill(fill_type="solid", fgColor="1F4E78")
+            for row_index, (category, total) in enumerate(
+                sorted(grouped.items(), key=lambda item: item[0].casefold()), start=header_row + 1
+            ):
+                dashboard.cell(row_index, 1, category)
+                dashboard.cell(row_index, 2, total)
+            if grouped:
+                chart = BarChart()
+                chart.title = f"{metric_column.strip()} by {category_column.strip()}"
+                chart.y_axis.title = metric_column.strip()
+                chart.x_axis.title = category_column.strip()
+                chart.add_data(
+                    Reference(dashboard, min_col=2, min_row=header_row,
+                              max_row=header_row + len(grouped)),
+                    titles_from_data=True,
+                )
+                chart.set_categories(
+                    Reference(dashboard, min_col=1, min_row=header_row + 1,
+                              max_row=header_row + len(grouped))
+                )
+                dashboard.add_chart(chart, "D3")
+            dashboard.column_dimensions["A"].width = 28
+            dashboard.column_dimensions["B"].width = 24
+            saved = ExcelTools._save(workbook, output)
+            return {
+                "output_file": saved,
+                "dashboard_sheet": "MANISHA_Dashboard",
+                "data_rows_scanned": data_rows,
+                "category_count": len(grouped),
+                "total_numeric_value": numeric_total,
+                "blank_category_rows": blank_category_rows,
+                "non_numeric_metric_rows": non_numeric_metric_rows,
+                "source_unchanged": True,
+                "note": "Dashboard is a generated summary of stored cell values; formulas were not recalculated.",
+            }
+        finally:
+            workbook.close()
+
+
 
 
     @staticmethod
