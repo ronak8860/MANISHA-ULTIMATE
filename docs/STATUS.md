@@ -470,10 +470,10 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 
 - Added a dedicated read-only reconciliation engine in `manisha/tools/fulfillment_reconciliation.py` and registered `excel.reconcile_fulfillment_flow`.
 - Supports three distinct role-specific workbooks selected by index from 3–6 selected files. Matches Orders → Dispatch by Order ID and Dispatch → Delivery by AWB.
-- Compares ordered, dispatched and delivered quantities with configurable non-negative tolerance; classifies pending dispatch, in-transit/not-delivered, delivered, delivery exceptions and data exceptions.
+- Compares ordered, dispatched and delivered quantities with configurable non-negative tolerance; classifies pending dispatch, cancelled/failed dispatch exceptions, in-transit/not-delivered, delivered, delivery exceptions and data exceptions.
 - Flags duplicate/blank keys, duplicate dispatch AWBs and invalid quantities; duplicate keys/AWBs are excluded from joins. Blank dispatch AWBs are data exceptions. Formula values are not recalculated; source files remain unchanged.
 - Bounded to 100,000 rows and 512 columns per workbook, with up to 1,000 detail records. Assumes one row per order and one row per AWB; split shipments and multi-line orders require prior aggregation.
-- Added ten focused reconciliation tests and three MIS export tests (13 total) in `tests/test_fulfillment_reconciliation.py`. Tests are committed but not executed; hosted GitHub Actions remain blocked before workflow steps by the existing account runner-usage restriction.
+- Added ten focused reconciliation tests, one cancelled-dispatch regression test and three MIS export tests (14 total) in `tests/test_fulfillment_reconciliation.py`. Tests are committed but not executed; hosted GitHub Actions remain blocked before workflow steps by the existing account runner-usage restriction.
 
 
 - Added `excel.export_fulfillment_mis_report` to create a separate collision-safe XLSX with Summary, Order Details and Data Quality sheets. Aggregate counts are complete; row-level details are bounded to 1,000 and truncation is explicit. Formula-like source identifiers are written as literal text. Added report-sheet and no-overwrite regression tests.
