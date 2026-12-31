@@ -160,3 +160,23 @@ def test_compare_by_key_bounds_detail_payload_for_large_reports(tmp_path):
     assert len(result["mismatches"]) == 1000
     assert result["records_truncated"] is True
     assert len(result["records"]) == 100
+
+
+def test_display_names_remain_unique_when_suffix_already_exists(tmp_path):
+    paths = []
+    for folder, filename in [
+        ("one", "report.xlsx"),
+        ("two", "report.xlsx"),
+        ("three", "report (2).xlsx"),
+    ]:
+        directory = tmp_path / folder
+        directory.mkdir()
+        paths.append(make_workbook(
+            directory / filename, [["ID", "Qty"], ["A1", 1]]
+        ))
+
+    result = ExcelBatchTools.inspect_workbooks(paths)
+
+    names = [item["file_name"] for item in result["workbooks"]]
+    assert names == ["report.xlsx", "report (2).xlsx", "report (2) (2).xlsx"]
+    assert len({name.casefold() for name in names}) == 3
