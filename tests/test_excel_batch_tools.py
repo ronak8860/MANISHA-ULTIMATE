@@ -347,17 +347,18 @@ def test_profile_workbooks_reports_column_quality_metrics_and_formula_counts(tmp
     workbook = load_workbook(source)
     workbook["Orders"]["E2"] = "=B2*2"
     workbook["Orders"]["E3"] = "#DIV/0!"
+    workbook["Orders"]["E4"] = "#DIV/0!"
     workbook.save(source)
 
     result = ExcelBatchTools.profile_workbooks([source])
 
     assert result["file_count"] == 1
     sheet = result["workbooks"][0]["sheets"][0]
-    assert sheet["data_row_count"] == 3
+    assert sheet["data_row_count"] == 4
     assert sheet["blank_row_count"] == 1
     assert sheet["duplicate_row_count"] == 1
     assert sheet["formula_count"] == 1
-    assert sheet["error_cell_count"] == 1
+    assert sheet["error_cell_count"] == 2
     columns = {item["header"]: item for item in sheet["columns"]}
     assert columns["Order ID"]["leading_zero_text_count"] == 3
     assert columns["Qty"]["numeric_sum"] == 4
@@ -374,7 +375,7 @@ def test_profile_workbooks_supports_six_files_and_bounds_rows(tmp_path):
     assert result["file_count"] == 6
     assert all(item["sheets"][0]["data_row_count"] == 1 for item in result["workbooks"])
     with pytest.raises(ValueError, match="row limit"):
-        ExcelBatchTools.profile_workbooks([paths[0]], max_rows=1)
+        ExcelBatchTools.profile_workbooks([paths[0]], max_rows=0)
 
 
 def test_profile_workbooks_rejects_invalid_limits_and_blank_headers(tmp_path):
