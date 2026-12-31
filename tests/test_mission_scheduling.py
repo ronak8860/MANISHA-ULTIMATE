@@ -257,3 +257,43 @@ def test_scheduler_tool_obeys_emergency_stop_context(tmp_path):
     assert result["status"] == "success"
     assert result["result"]["status"] == "PAUSED"
     assert store.get(mission_id)["status"] == "QUEUED"
+
+
+def test_scheduler_isolates_invalid_mission_and_continues_the_batch(tmp_path):
+    from manisha.core.orchestration import MissionRunner, MissionScheduler, SpecialistRegistry
+
+    store = MissionStore(tmp_path / "missions.sqlite")
+    invalid = store.create("Invalid plan", plan={"steps": []})
+    valid = store.create("Valid plan", plan={"steps": [{
+        "id": "step", "title": "Step", "specialist": "research",
+        "capability": "research.lookup", "input": {},
+    }]})
+    registry = SpecialistRegistry()
+    registry.register("research", {"research.lookup"},
+                      lambda capability, payload: {"ok": True})
+    result = MissionScheduler(store, MissionRunner(store, registry)).run_due(limit=2)
+
+    assert result["processed"] == 2
+    assert result["results"] == [
+        {"mission_id": invalid, "status": "ERROR"},
+        {"mission_id": valid, "status": "COMPLETED"},
+    ]
+
+
+def test_due_queue_tool_returns_metadata_without_raw_plan_payload(tmp_path):
+    from manisha.core.orchestration import register_mission_tools
+    from manisha.core.tool_registry import ToolRegistry
+
+    store = MissionStore(tmp_path / "missions.sqlite")
+    store.create("Do not expose raw plan", plan={"steps": [{
+        "id": "step", "title": "Step", "specialist": "research",
+        "capability": "research.lookup", "input": {"private_note": "internal"},
+    }]})
+    registry = ToolRegistry()
+    register_mission_tools(registry, store)
+
+    result = registry.call("mission.list_due", {}, autonomy_level=2)
+    mission = result["result"]["missions"][0]
+    assert mission["title"] == "Do not expose raw plan"
+    assert "plan" not in mission
+    assert "private_note" not in str(mission)
