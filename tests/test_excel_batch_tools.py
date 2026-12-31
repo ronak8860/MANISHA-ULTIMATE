@@ -338,7 +338,7 @@ def test_profile_workbooks_reports_column_quality_metrics_and_formula_counts(tmp
     from openpyxl import load_workbook
     source = make_workbook(
         tmp_path / "profile.xlsx",
-        [["Order ID", "Qty", "Status", "Date"],
+        [["Order ID", "Qty", "Status", "Date", "Calculated"],
          ["00012", 4, " Ready ", date(2026, 12, 30)],
          ["00013", None, "Ready", date(2026, 12, 31)],
          ["00013", 0, "#N/A", None],
