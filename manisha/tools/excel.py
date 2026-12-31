@@ -5,6 +5,7 @@ import shutil
 
 from openpyxl import load_workbook
 from openpyxl.chart import BarChart, Reference
+from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.formula.translate import Translator
 from openpyxl.utils.cell import column_index_from_string, coordinate_from_string, range_boundaries
 from openpyxl.utils.exceptions import CellCoordinatesException
@@ -151,6 +152,79 @@ class ExcelTools:
                 for cell in row:
                     cell.value = Translator(formula, origin=origin).translate_formula(cell.coordinate)
             return ExcelTools._save(workbook, output)
+        finally:
+            workbook.close()
+
+
+
+    @staticmethod
+    def format_workbook_copy(
+        source, output, sheet, *, header_row=1, freeze_header=True,
+        autofilter=True, auto_width=True, max_width=50,
+    ):
+        """Create a non-overwriting, formatted report copy of one worksheet."""
+        source = Path(source).expanduser().resolve()
+        output = Path(output).expanduser().resolve()
+        if source == output:
+            raise ValueError("Output must be a separate copy; source files are never overwritten.")
+        if output.exists():
+            raise FileExistsError(f"Output already exists: {output}")
+        if source.suffix.lower() not in {".xlsx", ".xlsm"}:
+            raise ValueError("Only .xlsx and .xlsm workbooks are supported for editing.")
+        if isinstance(header_row, bool) or not isinstance(header_row, int) or not 1 <= header_row <= 1048576:
+            raise ValueError("header_row must be an Excel row number starting at 1.")
+        if not isinstance(freeze_header, bool) or not isinstance(autofilter, bool) or not isinstance(auto_width, bool):
+            raise ValueError("Formatting options must be boolean values.")
+        if (isinstance(max_width, bool) or not isinstance(max_width, (int, float))
+                or not 8 <= max_width <= 100):
+            raise ValueError("max_width must be between 8 and 100.")
+        workbook = ExcelTools._load(source)
+        try:
+            worksheet = ExcelTools._sheet(workbook, sheet)
+            if header_row > worksheet.max_row or worksheet.max_column < 1:
+                raise ValueError("The requested header row is outside the used worksheet range.")
+            headers = [worksheet.cell(header_row, col).value for col in range(1, worksheet.max_column + 1)]
+            if autofilter:
+                normalized = [str(value).strip() if value is not None else "" for value in headers]
+                folded = [value.casefold() for value in normalized]
+                if any(not value for value in normalized) or len(set(folded)) != len(folded):
+                    raise ValueError("AutoFilter requires unique non-empty column headers.")
+            header_fill = PatternFill(fill_type="solid", fgColor="1F4E78")
+            header_font = Font(bold=True, color="FFFFFF")
+            header_alignment = Alignment(vertical="center", wrap_text=True)
+            for cell in worksheet[header_row]:
+                cell.fill = header_fill
+                cell.font = header_font
+                cell.alignment = header_alignment
+            worksheet.row_dimensions[header_row].height = max(
+                worksheet.row_dimensions[header_row].height or 15, 24
+            )
+            if freeze_header:
+                worksheet.freeze_panes = f"A{header_row + 1}"
+            if autofilter:
+                worksheet.auto_filter.ref = (
+                    f"A{header_row}:{worksheet.cell(worksheet.max_row, worksheet.max_column).coordinate}"
+                )
+            if auto_width:
+                for col_index in range(1, worksheet.max_column + 1):
+                    longest = 0
+                    for row_index in range(header_row, min(worksheet.max_row, 10000) + 1):
+                        value = worksheet.cell(row_index, col_index).value
+                        if value is not None:
+                            longest = max(longest, len(str(value)))
+                    width = min(float(max_width), max(10.0, float(longest + 2)))
+                    worksheet.column_dimensions[worksheet.cell(1, col_index).column_letter].width = width
+            saved = ExcelTools._save(workbook, output)
+            return {
+                "output_file": saved,
+                "formatted_sheet": sheet,
+                "header_row": header_row,
+                "freeze_header": freeze_header,
+                "autofilter": autofilter,
+                "auto_width": auto_width,
+                "source_unchanged": True,
+                "note": "Formatting is applied to a new copy; formulas are not recalculated by openpyxl.",
+            }
         finally:
             workbook.close()
 
