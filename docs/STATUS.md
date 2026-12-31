@@ -360,3 +360,5 @@ This is an evidence-based snapshot of the current source tree. A source implemen
 - Regression coverage includes trailing-dot localhost and local domains, trailing-dot private/loopback IP literals, Unicode DNS dot normalization, embedded credentials, non-HTTP schemes, and a valid public HTTPS destination.
 - Specialist provider concurrency remains capped globally at three; a new regression verifies provider capacity is released even when a provider call raises, allowing a subsequent call to proceed.
 - Tests are committed but remain unexecuted because the latest GitHub Actions jobs continue failing before runner assignment. Windows runtime behavior and DNS/browser canonicalization still require real environment verification before release.
+
+- Browser URL validation additionally rejects browser-compatible alternate numeric IPv4 spellings (decimal, octal and hexadecimal forms) that Python's strict IP parser does not recognize as literal IP addresses; regression tests cover loopback examples.
