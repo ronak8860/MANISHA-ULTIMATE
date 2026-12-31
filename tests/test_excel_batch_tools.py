@@ -1,0 +1,125 @@
+from datetime import date
+from openpyxl import Workbook
+import pytest
+
+from manisha.tools.excel_advanced import ExcelBatchTools
+
+
+def make_workbook(path, rows, sheet="Orders"):
+    workbook = Workbook()
+    worksheet = workbook.active
+    worksheet.title = sheet
+    for row in rows:
+        worksheet.append(row)
+    workbook.save(path)
+    return path
+
+
+def test_inspect_workbooks_reports_all_selected_files_and_sheets(tmp_path):
+    first = make_workbook(tmp_path / "orders.xlsx", [["Order ID", "Qty"], ["A1", 2]])
+    second = make_workbook(tmp_path / "dispatch.xlsx", [["AWB", "Status"], ["X1", "sent"]])
+
+    result = ExcelBatchTools.inspect_workbooks([first, second])
+
+    assert result["file_count"] == 2
+    assert [item["file_name"] for item in result["workbooks"]] == [
+        "orders.xlsx", "dispatch.xlsx"
+    ]
+    assert result["workbooks"][0]["sheets"] == [
+        {"name": "Orders", "max_row": 2, "max_column": 2}
+    ]
+
+
+def test_inspect_workbooks_accepts_six_files_but_rejects_seven(tmp_path):
+    paths = [
+        make_workbook(tmp_path / f"file-{index}.xlsx", [["ID"], [index]])
+        for index in range(7)
+    ]
+
+    assert ExcelBatchTools.inspect_workbooks(paths[:6])["file_count"] == 6
+    with pytest.raises(ValueError, match="1 to 6"):
+        ExcelBatchTools.inspect_workbooks(paths)
+
+
+def test_compare_by_key_reports_missing_rows_and_field_mismatches(tmp_path):
+    first = make_workbook(
+        tmp_path / "orders.xlsx",
+        [["Order ID", "SKU", "Qty"], ["A1", "SKU-1", 2], ["A2", "SKU-2", 4]],
+    )
+    second = make_workbook(
+        tmp_path / "dispatch.xlsx",
+        [["Order ID", "SKU", "Qty"], ["A1", "SKU-1", 3], ["A3", "SKU-3", 1]],
+    )
+
+    result = ExcelBatchTools.compare_by_key(
+        [first, second], "Orders", "Order ID", ["SKU", "Qty"]
+    )
+
+    assert result["file_count"] == 2
+    assert result["unique_key_count"] == 3
+    assert result["missing_keys"] == {
+        "orders.xlsx": ["A3"],
+        "dispatch.xlsx": ["A2"],
+    }
+    assert result["mismatches"] == [
+        {"key": "A1", "column": "Qty", "values": {
+            "orders.xlsx": 2, "dispatch.xlsx": 3
+        }}
+    ]
+    assert result["duplicate_keys"] == []
+
+
+def test_compare_by_key_flags_duplicate_and_blank_keys_without_silent_overwrite(tmp_path):
+    first = make_workbook(
+        tmp_path / "first.xlsx",
+        [["ID", "Qty"], ["A1", 2], ["A1", 9], [None, 5]],
+    )
+    second = make_workbook(
+        tmp_path / "second.xlsx",
+        [["ID", "Qty"], ["A1", 2]],
+    )
+
+    result = ExcelBatchTools.compare_by_key(
+        [first, second], "Orders", "ID", ["Qty"]
+    )
+
+    assert result["duplicate_keys"] == [{"file_name": "first.xlsx", "key": "A1"}]
+    assert result["blank_key_rows"] == [{"file_name": "first.xlsx", "row": 4}]
+    assert result["mismatches"] == []
+
+
+@pytest.mark.parametrize("bad_sources", [[], ["one.xlsx"] * 7])
+def test_compare_by_key_rejects_invalid_file_count(tmp_path, bad_sources):
+    with pytest.raises(ValueError, match="1 to 6"):
+        ExcelBatchTools.compare_by_key(bad_sources, "Orders", "ID", ["Qty"])
+
+
+def test_compare_by_key_rejects_missing_columns_and_duplicate_headers(tmp_path):
+    missing = make_workbook(tmp_path / "missing.xlsx", [["ID"], ["A1"]])
+    duplicate = make_workbook(
+        tmp_path / "duplicate.xlsx", [["ID", "Qty", "Qty"], ["A1", 1, 2]]
+    )
+
+    with pytest.raises(ValueError, match="Unknown column"):
+        ExcelBatchTools.compare_by_key([missing], "Orders", "ID", ["Qty"])
+    with pytest.raises(ValueError, match="unique"):
+        ExcelBatchTools.compare_by_key([duplicate], "Orders", "ID", ["Qty"])
+
+
+def test_compare_by_key_rejects_row_limit_before_unbounded_processing(tmp_path):
+    source = make_workbook(tmp_path / "large.xlsx", [["ID", "Qty"], ["A1", 1]])
+    with pytest.raises(ValueError, match="row limit"):
+        ExcelBatchTools.compare_by_key(
+            [source], "Orders", "ID", ["Qty"], max_rows=1
+        )
+
+
+def test_compare_by_key_normalizes_dates_for_stable_json_output(tmp_path):
+    source = make_workbook(
+        tmp_path / "dates.xlsx",
+        [["ID", "Date"], ["A1", date(2026, 12, 31)]],
+    )
+
+    result = ExcelBatchTools.compare_by_key([source], "Orders", "ID", ["Date"])
+
+    assert result["records"][0]["values"]["Date"]["dates.xlsx"] == "2026-12-31"
