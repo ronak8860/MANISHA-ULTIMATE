@@ -67,3 +67,24 @@ def test_level_one_allows_allowlisted_app_launch():
 def test_level_zero_rejects_app_launch():
     result = evaluate_permission({"kind": "launch_app", "scope": "local"}, autonomy_level=0)
     assert result["decision"] == "deny"
+
+
+@pytest.mark.parametrize("approved", ["yes", 1, [], {}, None])
+def test_permission_gate_rejects_non_boolean_approval_flags(approved):
+    result = evaluate_permission(
+        {"kind": "write", "scope": "external"}, autonomy_level=3, approved=approved
+    )
+    assert result["decision"] == "deny"
+
+
+@pytest.mark.parametrize("action", [
+    {"kind": "read", "scope": "local", "consequential": "yes"},
+    {"kind": "write", "scope": "local", "reversible": 1},
+    {"kind": "write", "scope": "local", "consequential": []},
+    {"kind": "read", "scope": "local", "unexpected": True},
+    {"kind": [], "scope": "local"},
+    {"kind": "read", "scope": []},
+])
+def test_permission_gate_rejects_malformed_action_contracts(action):
+    result = evaluate_permission(action, autonomy_level=4, approved=True)
+    assert result["decision"] == "deny"
