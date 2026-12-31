@@ -66,3 +66,25 @@ def test_excel_workspace_registers_formula_audit_and_six_file_batch_tools(tmp_pa
     audit = registry.call("excel.audit_formulas", {"sheet": "Orders"}, autonomy_level=1)
     assert audit["status"] == "success"
     assert audit["result"]["formula_count"] == 1
+
+
+def test_excel_workspace_registers_dashboard_and_batch_formula_tools(tmp_path):
+    from openpyxl import Workbook
+    path = tmp_path / "orders.xlsx"
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Orders"
+    sheet.append(["SKU", "Qty"])
+    sheet.append(["A1", 5])
+    workbook.save(path)
+
+    app = App.__new__(App)
+    app.active_workbooks = [str(path)]
+    app.active_workbook = str(path)
+    registry = app._excel_tool_registry()
+    tools = {item["name"]: item for item in registry.describe()}
+
+    assert "excel.create_dashboard" in tools
+    assert "excel.batch_put_formula" in tools
+    assert tools["excel.create_dashboard"]["action"]["kind"] == "write"
+    assert tools["excel.batch_put_formula"]["action"]["kind"] == "write"
