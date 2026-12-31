@@ -408,10 +408,11 @@ def create_fulfillment_mis_report(sources, **options):
 
     workbook = Workbook()
     try:
+        summary = workbook.active
         summary.title = "Summary"
         details = workbook.create_sheet("Order Details")
         quality = workbook.create_sheet("Data Quality")
-    
+
         def append_literal(sheet, values):
             sheet.append([None] * len(values))
             row_number = sheet.max_row
@@ -421,7 +422,7 @@ def create_fulfillment_mis_report(sources, **options):
                 cell = sheet.cell(row=row_number, column=column_number, value=value)
                 if isinstance(value, str):
                     cell.data_type = "s"
-    
+
         def style_sheet(sheet):
             sheet.freeze_panes = "A2"
             sheet.auto_filter.ref = sheet.dimensions
@@ -435,7 +436,7 @@ def create_fulfillment_mis_report(sources, **options):
                     12,
                 ), 42)
                 sheet.column_dimensions[column_cells[0].column_letter].width = width
-    
+
         append_literal(summary, ["Metric", "Value"])
         summary_rows = [
             ("Orders file", result["role_files"]["orders"]),
@@ -469,7 +470,7 @@ def create_fulfillment_mis_report(sources, **options):
         ]
         for row in summary_rows:
             append_literal(summary, list(row))
-    
+
         detail_headers = [
             "Order ID", "AWB", "Ordered Qty", "Dispatched Qty", "Delivered Qty",
             "Dispatch Status", "Delivery Status", "Dispatch Qty Variance",
@@ -488,7 +489,7 @@ def create_fulfillment_mis_report(sources, **options):
         ]
         for record in result["records"]:
             append_literal(details, [record.get(field) for field in detail_fields])
-    
+
         append_literal(quality, ["Source Role", "File", "Rows", "Duplicate Keys", "Blank Keys"])
         for role, row, key in (
             ("Orders", "order_count", "duplicate_order_key_count"),
@@ -506,11 +507,11 @@ def create_fulfillment_mis_report(sources, **options):
             ])
         for sheet in (summary, details, quality):
             style_sheet(sheet)
-    
+
         with handle:
             workbook.save(handle)
-    
-    
+
+
     except Exception:
         try:
             handle.close()
