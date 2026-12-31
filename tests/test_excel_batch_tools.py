@@ -383,3 +383,12 @@ def test_profile_workbooks_rejects_invalid_limits_and_blank_headers(tmp_path):
         ExcelBatchTools.profile_workbooks([source], max_rows=0)
     with pytest.raises(ValueError, match="blank column header"):
         ExcelBatchTools.profile_workbooks([source])
+
+
+def test_profile_workbooks_enforces_total_cell_budget(tmp_path):
+    source = make_workbook(
+        tmp_path / "wide.xlsx",
+        [["A", "B", "C"], [1, 2, 3], [4, 5, 6]],
+    )
+    with pytest.raises(ValueError, match="cell analysis limit"):
+        ExcelBatchTools.profile_workbooks([source], max_cells=2)
