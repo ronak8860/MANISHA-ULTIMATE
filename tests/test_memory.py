@@ -419,3 +419,88 @@ def test_relevant_context_category_filter_does_not_change_saved_memories(tmp_pat
     store.relevant_context("MANISHA release workflow", categories=["project"])
 
     assert len(store.list()) == 2
+
+
+def test_delete_many_removes_only_explicit_ids_atomically(tmp_path):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    first = store.add("project", "First project note", scope="manisha")
+    second = store.add("working", "Temporary note", scope="manisha")
+    untouched = store.add("semantic", "Keep this note", scope="global")
+
+    assert store.delete_many([first["id"], second["id"]]) == [first["id"], second["id"]]
+    assert [item["id"] for item in store.list(include_expired=True)] == [untouched["id"]]
+
+
+def test_delete_many_can_be_restricted_to_a_scope(tmp_path):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    private = store.add("project", "Private note", scope="private")
+    global_item = store.add("project", "Global note", scope="global")
+
+    assert store.delete_many([private["id"], global_item["id"]], scope="private") == [private["id"]]
+    assert [item["id"] for item in store.list(include_expired=True)] == [global_item["id"]]
+
+
+def test_delete_many_rejects_missing_ids_without_partial_deletion(tmp_path):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    first = store.add("project", "First note")
+    with pytest.raises(MemoryValidationError, match="not found"):
+        store.delete_many([first["id"], 9999])
+    assert len(store.list(include_expired=True)) == 1
+
+
+@pytest.mark.parametrize("ids", [[], None, "1", [True], [0], [-1], [1.5], [1, 1], list(range(1, 102))])
+def test_delete_many_rejects_invalid_id_collections(tmp_path, ids):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    with pytest.raises(MemoryValidationError):
+        store.delete_many(ids)
+
+
+@pytest.mark.parametrize("scope", ["", "   ", None, 42])
+def test_delete_many_rejects_invalid_scope_filter(tmp_path, scope):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    with pytest.raises(MemoryValidationError):
+        store.delete_many([1], scope=scope)
+
+
+def test_delete_many_returns_empty_for_valid_scope_with_no_matching_records(tmp_path):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    item = store.add("project", "Global note", scope="global")
+    assert store.delete_many([item["id"]], scope="manisha") == []
+    assert store.list(include_expired=True)[0]["id"] == item["id"]
+
+
+def test_get_summary_reports_category_scope_and_expiry_counts(tmp_path):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    store.add("project", "Active MANISHA note", scope="manisha")
+    store.add("preference", "Global preference", scope="global")
+    store.add("working", "Expired note", scope="manisha",
+              expires_at="2020-01-01T00:00:00+00:00")
+
+    summary = store.get_summary(now="2021-01-01T00:00:00+00:00")
+
+    assert summary["total"] == 3
+    assert summary["active"] == 2
+    assert summary["expired"] == 1
+    assert summary["by_category"] == {"preference": 1, "project": 1, "working": 1}
+    assert summary["by_scope"] == {"global": 1, "manisha": 2}
+
+
+def test_get_summary_scope_filter_isolated_and_bounded(tmp_path):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    store.add("project", "MANISHA note", scope="manisha")
+    store.add("project", "Other note", scope="other")
+
+    assert store.get_summary(scope="manisha")["total"] == 1
+
+
+@pytest.mark.parametrize("now", ["not-a-date", datetime(2026, 1, 1), True, 123])
+def test_get_summary_rejects_invalid_reference_time(tmp_path, now):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    with pytest.raises(MemoryValidationError):
+        store.get_summary(now=now)
+
+
+def test_get_summary_rejects_invalid_scope(tmp_path):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    with pytest.raises(MemoryValidationError):
+        store.get_summary(scope="   ")
