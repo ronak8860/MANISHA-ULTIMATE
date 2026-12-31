@@ -437,3 +437,52 @@ def test_single_step_mission_completes_at_exact_step_budget(tmp_path):
 
     assert result["status"] == "COMPLETED"
     assert calls == [1]
+
+
+def test_runner_pauses_on_elapsed_time_budget_between_steps_and_resumes(tmp_path, monkeypatch):
+    import manisha.core.orchestration as orchestration
+
+    store = MissionStore(tmp_path / "time-budget.sqlite")
+    plan = {"steps": [
+        {"id": name, "title": name, "specialist": "research",
+         "capability": "research.lookup", "input": {"name": name}}
+        for name in ("first", "second")
+    ]}
+    mission_id = store.create("Time bounded mission", plan=plan)
+    clock = iter([10.0, 10.0, 10.0, 12.0, 12.0, 12.0, 12.0])
+    monkeypatch.setattr(orchestration.time, "monotonic", lambda: next(clock))
+    calls = []
+    runner = MissionRunner(store, make_registry(
+        lambda cap, payload: calls.append(payload["name"]) or {"ok": True}
+    ))
+
+    result = runner.run(mission_id, max_duration_seconds=1)
+
+    assert result["status"] == "PAUSED"
+    assert result["budget_exhausted"] == "max_duration_seconds"
+    assert calls == ["first"]
+    assert [item["status"] for item in store.list_step_runs(mission_id)] == [
+        "COMPLETED", "PENDING"
+    ]
+
+
+@pytest.mark.parametrize("limit", [0, -1, 301, True, 1.5, "2", None, float("nan"), float("inf")])
+def test_runner_rejects_invalid_duration_budget_before_claim(tmp_path, limit):
+    store = MissionStore(tmp_path / "invalid-duration-budget.sqlite")
+    mission_id = store.create("Invalid duration budget", plan=one_step_plan())
+    runner = MissionRunner(store, make_registry(lambda cap, payload: {"ok": True}))
+
+    with pytest.raises(ValueError, match="max_duration_seconds"):
+        runner.run(mission_id, max_duration_seconds=limit)
+
+    assert store.get(mission_id)["status"] == "QUEUED"
+    assert store.list_step_runs(mission_id) == []
+
+
+def test_runner_completes_when_duration_budget_is_not_exhausted(tmp_path):
+    store = MissionStore(tmp_path / "duration-completes.sqlite")
+    mission_id = store.create("Within duration budget", plan=one_step_plan())
+    result = MissionRunner(
+        store, make_registry(lambda cap, payload: {"ok": True})
+    ).run(mission_id, max_duration_seconds=30)
+    assert result["status"] == "COMPLETED"
