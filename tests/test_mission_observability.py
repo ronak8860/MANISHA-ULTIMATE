@@ -556,3 +556,73 @@ def test_ready_steps_tool_is_read_only_and_never_dispatches(tmp_path):
         item for item in registry.describe() if item["name"] == "mission.ready_steps"
     )
     assert description["action"]["kind"] == "read"
+
+
+
+def test_recovery_status_reports_safe_step_groups_without_payloads(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = _mission_with_steps(store, "Recovery status")
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
+    store.record_step_started(mission_id, "one")
+    store.record_step_finished(mission_id, "one", result={"private_result": "hidden"})
+    store.record_step_started(mission_id, "two")
+    store.record_step_interrupted(mission_id, "two")
+    store.transition(mission_id, "PAUSED")
+
+    status = store.get_recovery_status(mission_id)
+
+    assert status["mission_id"] == mission_id
+    assert status["mission_status"] == "PAUSED"
+    assert status["recovery_state"] == "review_required"
+    assert status["step_counts"]["COMPLETED"] == 1
+    assert status["step_counts"]["INTERRUPTED"] == 1
+    assert status["completed_steps"] == ["one"]
+    assert status["interrupted_steps"] == ["two"]
+    assert status["pending_steps"] == []
+    assert "private_result" not in repr(status)
+    assert "do-not-expose" not in repr(status)
+
+
+def test_recovery_status_classifies_running_and_terminal_missions(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    running = _mission_with_steps(store, "Running recovery")
+    store.transition(running, "PLANNED")
+    store.transition(running, "RUNNING")
+    store.record_step_started(running, "one")
+
+    terminal = store.create("Terminal recovery")
+    store.transition(terminal, "CANCELLED")
+
+    assert store.get_recovery_status(running)["recovery_state"] == "recovery_required"
+    terminal_status = store.get_recovery_status(terminal)
+    assert terminal_status["recovery_state"] == "terminal"
+    assert terminal_status["step_counts"]["PENDING"] == 0
+
+
+def test_mission_recovery_status_tool_is_read_only_and_payload_safe(tmp_path):
+    from manisha.core.orchestration import register_mission_tools
+    from manisha.core.tool_registry import ToolRegistry
+
+    store = MissionStore(tmp_path / "missions.sqlite")
+    mission_id = _mission_with_steps(store, "Tool recovery status")
+    registry = ToolRegistry()
+    register_mission_tools(registry, store)
+
+    result = registry.call(
+        "mission.recovery_status", {"mission_id": mission_id},
+        autonomy_level=2,
+    )
+
+    assert result["status"] == "success"
+    assert result["result"]["recovery_state"] == "ready"
+    assert "do-not-expose" not in repr(result)
+    spec = next(item for item in registry.describe()
+                if item["name"] == "mission.recovery_status")
+    assert spec["action"]["kind"] == "read"
+
+
+def test_recovery_status_rejects_unknown_mission(tmp_path):
+    store = MissionStore(tmp_path / "missions.sqlite")
+    with pytest.raises(KeyError):
+        store.get_recovery_status(9876)
