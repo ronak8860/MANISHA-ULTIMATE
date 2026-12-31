@@ -254,3 +254,35 @@ def test_batch_format_rolls_back_partial_outputs_if_later_workbook_fails(tmp_pat
     assert not (tmp_path / "first_MANISHA.xlsx").exists()
     assert not (tmp_path / "second_MANISHA.xlsx").exists()
     assert first.exists() and second.exists()
+
+
+def test_batch_clean_trims_text_in_six_files_and_preserves_sources(tmp_path):
+    from openpyxl import load_workbook
+    paths = []
+    for index in range(6):
+        path = tmp_path / f"clean-{index}.xlsx"
+        paths.append(make_workbook(path, [[" SKU ", "Status"], [f" 000{index} ", " Ready "]]))
+
+    result = ExcelBatchTools.clean_text_workbooks(paths, "Orders")
+
+    assert result["file_count"] == 6
+    assert result["source_files_unchanged"] is True
+    for index, source in enumerate(paths):
+        output = tmp_path / f"clean-{index}_MANISHA.xlsx"
+        cleaned = load_workbook(output, data_only=False)["Orders"]
+        original = load_workbook(source, data_only=False)["Orders"]
+        assert cleaned["A1"].value == "SKU"
+        assert cleaned["A2"].value == f"000{index}"
+        assert cleaned["B2"].value == "Ready"
+        assert original["A2"].value == f" 000{index} "
+
+
+def test_batch_clean_rolls_back_outputs_when_any_sheet_is_missing(tmp_path):
+    first = make_workbook(tmp_path / "first.xlsx", [["ID"], [" A1 "]])
+    second = make_workbook(tmp_path / "second.xlsx", [["ID"], [" A2 "]], sheet="Other")
+
+    with pytest.raises(KeyError, match="Orders"):
+        ExcelBatchTools.clean_text_workbooks([first, second], "Orders")
+
+    assert not (tmp_path / "first_MANISHA.xlsx").exists()
+    assert first.exists() and second.exists()
