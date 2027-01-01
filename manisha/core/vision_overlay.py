@@ -43,7 +43,11 @@ def draw_detection_overlay(image, detections):
         confidence = item.get("confidence")
         track_id = item.get("track_id")
         box = item.get("box")
-        if (not isinstance(label, str) or not label.strip()\n                or len(label.strip()) > _MAX_LABEL_LENGTH):
+        if (
+            not isinstance(label, str)
+            or not label.strip()
+            or len(label.strip()) > _MAX_LABEL_LENGTH
+        ):
             continue
         if not _finite_number(confidence) or not 0 <= confidence <= 1:
             continue

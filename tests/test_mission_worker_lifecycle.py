@@ -84,7 +84,6 @@ def test_old_worker_cannot_recover_a_new_workers_claim(tmp_path):
     assert store.get(mission_id)["status"] == "RUNNING"
 
 
-@pytest.mark.parametrize("worker_id", ["", "  ", "x" * 129, None, 7, True])
 def test_previous_worker_cannot_write_step_progress_or_transition_after_reclaim(tmp_path):
     store = MissionStore(tmp_path / "missions.sqlite")
     steps = [{
@@ -123,6 +122,7 @@ def test_previous_worker_cannot_write_step_progress_or_transition_after_reclaim(
     assert store.get_worker_status(mission_id)["worker_id"] == "worker-beta"
 
 
+@pytest.mark.parametrize("worker_id", ["", "  ", "x" * 129, None, 7, True])
 def test_claim_rejects_invalid_worker_identity_before_state_change(tmp_path, worker_id):
     store = MissionStore(tmp_path / "missions.sqlite")
     mission_id = store.create("Invalid worker")

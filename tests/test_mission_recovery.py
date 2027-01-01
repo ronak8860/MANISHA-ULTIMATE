@@ -406,13 +406,13 @@ def test_mission_cancel_tool_requires_explicit_intent_and_exact_id(tmp_path):
     assert store.get(mission_id)["status"] == "QUEUED"
 
 
-@pytest.mark.parametrize("request", [
+@pytest.mark.parametrize("request_text", [
     "Do not cancel mission 1.",
     "Never cancel mission 1.",
     "Avoid cancelling mission 1.",
     "Without cancellation, leave mission 1 queued.",
 ])
-def test_mission_cancel_tool_rejects_negated_intent(tmp_path, request):
+def test_mission_cancel_tool_rejects_negated_intent(tmp_path, request_text):
     store = MissionStore(tmp_path / "cancel-tool-negated.sqlite")
     mission_id = store.create("Do not cancel")
     registry = ToolRegistry()
