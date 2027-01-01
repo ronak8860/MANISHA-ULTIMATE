@@ -180,10 +180,10 @@ def reconcile_fulfillment_flow(
     try:
         tolerance_value = Decimal(str(tolerance))
     except (InvalidOperation, ValueError):
-        raise ValueError("Tolerance must be a finite non-negative number.") from None
+        raise ValueError("Invalid tolerance: must be a finite non-negative number.") from None
     if (not tolerance_value.is_finite() or tolerance_value < 0
             or not math.isfinite(float(tolerance_value))):
-        raise ValueError("Tolerance must be a finite non-negative number.")
+        raise ValueError("Invalid tolerance: must be a finite non-negative number.")
 
     indices = {
         "orders": _index(orders_file_index, len(paths), "Orders"),

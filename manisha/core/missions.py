@@ -82,6 +82,8 @@ def _encode_bounded_json(value, *, max_bytes, label):
                 raise ValueError(f"{label} must be bounded JSON-compatible data.")
             continue
         if isinstance(item, str):
+            if len(item) > 50000:
+                raise ValueError(f"{label} must be bounded JSON-compatible data.")
             if len(item.encode("utf-8")) > max_bytes:
                 raise ValueError(f"{label} exceeds the {max_bytes // 1024} KB size limit.")
             continue
@@ -649,20 +651,29 @@ class MissionStore:
                 step_id, index, title.strip(), specialist, capability, encoded,
                 encoded_dependencies,
             ))
-        if self.db.execute("SELECT 1 FROM missions WHERE id=?", (mission_id,)).fetchone() is None:
-            raise KeyError(mission_id)
-        existing = self.db.execute(
-            "SELECT step_id,ordinal,title,specialist,capability,input_json,depends_on_json "
-            "FROM mission_step_runs WHERE mission_id=? ORDER BY ordinal",
-            (mission_id,),
-        ).fetchall()
-        if existing:
-            actual = [tuple(row) for row in existing]
-            if actual != expected:
-                raise ValueError("Stored mission steps differ from the saved plan; refusing to replace execution history.")
-            return
-        now = _now()
+        # Serialize the existence check and initial insert across independent
+        # MissionStore connections. Otherwise concurrent runners can both observe
+        # an empty step table before either inserts the immutable plan.
+        self.db.execute("BEGIN IMMEDIATE")
         try:
+            if self.db.execute(
+                "SELECT 1 FROM missions WHERE id=?", (mission_id,)
+            ).fetchone() is None:
+                raise KeyError(mission_id)
+            existing = self.db.execute(
+                "SELECT step_id,ordinal,title,specialist,capability,input_json,depends_on_json "
+                "FROM mission_step_runs WHERE mission_id=? ORDER BY ordinal",
+                (mission_id,),
+            ).fetchall()
+            if existing:
+                actual = [tuple(row) for row in existing]
+                if actual != expected:
+                    raise ValueError(
+                        "Stored mission steps differ from the saved plan; refusing to replace execution history."
+                    )
+                self.db.commit()
+                return
+            now = _now()
             self.db.executemany(
                 """INSERT INTO mission_step_runs
                    (mission_id,step_id,ordinal,title,specialist,capability,input_json,

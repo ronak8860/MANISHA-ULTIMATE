@@ -10,6 +10,7 @@ import json
 import math
 
 from manisha.core.ai import chat_completion
+from manisha.core.tool_registry import ToolExecutionError
 
 _MAX_TASK_CHARS = 8_000
 _MAX_CONTEXT_CHARS = 12_000
@@ -146,7 +147,12 @@ def register_specialist_tools(registry, settings, api_key, *, timeout=35):
         if not _PROVIDER_CALL_SLOTS.acquire(timeout=timeout):
             raise TimeoutError("Specialist provider capacity was unavailable within the configured timeout.")
         try:
-            result = chat_completion(settings, api_key, messages, timeout=timeout)
+            try:
+                result = chat_completion(settings, api_key, messages, timeout=timeout)
+            except Exception as exc:
+                # Provider outages are operational failures, not input-validation
+                # errors. Return a bounded registry error without leaking details.
+                raise ToolExecutionError("Specialist provider request failed.") from exc
         finally:
             _PROVIDER_CALL_SLOTS.release()
         if not isinstance(result, str):

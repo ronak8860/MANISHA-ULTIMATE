@@ -227,6 +227,15 @@ def validate_mission_plan(plan):
             raise MissionPlanError(
                 f"Step {item['id']} references unknown dependencies: {', '.join(missing)}."
             )
+        forward = [
+            dependency for dependency in item["depends_on"]
+            if original_order[dependency] >= original_order[item["id"]]
+        ]
+        if forward:
+            raise MissionPlanError(
+                f"Step {item['id']} dependencies must refer to earlier steps: "
+                + ", ".join(forward) + "."
+            )
     # Kahn's algorithm with original-position tie-breaking keeps execution deterministic.
     indegree = {item["id"]: len(item["depends_on"]) for item in normalized}
     dependents = {item["id"]: [] for item in normalized}

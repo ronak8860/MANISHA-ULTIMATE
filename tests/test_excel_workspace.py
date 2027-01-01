@@ -24,7 +24,7 @@ def test_excel_workspace_registers_report_formatting_tool(tmp_path):
     result = registry.call(
         "excel.format_report_copy",
         {"sheet": "Orders"},
-        autonomy_level=1,
+        autonomy_level=2,
     )
     assert result["status"] == "success"
     output = source.with_name("orders_MANISHA.xlsx")

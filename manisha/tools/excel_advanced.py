@@ -14,7 +14,13 @@ _MAX_RECORD_SAMPLES = 100
 
 
 def _json_value(value):
-    if isinstance(value, (date, datetime, time)):
+    # Excel commonly loads date-only cells as midnight datetimes. Keep their
+    # stable JSON representation date-only instead of adding a misleading time.
+    if isinstance(value, datetime):
+        if value.time().replace(tzinfo=None) == time.min:
+            return value.date().isoformat()
+        return value.isoformat()
+    if isinstance(value, (date, time)):
         return value.isoformat()
     if isinstance(value, timedelta):
         return value.total_seconds()
@@ -579,9 +585,12 @@ class ExcelBatchTools:
             header_cell.data_type = "s"
         for output_row, (values, source_types, display_name) in enumerate(all_rows, start=2):
             for column_index, (value, source_type) in enumerate(zip(values, source_types), start=1):
-                if isinstance(value, datetime) and value.time() == time.min:
+                date_only = isinstance(value, datetime) and value.time().replace(tzinfo=None) == time.min
+                if date_only:
                     value = value.date()
                 cell = data.cell(output_row, column_index, value)
+                if date_only:
+                    cell.number_format = "yyyy-mm-dd"
                 # Preserve literal strings that resemble formulas/errors as text.
                 if isinstance(value, str) and source_type == "s":
                     cell.data_type = "s"
