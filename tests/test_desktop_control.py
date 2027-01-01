@@ -826,3 +826,90 @@ def test_browser_navigation_rejects_noncanonical_numeric_loopback_hosts(url):
     with pytest.raises(DesktopControlError, match="public HTTP"):
         desktop.open_url(url)
     assert backend.actions == []
+
+
+def test_normalize_absolute_maps_virtual_desktop_edges():
+    from manisha.core.desktop_control import normalize_absolute
+
+    assert normalize_absolute(-1920, 0, -1920, 0, 3840, 1080) == (0, 0)
+    assert normalize_absolute(1919, 1079, -1920, 0, 3840, 1080) == (65535, 65535)
+
+
+def test_normalize_absolute_rejects_invalid_virtual_desktop_size():
+    from manisha.core.desktop_control import normalize_absolute
+
+    with pytest.raises(ValueError, match="dimensions"):
+        normalize_absolute(0, 0, 0, 0, 1, 1080)
+
+
+def test_native_key_shortcut_sends_modifier_down_then_key_then_releases():
+    from manisha.core.desktop_control import WindowsDesktopBackend
+
+    class FakeUser32:
+        def __init__(self):
+            self.events = []
+
+        def SendInput(self, count, batch, size):
+            self.events.extend(batch[index] for index in range(count))
+            return count
+
+    backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
+    backend._user32 = FakeUser32()
+    backend._task_session = ActiveSession()
+    backend.press_key("ctrl+s")
+
+    assert [event.ki.wVk for event in backend._user32.events] == [0x11, 0x53, 0x53, 0x11]
+    assert [event.ki.dwFlags for event in backend._user32.events] == [0, 0, 2, 2]
+
+
+def test_native_unicode_typing_emits_utf16_units_and_releases_each_unit(monkeypatch):
+    from manisha.core import desktop_control
+    from manisha.core.desktop_control import WindowsDesktopBackend
+
+    class FakeUser32:
+        def __init__(self):
+            self.events = []
+
+        def SendInput(self, count, batch, size):
+            self.events.extend(batch[index] for index in range(count))
+            return count
+
+    backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
+    backend._user32 = FakeUser32()
+    backend._task_session = ActiveSession()
+    monkeypatch.setattr(desktop_control.time, "sleep", lambda _seconds: None)
+    backend.type_text("A🙂")
+
+    assert [event.ki.wScan for event in backend._user32.events] == [
+        0x0041, 0x0041, 0xD83D, 0xD83D, 0xDE42, 0xDE42
+    ]
+    assert [event.ki.dwFlags for event in backend._user32.events] == [
+        4, 6, 4, 6, 4, 6
+    ]
+
+
+def test_native_input_cleanup_still_runs_after_task_stop():
+    from manisha.core.desktop_control import WindowsDesktopBackend
+
+    class FakeUser32:
+        def __init__(self):
+            self.count = 0
+
+        def SendInput(self, count, batch, size):
+            self.count += count
+            return count
+
+    class FakePyAutoGUI:
+        def keyUp(self, _key):
+            pass
+
+        def mouseUp(self, button):
+            pass
+
+    backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
+    backend._user32 = FakeUser32()
+    backend._task_session = StoppedSession()
+    backend._pyautogui = FakePyAutoGUI()
+    backend.release_all_inputs()
+
+    assert backend._user32.count > 0
