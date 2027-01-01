@@ -405,7 +405,8 @@ def register_desktop_tools(registry, controller, *, user_request):
             raise DesktopControlError("An application name is required.")
         # A named app in the user's task is sufficient intent (e.g. "Excel me
         # report banao"); otherwise require an explicit open/launch command.
-        named_in_task = target.casefold() in request.casefold()
+        target_words = [word for word in re.findall(r"[a-z0-9]+", target.casefold()) if len(word) > 2]
+        named_in_task = any(word in request.casefold() for word in target_words)
         explicit_open = bool(re.search(
             r"\b(open|launch|start|run|kholo|khol|chalao)\b", request, re.IGNORECASE
         ))
@@ -413,12 +414,36 @@ def register_desktop_tools(registry, controller, *, user_request):
             raise DesktopControlError(
                 "The app must be named in the user task or explicitly requested to open."
             )
+        # Reuse a unique visible app window rather than launching duplicates.
+        try:
+            visible_windows = controller.list_windows(30)
+            matches = [
+                item for item in visible_windows
+                if any(word in item.get("title", "").casefold() for word in target_words)
+            ]
+            exact = [
+                item for item in matches
+                if target.casefold() in item.get("title", "").casefold()
+            ]
+            if len(exact) == 1:
+                matches = exact
+            if len(matches) == 1:
+                title = matches[0]["title"]
+                controller.activate_window(title)
+                return {"action": "open_app", "opened": target, "already_open": True, "window_title": title}
+            if len(matches) > 1:
+                raise DesktopControlError("More than one matching app window is open; specify which window to use.")
+        except DesktopControlError:
+            raise
+        except Exception:
+            # If window enumeration is unavailable, fall back to Start Menu launch.
+            pass
         from manisha.core.windows_apps import open_windows_app
         try:
             result = open_windows_app(target)
         except (ValueError, FileNotFoundError, OSError) as exc:
             raise DesktopControlError(str(exc)) from exc
-        return {"action": "open_app", **result}
+
 
     registry.register(
         name="desktop.open_app",
