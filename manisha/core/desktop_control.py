@@ -305,7 +305,7 @@ _KEY_UP = 0x0002
 _KEY_UNICODE = 0x0004
 _WHEEL_DELTA = 120
 _VIRTUAL_SCREEN = (76, 77, 78, 79)
-_INPUT_TAG = 0x4D414E49
+_INPUT_TAG = 0x05C7D1FE  # FreeFall OUR_TAG; ignored by the user-input takeover hooks.
 
 class _MOUSEINPUT(ctypes.Structure):
     _fields_ = [
@@ -485,11 +485,30 @@ class WindowsDesktopBackend:
             raise
 
     def bind_task_session(self, task_session):
-        """Attach the task's cancellation signal to interruptible backend work."""
+        """Attach task cancellation and listen-only manual-takeover hooks."""
         self._task_session = task_session
         adapter = getattr(self, "_input_adapter", None)
         if adapter is not None:
             adapter.bind_task_session(task_session)
+        if __import__("sys").platform == "win32":
+            previous = getattr(self, "_input_monitor", None)
+            if previous is not None:
+                previous.stop()
+            from manisha.core.freefall_input_monitor import WindowsInputMonitor
+            monitor = WindowsInputMonitor(task_session)
+            try:
+                monitor.start()
+            except Exception as exc:
+                if adapter is not None:
+                    adapter.release_all_inputs()
+                raise DesktopControlError(
+                    "MANISHA could not start its Windows user-input takeover monitor; "
+                    "desktop actions are blocked until monitoring is available."
+                ) from exc
+            self._input_monitor = monitor
+            register_stop = getattr(task_session, "add_stop_callback", None)
+            if callable(register_stop):
+                register_stop(monitor.stop)
 
     def _raise_if_task_stopped(self):
         session = getattr(self, "_task_session", None)
