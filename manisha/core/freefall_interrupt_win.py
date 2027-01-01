@@ -159,7 +159,9 @@ def run_hook(monitor) -> None:
     monitor._hook_thread_id = int(kernel32.GetCurrentThreadId())
     monitor._ready.set()
     try:
-        while not monitor.error:
+        if monitor._stop_requested.is_set():
+            return
+        while not monitor.error and not monitor._stop_requested.is_set():
             ret = user32.GetMessageW(ctypes.byref(msg), None, 0, 0)
             if ret == -1:
                 raise ctypes.WinError(ctypes.get_last_error())
@@ -172,6 +174,7 @@ def run_hook(monitor) -> None:
 
 
 def stop_hook(monitor) -> None:
+    monitor._stop_requested.set()
     thread_id = getattr(monitor, "_hook_thread_id", None)
     if not thread_id:
         return
