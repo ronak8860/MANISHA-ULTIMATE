@@ -1,7 +1,7 @@
 """Register guarded desktop actions for the trusted AI tool registry."""
 import re
 
-from manisha.core.desktop_control import DesktopControlError
+from manisha.core.desktop_control import DesktopControlError\nfrom manisha.core.task_session import TaskCancelledError
 
 
 _SENSITIVE_TASK_TERMS = re.compile(
@@ -433,14 +433,16 @@ def register_desktop_tools(registry, controller, *, user_request):
                 return {"action": "open_app", "opened": target, "already_open": True, "window_title": title}
             if len(matches) > 1:
                 raise DesktopControlError("More than one matching app window is open; specify which window to use.")
-        except DesktopControlError:
+        except (DesktopControlError, TaskCancelledError):
             raise
         except Exception:
             # If window enumeration is unavailable, fall back to Start Menu launch.
             pass
         from manisha.core.windows_apps import open_windows_app
         try:
-            result = open_windows_app(target)
+            result = open_windows_app(\n                target, check_task=controller.task_session.raise_if_stopped\n            )
+        except TaskCancelledError:
+            raise
         except (ValueError, FileNotFoundError, OSError) as exc:
             raise DesktopControlError(str(exc)) from exc
         return {"action": "open_app", **result}
