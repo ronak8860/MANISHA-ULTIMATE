@@ -8,7 +8,8 @@ import pytest
 
 from manisha.core.freefall_compat import OSEvent
 from manisha.core.freefall_windows import (
-    INPUT, OUR_TAG, WindowsBackend, normalize_absolute, typing_clusters,\n    type_chunks,
+    INPUT, OUR_TAG, WindowsBackend, normalize_absolute, typing_clusters,
+    type_chunks,
 )
 
 
