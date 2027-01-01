@@ -325,8 +325,19 @@ class WindowsDesktopBackend:
         return 0, 0, width, height
 
 
+    def _validate_screen_point(self, x, y):
+        if (
+            isinstance(x, bool) or not isinstance(x, int)
+            or isinstance(y, bool) or not isinstance(y, int)
+        ):
+            raise DesktopControlError("Screen coordinates must be integers.")
+        left, top, width, height = self.screen_bounds()
+        if not (left <= x < left + width and top <= y < top + height):
+            raise DesktopControlError("Coordinates are outside the physical virtual desktop.")
+
     def click(self, x, y):
         self._raise_if_task_stopped()
+        self._validate_screen_point(x, y)
         self._input_adapter.click(x, y)
         self._raise_if_task_stopped()
 
@@ -337,11 +348,13 @@ class WindowsDesktopBackend:
 
     def move_mouse(self, x, y):
         self._raise_if_task_stopped()
+        self._validate_screen_point(x, y)
         self._input_adapter.move_mouse(x, y)
         self._raise_if_task_stopped()
 
     def double_click(self, x, y):
         self._raise_if_task_stopped()
+        self._validate_screen_point(x, y)
         self._input_adapter.double_click(x, y)
         self._raise_if_task_stopped()
 
@@ -383,6 +396,8 @@ class WindowsDesktopBackend:
 
     def drag(self, start_x, start_y, end_x, end_y, duration):
         self._raise_if_task_stopped()
+        self._validate_screen_point(start_x, start_y)
+        self._validate_screen_point(end_x, end_y)
         self._input_adapter.drag(start_x, start_y, end_x, end_y, duration)
         self._raise_if_task_stopped()
 
