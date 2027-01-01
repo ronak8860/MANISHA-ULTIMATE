@@ -61,7 +61,7 @@ jobs:
           if (!(Test-Path "$tessdata/hin.traineddata") -or (Get-Item "$tessdata/hin.traineddata").Length -ne 11895564) { throw "Hindi Tesseract language data size mismatch." }
           $modelBlob = (git hash-object "$tessdata/hin.traineddata").Trim()
           if ($modelBlob -ne 'bb1e1c2da68a2b56d74fdf49a9dd53e7198b3302') { throw "Hindi Tesseract language data integrity check failed." }
-      - run: python -m pip install --upgrade pip pytest pyinstaller openpyxl keyring vosk sounddevice pyttsx3 pillow pyautogui pywinauto pypdf python-docx reportlab pytesseract opencv-python-headless
+      - run: python -m pip install --upgrade pip pytest pyinstaller openpyxl keyring vosk sounddevice pyttsx3 pillow pyautogui pywinauto uiautomation pypdf python-docx reportlab pytesseract opencv-python-headless
       - run: python -m pytest -q
       - name: Package Python app with native modules
         shell: pwsh
