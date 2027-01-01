@@ -313,7 +313,7 @@ def test_relevant_context_freshness_does_not_override_stronger_relevance(tmp_pat
         )
 
     context = store.relevant_context("MANISHA recovery", now=now)
-    assert context.index("MANISHA recovery MANISHA recovery") < context.index("MANISHA recovery]")
+    assert context.index("confidence 1.00") < context.index("confidence 0.10")
 
 
 def test_relevant_context_uses_reference_time_for_expiry_visibility(tmp_path):

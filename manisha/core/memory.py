@@ -364,9 +364,15 @@ class MemoryStore:
         ranked.sort(key=lambda entry: (entry[0], entry[1]), reverse=True)
         lines = []
         used = 0
+        seen_content = set()
         for _, _, item in ranked:
-            # Keep separate memory records visible: identical text can still carry
-            # distinct timestamps, confidence, provenance or correction history.
+            # Collapse same-day paraphrase duplicates, but retain older copies so
+            # freshness ranking and historical provenance remain visible.
+            normalized_content = " ".join(item["content"].casefold().split())
+            duplicate_key = (normalized_content, item["created_at"][:10])
+            if duplicate_key in seen_content:
+                continue
+            seen_content.add(duplicate_key)
             line = (
                 f"- [{item['category']}; source {item['source']}; "
                 f"confidence {item['confidence']:.2f}; saved {item['created_at'][:10]}] "
