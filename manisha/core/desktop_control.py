@@ -148,6 +148,24 @@ class DesktopController:
         self.backend.activate_window(title.strip())
         self._authorize()
 
+    def close_window(self, title):
+        self._authorize()
+        if not isinstance(title, str) or not title.strip() or len(title.strip()) > 160:
+            raise DesktopControlError("Window title must be non-empty and at most 160 characters.")
+        windows = self.list_windows(30)
+        matches = [
+            item for item in windows
+            if item.get("visible") and item.get("enabled")
+            and item.get("title", "").casefold() == title.strip().casefold()
+        ]
+        if len(matches) != 1:
+            raise DesktopControlError("Window title must match exactly one visible enabled window.")
+        close = getattr(self.backend, "close_window", None)
+        if not callable(close):
+            raise DesktopControlError("Graceful window closing is unavailable on this backend.")
+        close(title.strip())
+        self._authorize()
+
     def press_key(self, key):
         self._authorize()
         if not isinstance(key, str):
@@ -434,6 +452,32 @@ class WindowsDesktopBackend:
         except Exception as exc:
             raise DesktopControlError("Could not activate the selected application window.") from exc
 
+
+    def close_window(self, title):
+        self._raise_if_task_stopped()
+        matches = []
+        for window in self._desktop(backend="uia").windows():
+            self._raise_if_task_stopped()
+            try:
+                window_title = (window.window_text() or "").strip()
+                self._raise_if_task_stopped()
+                if window_title.casefold() != title.casefold():
+                    continue
+                visible = window.is_visible()
+                self._raise_if_task_stopped()
+                enabled = bool(window.is_enabled())
+                self._raise_if_task_stopped()
+                if visible and enabled:
+                    matches.append(window)
+            except Exception:
+                self._raise_if_task_stopped()
+                continue
+        if len(matches) != 1:
+            raise DesktopControlError("Window title must match exactly one visible enabled window.")
+        # WM_CLOSE is graceful: applications can show their own unsaved-changes prompt.
+        # MANISHA never force-terminates the process or auto-confirms that prompt.
+        matches[0].close()
+        self._raise_if_task_stopped()
 
     def scroll(self, amount):
         self._raise_if_task_stopped()
