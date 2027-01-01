@@ -28,6 +28,7 @@ def test_windows_backend_delegates_input_actions_to_freefall_adapter():
     backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
     backend._input_adapter = Adapter()
     backend._task_session = TaskSession()
+    backend.screen_bounds = lambda: (0, 0, 100, 100)
     backend.click(10, 20)
     backend.press_key("ctrl+s")
     backend.move_mouse(30, 40)
@@ -365,6 +366,7 @@ def test_openultron_ui_automation_control_is_clicked_through_freefall_adapter(mo
     backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
     backend._input_adapter = Adapter()
     backend._task_session = TaskSession()
+    backend.screen_bounds = lambda: (0, 0, 200, 100)
     monkeypatch.setattr(
         "manisha.core.openultron_uia.inspect_controls",
         lambda query, limit: [{
