@@ -61,8 +61,8 @@ def test_drag_always_releases_mouse_button_when_motion_fails():
     backend.fail_on_kind = "mouse_move"
     with pytest.raises(RuntimeError, match="simulated"):
         adapter.drag(0, 0, 100, 100, 0.05)
-    assert backend.events[0].kind == "mouse_move"
-    assert backend.events[1].kind == "mouse_down"
+    assert backend.events[0].kind == "mouse_down"
+    assert backend.events[1].kind == "mouse_move"
     assert backend.events[-1].kind == "mouse_up"
 
 
