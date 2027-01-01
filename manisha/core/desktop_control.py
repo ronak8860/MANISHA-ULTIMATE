@@ -743,6 +743,31 @@ class WindowsDesktopBackend:
         return result[:limit]
 
     def click_control(self, name):
+        self._raise_if_task_stopped()
+        try:
+            # Use the same foreground window and cached raw-view snapshot that
+            # OpenUltron exposes; click its verified screen rectangle through
+            # FreeFall's native input backend.
+            from manisha.core.openultron_uia import inspect_controls
+            visible = inspect_controls(query=name, limit=40)
+            matches = [
+                item for item in visible
+                if item["name"].casefold() == name.casefold()
+            ]
+            if len(matches) == 1:
+                target = matches[0]
+                if not target["visible"] or not target["enabled"]:
+                    raise DesktopControlError("Control is not visible and enabled.")
+                self.click(int(target["x"]), int(target["y"]))
+                return
+        except TaskCancelledError:
+            raise
+        except DesktopControlError:
+            raise
+        except Exception:
+            # Preserve the existing pywinauto route if the optional UIA cache
+            # cannot inspect this particular application.
+            self._raise_if_task_stopped()
         result, _ = self._active_controls()
         matches = [
             item for item in result
