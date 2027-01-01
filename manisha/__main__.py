@@ -2903,6 +2903,11 @@ class App:
             self._label(card, value, 10, TEXT).pack(anchor="w", pady=(5, 0))
 
 def main():
+    # Set per-monitor DPI awareness before Tk creates the first HWND. FreeFall's
+    # Windows input backend depends on physical-pixel UIA and mouse coordinates.
+    if __import__("sys").platform == "win32":
+        from manisha.core.freefall_win32 import ensure_dpi_aware
+        ensure_dpi_aware()
     root = tk.Tk()
     App(root)
     root.mainloop()
