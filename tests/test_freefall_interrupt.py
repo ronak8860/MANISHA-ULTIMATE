@@ -61,3 +61,13 @@ def test_monitor_starts_and_stops_real_hooks():
     assert monitor.error is None
     monitor.stop()
     session.close()
+
+
+
+def test_low_level_hook_structures_match_pointer_width():
+    import ctypes
+
+    expected_keyboard = 24 if ctypes.sizeof(ctypes.c_void_p) == 8 else 20
+    expected_mouse = 32 if ctypes.sizeof(ctypes.c_void_p) == 8 else 24
+    assert ctypes.sizeof(KBDLLHOOKSTRUCT) == expected_keyboard
+    assert ctypes.sizeof(MSLLHOOKSTRUCT) == expected_mouse
