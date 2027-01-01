@@ -408,7 +408,7 @@ def register_desktop_tools(registry, controller, *, user_request):
         # report banao"); otherwise require an explicit open/launch command.
         target_words = [word for word in re.findall(r"[a-z0-9]+", target.casefold()) if len(word) > 2]
         named_in_task = any(
-            re.search(rf"\\b{re.escape(word)}\\b", request, re.IGNORECASE)
+            re.search(rf"\b{re.escape(word)}\b", request, re.IGNORECASE)
             for word in target_words
         )
         explicit_open = bool(re.search(
@@ -424,7 +424,7 @@ def register_desktop_tools(registry, controller, *, user_request):
             matches = [
                 item for item in visible_windows
                 if any(
-                    re.search(rf"\\b{re.escape(word)}\\b", item.get("title", ""), re.IGNORECASE)
+                    re.search(rf"\b{re.escape(word)}\b", item.get("title", ""), re.IGNORECASE)
                     for word in target_words
                 )
             ]
