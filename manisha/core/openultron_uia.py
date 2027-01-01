@@ -49,9 +49,10 @@ def control_record(*, name, kind, localized, rect, window_rect,
     if not (win_left <= x <= win_right and win_top <= y <= win_bottom):
         return None
     heading = kind == "TextControl" and localized == "heading"
+    generated_media_label = kind == "GroupControl" and localized.casefold() in {"video", "audio"} and bool(name)
     if not name and not heading:
         return None
-    if kind not in _CLICKABLE and not heading:
+    if kind not in _CLICKABLE and not heading and not generated_media_label:
         return None
     return {
         "name": str(name or ""),
@@ -213,7 +214,7 @@ def inspect_controls(query: str | None = None, limit: int = 40) -> list[dict[str
     window = auto.ControlFromHandle(hwnd)
     if window is None:
         return []
-    records = _snapshot(window)
+    records = _snapshot(window, fresh=True)
     if query:
         needle = query.casefold().strip()
         records = [item for item in records if needle in item["name"].casefold()]
