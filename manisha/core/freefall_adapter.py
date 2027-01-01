@@ -80,9 +80,11 @@ class FreeFallInputAdapter:
         pressed = []
         try:
             for part in parts:
+                self._check()
+                self.backend.post(OSEvent("key_down", key=part))
                 pressed.append(part)
                 self._held_keys.add(part)
-                self._post(OSEvent("key_down", key=part))
+                self._check()
             for part in reversed(pressed):
                 self._post(OSEvent("key_up", key=part))
                 self._held_keys.discard(part)
