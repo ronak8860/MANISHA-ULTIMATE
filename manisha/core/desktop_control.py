@@ -70,20 +70,29 @@ class DesktopController:
         elif not self.task_session.is_active():
             raise DesktopControlError("An active task session is required.")
 
+    def _screen_bounds(self):
+        bounds = getattr(self.backend, "screen_bounds", None)
+        if callable(bounds):
+            left, top, width, height = bounds()
+            if (
+                any(isinstance(value, bool) or not isinstance(value, int)
+                    for value in (left, top, width, height))
+                or width <= 1 or height <= 1
+            ):
+                raise DesktopControlError("The virtual desktop reported invalid screen bounds.")
+            return left, top, width, height
+        width, height = self.backend.screen_size()
+        return 0, 0, width, height
+
     def click(self, x, y):
-        adapter = getattr(self, "_input_adapter", None)
-        if adapter is not None:
-            adapter.click(x, y)
-            self._raise_if_task_stopped()
-            return
         self._authorize()
         if (isinstance(x, bool) or not isinstance(x, int)
                 or isinstance(y, bool) or not isinstance(y, int)):
             raise DesktopControlError("Screen coordinates must be integers.")
-        width, height = self.backend.screen_size()
+        left, top, width, height = self._screen_bounds()
         self._authorize()
-        if not (0 <= x < width and 0 <= y < height):
-            raise DesktopControlError("Click coordinates are outside the screen.")
+        if not (left <= x < left + width and top <= y < top + height):
+            raise DesktopControlError("Click coordinates are outside the virtual desktop.")
         self.backend.click(x, y)
         self._authorize()
 
@@ -91,39 +100,24 @@ class DesktopController:
         if (isinstance(x, bool) or not isinstance(x, int)
                 or isinstance(y, bool) or not isinstance(y, int)):
             raise DesktopControlError("Screen coordinates must be integers.")
-        width, height = self.backend.screen_size()
+        left, top, width, height = self._screen_bounds()
         self._authorize()
-        if not (0 <= x < width and 0 <= y < height):
-            raise DesktopControlError("Coordinates are outside the current screen.")
+        if not (left <= x < left + width and top <= y < top + height):
+            raise DesktopControlError("Coordinates are outside the virtual desktop.")
 
     def move_mouse(self, x, y):
-        adapter = getattr(self, "_input_adapter", None)
-        if adapter is not None:
-            adapter.move_mouse(x, y)
-            self._raise_if_task_stopped()
-            return
         self._authorize()
         self._validate_point(x, y)
         self.backend.move_mouse(x, y)
         self._authorize()
 
     def double_click(self, x, y):
-        adapter = getattr(self, "_input_adapter", None)
-        if adapter is not None:
-            adapter.double_click(x, y)
-            self._raise_if_task_stopped()
-            return
         self._authorize()
         self._validate_point(x, y)
         self.backend.double_click(x, y)
         self._authorize()
 
     def drag(self, start_x, start_y, end_x, end_y, *, duration=0.5):
-        adapter = getattr(self, "_input_adapter", None)
-        if adapter is not None:
-            adapter.drag(start_x, start_y, end_x, end_y, duration)
-            self._raise_if_task_stopped()
-            return
         self._authorize()
         self._validate_point(start_x, start_y)
         self._validate_point(end_x, end_y)
@@ -158,11 +152,6 @@ class DesktopController:
         self._authorize()
 
     def press_key(self, key):
-        adapter = getattr(self, "_input_adapter", None)
-        if adapter is not None:
-            adapter.press_key(key)
-            self._raise_if_task_stopped()
-            return
         self._authorize()
         if not isinstance(key, str):
             raise DesktopControlError("Keyboard key must be text.")
@@ -173,11 +162,6 @@ class DesktopController:
         self._authorize()
 
     def scroll(self, amount):
-        adapter = getattr(self, "_input_adapter", None)
-        if adapter is not None:
-            adapter.scroll(amount)
-            self._raise_if_task_stopped()
-            return
         self._authorize()
         if isinstance(amount, bool) or not isinstance(amount, int) or not -1000 <= amount <= 1000:
             raise DesktopControlError("Scroll amount must be an integer between -1000 and 1000.")
@@ -185,11 +169,6 @@ class DesktopController:
         self._authorize()
 
     def type_text(self, value):
-        adapter = getattr(self, "_input_adapter", None)
-        if adapter is not None:
-            adapter.type_text(value)
-            self._raise_if_task_stopped()
-            return
         self._authorize()
         if not isinstance(value, str) or not value or len(value) > 4000 or "\x00" in value:
             raise DesktopControlError("Text must be non-empty, at most 4000 characters, and contain no NUL.")
@@ -426,7 +405,25 @@ class WindowsDesktopBackend:
         self._raise_if_task_stopped()
         return int(size.width), int(size.height)
 
+    def screen_bounds(self):
+        """Physical-pixel bounds for the complete Windows virtual desktop."""
+        self._raise_if_task_stopped()
+        adapter = getattr(self, "_input_adapter", None)
+        input_backend = getattr(adapter, "backend", None)
+        bounds = getattr(input_backend, "_virtual_screen", None)
+        if callable(bounds):
+            result = bounds()
+            self._raise_if_task_stopped()
+            return tuple(int(value) for value in result)
+        width, height = self.screen_size()
+        return 0, 0, width, height
+
     def click(self, x, y):
+        adapter = getattr(self, "_input_adapter", None)
+        if adapter is not None:
+            adapter.click(x, y)
+            self._raise_if_task_stopped()
+            return
         self._raise_if_task_stopped()
         try:
             self._send_mouse_events(
@@ -440,6 +437,11 @@ class WindowsDesktopBackend:
             raise
 
     def press_key(self, key):
+        adapter = getattr(self, "_input_adapter", None)
+        if adapter is not None:
+            adapter.press_key(key)
+            self._raise_if_task_stopped()
+            return
         self._raise_if_task_stopped()
         parts = key.split("+")
         try:
@@ -461,11 +463,21 @@ class WindowsDesktopBackend:
             raise
 
     def move_mouse(self, x, y):
+        adapter = getattr(self, "_input_adapter", None)
+        if adapter is not None:
+            adapter.move_mouse(x, y)
+            self._raise_if_task_stopped()
+            return
         self._raise_if_task_stopped()
         self._send_mouse_events(self._absolute_move_event(x, y))
         self._raise_if_task_stopped()
 
     def double_click(self, x, y):
+        adapter = getattr(self, "_input_adapter", None)
+        if adapter is not None:
+            adapter.double_click(x, y)
+            self._raise_if_task_stopped()
+            return
         self._raise_if_task_stopped()
         try:
             self._send_mouse_events(
@@ -519,6 +531,11 @@ class WindowsDesktopBackend:
             raise DesktopControlError("The desktop task has been stopped.")
 
     def drag(self, start_x, start_y, end_x, end_y, duration):
+        adapter = getattr(self, "_input_adapter", None)
+        if adapter is not None:
+            adapter.drag(start_x, start_y, end_x, end_y, duration)
+            self._raise_if_task_stopped()
+            return
         steps = max(1, min(100, int(duration / 0.02) + 1))
         self._raise_if_task_stopped()
         started = time.monotonic()
@@ -610,6 +627,11 @@ class WindowsDesktopBackend:
             raise DesktopControlError("Could not activate the selected application window.") from exc
 
     def scroll(self, amount):
+        adapter = getattr(self, "_input_adapter", None)
+        if adapter is not None:
+            adapter.scroll(amount)
+            self._raise_if_task_stopped()
+            return
         remaining = amount
         while remaining:
             self._raise_if_task_stopped()
@@ -671,6 +693,11 @@ class WindowsDesktopBackend:
             return None
 
     def type_text(self, value):
+        adapter = getattr(self, "_input_adapter", None)
+        if adapter is not None:
+            adapter.type_text(value)
+            self._raise_if_task_stopped()
+            return
         self._raise_if_task_stopped()
         if not isinstance(value, str):
             raise DesktopControlError("Text must be Unicode text.")
