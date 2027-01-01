@@ -334,7 +334,10 @@ class FileTools:
             stored.unlink()
             manifest.unlink()
         except Exception:
-            if created:
+            # If the quarantine payload has already been removed, restoration
+            # succeeded and only metadata cleanup failed. Preserve the restored
+            # user data rather than deleting the sole remaining copy.
+            if created and stored.exists():
                 destination.unlink(missing_ok=True)
             raise
         return str(destination)
