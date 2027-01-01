@@ -385,7 +385,7 @@ class WindowsDesktopBackend:
         self._raise_if_task_stopped()
         return int(size.width), int(size.height)
 
-    def click(
+    def click(self, x, y):
         self._raise_if_task_stopped()
         self._send_mouse_events(
             self._absolute_move_event(x, y),
@@ -394,7 +394,7 @@ class WindowsDesktopBackend:
         )
         self._raise_if_task_stopped()
 
-    def press_key(
+    def press_key(self, key):
         self._raise_if_task_stopped()
         parts = key.split("+")
         try:
@@ -411,12 +411,12 @@ class WindowsDesktopBackend:
         self._send_mouse_events(*events)
         self._raise_if_task_stopped()
 
-    def move_mouse(
+    def move_mouse(self, x, y):
         self._raise_if_task_stopped()
         self._send_mouse_events(self._absolute_move_event(x, y))
         self._raise_if_task_stopped()
 
-    def double_click(
+    def double_click(self, x, y):
         self._raise_if_task_stopped()
         self._send_mouse_events(
             self._absolute_move_event(x, y),
@@ -443,7 +443,7 @@ class WindowsDesktopBackend:
         elif session is not None and not session.is_active():
             raise DesktopControlError("The desktop task has been stopped.")
 
-    def drag(
+    def drag(self, start_x, start_y, end_x, end_y, duration):
         steps = max(1, min(100, int(duration / 0.02) + 1))
         self._raise_if_task_stopped()
         started = time.monotonic()
@@ -532,7 +532,7 @@ class WindowsDesktopBackend:
         except Exception as exc:
             raise DesktopControlError("Could not activate the selected application window.") from exc
 
-    def scroll(
+    def scroll(self, amount):
         remaining = amount
         while remaining:
             self._raise_if_task_stopped()
@@ -547,7 +547,7 @@ class WindowsDesktopBackend:
                     self._raise_if_task_stopped()
         self._raise_if_task_stopped()
 
-    def release_all_inputs(
+    def release_all_inputs(self):
         if hasattr(self, "_user32"):
             release_events = []
             for vk in (0x10, 0x11, 0x12, 0x5B, 0x5C, 0x0D, 0x09, 0x1B, 0x20, 0x08, 0x2E):
@@ -589,7 +589,7 @@ class WindowsDesktopBackend:
         except Exception:
             return None
 
-    def type_text(
+    def type_text(self, value):
         self._raise_if_task_stopped()
         if not isinstance(value, str):
             raise DesktopControlError("Text must be Unicode text.")
