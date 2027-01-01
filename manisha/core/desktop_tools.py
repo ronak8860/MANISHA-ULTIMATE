@@ -395,6 +395,48 @@ def register_desktop_tools(registry, controller, *, user_request):
             "required":["start_x","start_y","end_x","end_y"],"additionalProperties":False},
         action={"kind":"write","scope":"local","reversible":True}, handler=drag,
     )
+    def open_app(payload):
+        if sensitive_task:
+            raise DesktopControlError(
+                "Application launching is disabled for payment or credential tasks."
+            )
+        target = payload["name"].strip()
+        if not target:
+            raise DesktopControlError("An application name is required.")
+        # A named app in the user's task is sufficient intent (e.g. "Excel me
+        # report banao"); otherwise require an explicit open/launch command.
+        named_in_task = target.casefold() in request.casefold()
+        explicit_open = bool(re.search(
+            r"\\b(open|launch|start|run|kholo|khol|chalao)\\b", request, re.IGNORECASE
+        ))
+        if not named_in_task and not explicit_open:
+            raise DesktopControlError(
+                "The app must be named in the user task or explicitly requested to open."
+            )
+        from manisha.core.windows_apps import open_windows_app
+        try:
+            result = open_windows_app(target)
+        except (ValueError, FileNotFoundError, OSError) as exc:
+            raise DesktopControlError(str(exc)) from exc
+        return {"action": "open_app", **result}
+
+    registry.register(
+        name="desktop.open_app",
+        description=(
+            "Open a named Windows application using a fixed safe app alias or a unique "
+            "Start Menu shortcut. Use when the active user-authorized task needs an app "
+            "that is not already open. Never accept executable paths, shell commands or arguments."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {"name": {"type": "string", "description": "Application display name, e.g. Excel, Notepad, Calculator."}},
+            "required": ["name"],
+            "additionalProperties": False,
+        },
+        action={"kind": "launch_app", "scope": "local"},
+        handler=open_app,
+    )
+
     registry.register(
         name="desktop.list_windows", description="List up to 30 visible Windows application windows and their titles.",
         input_schema={"type":"object","properties":{"limit":{"type":"integer"}},"required":[],"additionalProperties":False},
