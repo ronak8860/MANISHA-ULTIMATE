@@ -64,3 +64,13 @@ def test_control_record_keeps_named_edit_field_and_password_metadata():
     )
     assert record["is_password"] is True
     assert record["enabled"] is False
+
+
+
+def test_unknown_password_metadata_remains_unknown_for_edit_fields():
+    record = control_record(
+        name="Potential password", kind="EditControl", localized="edit",
+        rect=(10, 20, 110, 60), window_rect=(0, 0, 300, 200),
+        is_password=None, is_enabled=True,
+    )
+    assert record["is_password"] is None
