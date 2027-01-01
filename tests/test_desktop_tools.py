@@ -520,3 +520,20 @@ def test_open_app_is_blocked_for_payment_or_credential_tasks():
     with pytest.raises(DesktopControlError, match="payment or credential"):
         call(registry, "desktop.open_app", {"name": "Banking"}, session)
     assert backend.actions == []
+
+
+
+def test_open_app_reuses_existing_unique_window_instead_of_launching_duplicate(monkeypatch):
+    backend = FakeBackend()
+    backend.list_windows = lambda limit=30: [
+        {"title": "Book1 - Excel", "visible": True, "enabled": True}
+    ]
+    registry, backend, session = make_registry("Open Excel.", backend)
+    monkeypatch.setattr(
+        "manisha.core.windows_apps.open_windows_app",
+        lambda _name: pytest.fail("must reuse the existing Excel window"),
+    )
+    result = call(registry, "desktop.open_app", {"name": "Excel"}, session)
+    assert result["status"] == "success"
+    assert result["result"]["already_open"] is True
+    assert backend.actions == [("activate_window", "Book1 - Excel")]
