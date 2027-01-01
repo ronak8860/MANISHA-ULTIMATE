@@ -427,7 +427,9 @@ class WindowsDesktopBackend:
         self._input_adapter.scroll(amount)
         self._raise_if_task_stopped()
     def release_all_inputs(self):
-        self._input_adapter.release_all_inputs()
+        adapter = getattr(self, "_input_adapter", None)
+        if adapter is not None:
+            adapter.release_all_inputs()
     def is_password_field(self):
         """Return None rather than guessing if UI Automation cannot inspect focus."""
         try:
