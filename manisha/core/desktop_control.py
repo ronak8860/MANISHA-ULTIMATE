@@ -577,7 +577,9 @@ class WindowsDesktopBackend:
             if len(matches) != 1:
                 raise DesktopControlError("Window title changed or became ambiguous before activation.")
             self._raise_if_task_stopped()
-            matches[0].set_focus()
+            from manisha.core.openultron_uia import focus_window
+            if not focus_window(int(matches[0].handle)):
+                raise DesktopControlError("Windows did not focus the requested application window.")
             self._raise_if_task_stopped()
             active = self._desktop(backend="uia").get_active()
             self._raise_if_task_stopped()
@@ -719,6 +721,20 @@ class WindowsDesktopBackend:
             raise DesktopControlError("Could not inspect the active window with Windows UI Automation.") from exc
 
     def inspect_controls(self, query=None, limit=40):
+        self._raise_if_task_stopped()
+        try:
+            # OpenUltron's cached raw-view UIA snapshot is faster and exposes
+            # browser chrome/controls that the ordinary control view can hide.
+            from manisha.core.openultron_uia import inspect_controls
+            result = inspect_controls(query=query, limit=limit)
+            self._raise_if_task_stopped()
+            if result:
+                return result
+        except TaskCancelledError:
+            raise
+        except Exception:
+            # Keep MANISHA's existing pywinauto UIA path as a safe fallback.
+            self._raise_if_task_stopped()
         result, _ = self._active_controls()
         if query:
             needle = query.casefold().strip()
