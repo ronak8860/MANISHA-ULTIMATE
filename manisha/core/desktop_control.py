@@ -10,7 +10,8 @@ import re
 import webbrowser
 from urllib.parse import urlsplit
 
-from manisha.core.task_session import TaskCancelledError\nfrom manisha.core.freefall_compat import type_chunks
+from manisha.core.task_session import TaskCancelledError
+from manisha.core.freefall_compat import type_chunks
 
 
 class DesktopControlError(RuntimeError):
