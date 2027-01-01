@@ -810,6 +810,8 @@ class ExcelBatchTools:
         blank_key_rows = []
         blank_key_count = 0
         all_keys = set()
+        all_observed_keys = set()
+        file_duplicate_keys = {}
 
         for path, display_name in zip(paths, display_names):
             workbook = load_workbook(
@@ -863,6 +865,7 @@ class ExcelBatchTools:
                         continue
                     if isinstance(key, str):
                         key = key.strip()
+                    all_observed_keys.add(key)
                     if key in records or key in duplicates:
                         if key not in duplicates:
                             duplicate_key_count += 1
@@ -879,17 +882,19 @@ class ExcelBatchTools:
                         values[column] = _json_value(row[index] if index < len(row) else None)
                     records[key] = values
                 file_rows[display_name] = records
+                file_duplicate_keys[display_name] = duplicates
                 all_keys.update(records)
             finally:
                 workbook.close()
 
         ordered_keys = sorted(all_keys, key=lambda value: (type(value).__name__, str(value)))
+        observed_keys = sorted(all_observed_keys, key=lambda value: (type(value).__name__, str(value)))
         missing_keys = {}
         missing_key_counts = {}
         missing_keys_truncated = {}
         for display_name in display_names:
-            present = file_rows[display_name]
-            absent = [key for key in ordered_keys if key not in present]
+            present = set(file_rows[display_name]) | file_duplicate_keys[display_name]
+            absent = [key for key in observed_keys if key not in present]
             missing_key_counts[display_name] = len(absent)
             missing_keys[display_name] = absent[:_MAX_DETAIL_ITEMS]
             missing_keys_truncated[display_name] = len(absent) > len(missing_keys[display_name])
