@@ -88,7 +88,9 @@ def open_windows_app(name: str, *, startfile=None, env=None, check_task=None) ->
 
     fixed_target = _ALIASES.get(key)
     if fixed_target:
-        if callable(check_task):\n            check_task()\n        opener(fixed_target)
+        if callable(check_task):
+            check_task()
+        opener(fixed_target)
         return {"opened": name.strip(), "target": fixed_target}
 
     shortcuts = _start_menu_shortcuts(os.environ if env is None else env)
