@@ -407,7 +407,10 @@ def register_desktop_tools(registry, controller, *, user_request):
         # A named app in the user's task is sufficient intent (e.g. "Excel me
         # report banao"); otherwise require an explicit open/launch command.
         target_words = [word for word in re.findall(r"[a-z0-9]+", target.casefold()) if len(word) > 2]
-        named_in_task = any(word in request.casefold() for word in target_words)
+        named_in_task = any(
+            re.search(rf"\\b{re.escape(word)}\\b", request, re.IGNORECASE)
+            for word in target_words
+        )
         explicit_open = bool(re.search(
             r"\b(open|launch|start|run|kholo|khol|chalao)\b", request, re.IGNORECASE
         ))
@@ -420,7 +423,10 @@ def register_desktop_tools(registry, controller, *, user_request):
             visible_windows = controller.list_windows(30)
             matches = [
                 item for item in visible_windows
-                if any(word in item.get("title", "").casefold() for word in target_words)
+                if any(
+                    re.search(rf"\\b{re.escape(word)}\\b", item.get("title", ""), re.IGNORECASE)
+                    for word in target_words
+                )
             ]
             exact = [
                 item for item in matches
