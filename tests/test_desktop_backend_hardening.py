@@ -1,6 +1,6 @@
 import pytest
 
-from manisha.core.desktop_control import DesktopControlError, WindowsDesktopBackend
+from manisha.core.desktop_control import DesktopControlError, DesktopController, WindowsDesktopBackend
 from manisha.core.task_session import TaskCancelledError, TaskSession
 
 
@@ -419,7 +419,7 @@ def test_backend_binds_manual_takeover_monitor_to_task_session(monkeypatch):
     backend._input_adapter = Adapter()
     backend._input_monitor = None
     session = TaskSession()
-    backend.bind_task_session(session)
+    DesktopController(backend, task_session=session, full_control_enabled=True)
     session.stop("user_input_takeover")
     assert calls == [("bind", session), ("start", session), ("stop",), ("release",)]
 
