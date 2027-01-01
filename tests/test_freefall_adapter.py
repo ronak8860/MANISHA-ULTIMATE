@@ -153,3 +153,18 @@ def test_windows_desktop_backend_uses_the_integrated_freefall_adapter():
     backend.click(12, 34)
     assert backend._input_adapter.session is not None
     assert backend._input_adapter.actions == [("click", 12, 34)]
+
+
+
+def test_stop_before_key_down_does_not_release_a_user_held_key():
+    backend = FakeBackend()
+
+    class AlreadyStopped:
+        def raise_if_stopped(self):
+            raise RuntimeError("emergency_stop")
+
+    adapter = FreeFallInputAdapter(backend=backend)
+    adapter.bind_task_session(AlreadyStopped())
+    with pytest.raises(RuntimeError, match="emergency_stop"):
+        adapter.press_key("ctrl+s")
+    assert backend.events == []
