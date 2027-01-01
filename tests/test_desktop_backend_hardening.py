@@ -7,8 +7,8 @@ from manisha.core.task_session import TaskCancelledError, TaskSession
 def make_backend(pyautogui, session=None):
     backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
     backend._pyautogui = pyautogui
-    if session is not None:
-        backend.bind_task_session(session)
+    # Unit tests exercise backend behavior without installing real OS hooks.
+    backend._task_session = session
     return backend
 
 
@@ -49,7 +49,8 @@ def test_windows_backend_delegates_input_actions_to_freefall_adapter():
     ]
 
 
-def test_active_control_scan_stops_immediately_after_visibility_check():
+def test_active_control_scan_stops_immediately_after_visibility_check(monkeypatch):
+    monkeypatch.setattr("manisha.core.openultron_uia.inspect_controls", lambda query=None, limit=40: [])
     session = TaskSession()
     calls = []
 
@@ -77,7 +78,8 @@ def test_active_control_scan_stops_immediately_after_visibility_check():
     assert calls == []
 
 
-def test_active_control_scan_stops_immediately_after_bounds_read():
+def test_active_control_scan_stops_immediately_after_bounds_read(monkeypatch):
+    monkeypatch.setattr("manisha.core.openultron_uia.inspect_controls", lambda query=None, limit=40: [])
     session = TaskSession()
     calls = []
 
@@ -153,7 +155,8 @@ def test_control_operation_stops_after_visibility_check_before_enabled_check():
     assert calls == []
 
 
-def test_active_control_scan_checks_stop_after_descendant_enumeration():
+def test_active_control_scan_checks_stop_after_descendant_enumeration(monkeypatch):
+    monkeypatch.setattr("manisha.core.openultron_uia.inspect_controls", lambda query=None, limit=40: [])
     session = TaskSession()
     calls = []
 
@@ -200,6 +203,8 @@ def test_coordinate_actions_recheck_authorization_after_screen_size_lookup(metho
     calls = []
 
     class Backend:
+        screen_bounds = None
+
         def bind_task_session(self, task_session):
             calls.append("bind_task_session")
         def release_all_inputs(self):

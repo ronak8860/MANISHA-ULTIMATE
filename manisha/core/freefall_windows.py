@@ -99,10 +99,12 @@ def _key_input(vk: int = 0, scan: int = 0, flags: int = 0) -> INPUT:
 
 def normalize_absolute(x: float, y: float, left: int, top: int, width: int, height: int) -> tuple[int, int]:
     """Virtual-screen pixel -> SendInput ABSOLUTE 0..65535 coordinates."""
+    if width <= 1 or height <= 1:
+        raise ValueError("Virtual screen width and height must both exceed one pixel.")
 
     def axis(value: float, origin: int, span: int) -> int:
         if span <= 1:
-            return 0
+            raise ValueError("Virtual screen dimensions must both exceed one pixel.")
         scaled = round((value - origin) * 65535 / (span - 1))
         return max(0, min(65535, int(scaled)))
 

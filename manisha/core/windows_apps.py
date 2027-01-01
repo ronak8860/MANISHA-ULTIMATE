@@ -12,6 +12,23 @@ import sys
 from pathlib import Path
 
 
+_DISPLAY_NAMES = {
+    "chrome.exe": "Chrome",
+    "msedge.exe": "Microsoft Edge",
+    "notepad.exe": "Notepad",
+    "calc.exe": "Calculator",
+    "mspaint.exe": "Paint",
+    "explorer.exe": "File Explorer",
+    "ms-settings:": "Settings",
+    "taskmgr.exe": "Task Manager",
+    "wt.exe": "Terminal",
+    "cmd.exe": "Command Prompt",
+    "powershell.exe": "PowerShell",
+    "code": "Visual Studio Code",
+    "control.exe": "Control Panel",
+}
+
+
 _ALIASES = {
     "chrome": "chrome.exe",
     "google chrome": "chrome.exe",
@@ -91,7 +108,7 @@ def open_windows_app(name: str, *, startfile=None, env=None, check_task=None) ->
         if callable(check_task):
             check_task()
         opener(fixed_target)
-        return {"opened": name.strip(), "target": fixed_target}
+        return {"opened": _DISPLAY_NAMES.get(fixed_target, name.strip()), "target": fixed_target}
 
     shortcuts = _start_menu_shortcuts(os.environ if env is None else env)
     exact = shortcuts.get(key)

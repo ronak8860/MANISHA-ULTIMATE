@@ -169,3 +169,41 @@ def test_stop_before_key_down_does_not_release_a_user_held_key():
     with pytest.raises(RuntimeError, match="emergency_stop"):
         adapter.press_key("ctrl+s")
     assert backend.events == []
+
+
+def test_scroll_stops_after_first_bounded_chunk_when_task_is_cancelled():
+    backend = FakeBackend()
+
+    class StopAfterFirstChunk:
+        def __init__(self):
+            self.checks = 0
+
+        def raise_if_stopped(self):
+            self.checks += 1
+            if self.checks == 3:
+                raise RuntimeError("emergency_stop")
+
+    adapter = FreeFallInputAdapter(backend=backend)
+    adapter.bind_task_session(StopAfterFirstChunk())
+    with pytest.raises(RuntimeError, match="emergency_stop"):
+        adapter.scroll(25)
+    assert [(event.kind, event.dy) for event in backend.events] == [("scroll", 10)]
+
+
+def test_drag_releases_mouse_when_task_stops_during_motion():
+    backend = FakeBackend()
+
+    class StopAfterMouseDown:
+        def __init__(self):
+            self.checks = 0
+
+        def raise_if_stopped(self):
+            self.checks += 1
+            if self.checks == 3:
+                raise RuntimeError("emergency_stop")
+
+    adapter = FreeFallInputAdapter(backend=backend)
+    adapter.bind_task_session(StopAfterMouseDown())
+    with pytest.raises(RuntimeError, match="emergency_stop"):
+        adapter.drag(0, 0, 100, 100, 0.1)
+    assert [event.kind for event in backend.events] == ["mouse_down", "mouse_up"]

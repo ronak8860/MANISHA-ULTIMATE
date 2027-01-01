@@ -482,7 +482,7 @@ def register_desktop_tools(registry, controller, *, user_request):
             r"\b(close|exit|quit|shut|band|khatam)\b", request, re.IGNORECASE
         ):
             raise DesktopControlError(
-                "The user task must explicitly request closing or exiting a window."
+                "The user task must explicitly request a close or exit action for a window."
             )
         title = payload["title"].strip()
         if not title:
