@@ -61,7 +61,7 @@ def control_record(*, name, kind, localized, rect, window_rect,
         "left": left, "top": top, "right": right, "bottom": bottom,
         "visible": True,
         "enabled": bool(is_enabled),
-        "is_password": bool(is_password) if kind == "EditControl" else False,
+        "is_password": is_password if isinstance(is_password, bool) else None if kind == "EditControl" else False,
     }
 
 
