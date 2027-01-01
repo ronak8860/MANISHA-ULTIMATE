@@ -97,7 +97,7 @@ def test_registers_all_desktop_tools_with_closed_schemas():
         "desktop.read_browser_page", "desktop.open_browser_link", "desktop.fill_browser_field",
         "desktop.select_browser_option", "desktop.set_browser_checkbox", "desktop.select_browser_radio",
         "desktop.move_mouse", "desktop.double_click", "desktop.drag",
-        "desktop.open_app", "desktop.list_windows", "desktop.activate_window", "desktop.set_control_value"
+        "desktop.open_app", "desktop.close_window", "desktop.list_windows", "desktop.activate_window", "desktop.set_control_value"
     }
 
 
