@@ -48,8 +48,10 @@ class FreeFallInputAdapter:
     def click(self, x, y):
         pressed = False
         try:
-            self._post(OSEvent("mouse_down", x=x, y=y, button="left"))
+            self._check()
+            self.backend.post(OSEvent("mouse_down", x=x, y=y, button="left"))
             pressed = True
+            self._check()
         finally:
             if pressed:
                 try:
@@ -74,8 +76,8 @@ class FreeFallInputAdapter:
         pressed = []
         try:
             for part in parts:
-                self._post(OSEvent("key_down", key=part))
                 pressed.append(part)
+                self._post(OSEvent("key_down", key=part))
             for part in reversed(pressed):
                 self._post(OSEvent("key_up", key=part))
                 pressed.pop()
@@ -107,8 +109,10 @@ class FreeFallInputAdapter:
         started = time.monotonic()
         pressed = False
         try:
-            self._post(OSEvent("mouse_down", x=start_x, y=start_y, button="left"))
+            self._check()
+            self.backend.post(OSEvent("mouse_down", x=start_x, y=start_y, button="left"))
             pressed = True
+            self._check()
             for step in range(1, steps + 1):
                 self._check()
                 fraction = step / steps
