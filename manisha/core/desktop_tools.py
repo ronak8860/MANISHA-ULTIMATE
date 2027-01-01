@@ -407,7 +407,7 @@ def register_desktop_tools(registry, controller, *, user_request):
         # report banao"); otherwise require an explicit open/launch command.
         named_in_task = target.casefold() in request.casefold()
         explicit_open = bool(re.search(
-            r"\\b(open|launch|start|run|kholo|khol|chalao)\\b", request, re.IGNORECASE
+            r"\b(open|launch|start|run|kholo|khol|chalao)\b", request, re.IGNORECASE
         ))
         if not named_in_task and not explicit_open:
             raise DesktopControlError(
