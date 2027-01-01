@@ -69,9 +69,9 @@ def test_step_cannot_be_started_twice_while_running(tmp_path):
     store = MissionStore(tmp_path / "missions.sqlite")
     mission_id = store.create("Prevent duplicate execution")
     store.initialize_step_runs(mission_id, [step()])
-    assert store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "PLANNED")
     store.transition(mission_id, "RUNNING")
-    store.record_step_started(mission_id, "step") == 1
+    assert store.record_step_started(mission_id, "step") == 1
     with pytest.raises(ValueError, match="already running"):
         store.record_step_started(mission_id, "step")
     saved = store.list_step_runs(mission_id)[0]
