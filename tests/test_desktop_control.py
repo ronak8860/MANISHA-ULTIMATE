@@ -359,19 +359,17 @@ def test_windows_backend_drag_stops_promptly_when_task_is_cancelled():
     from manisha.core.desktop_control import WindowsDesktopBackend
     from manisha.core.task_session import TaskCancelledError, TaskSession
 
-    class FakePyAutoGUI:
+    class FakeUser32:
         def __init__(self):
-            self.moves = []
-            self.buttons = []
-        def moveTo(self, **kwargs):
-            self.moves.append(kwargs)
-        def mouseDown(self, button):
-            self.buttons.append(("down", button))
-        def mouseUp(self, button):
-            self.buttons.append(("up", button))
+            self.batches = []
+        def GetSystemMetrics(self, index):
+            return {76: 0, 77: 0, 78: 1200, 79: 800}[index]
+        def SendInput(self, count, batch, size):
+            self.batches.append([batch[i] for i in range(count)])
+            return count
 
     backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
-    backend._pyautogui = FakePyAutoGUI()
+    backend._user32 = FakeUser32()
     session = TaskSession()
     backend.bind_task_session(session)
     original_wait = session.wait_for_stop
@@ -387,26 +385,28 @@ def test_windows_backend_drag_stops_promptly_when_task_is_cancelled():
     with pytest.raises(TaskCancelledError, match="emergency_stop"):
         backend.drag(0, 0, 100, 100, 0.5)
 
-    assert len(backend._pyautogui.moves) < 26
-    assert backend._pyautogui.buttons == [("down", "left"), ("up", "left")]
+    assert len(backend._user32.batches) < 26
+    assert backend._user32.batches[-1][-1].mi.dwFlags == 0x0004
 
 def test_windows_backend_scroll_checks_emergency_stop_between_bounded_batches():
     from manisha.core.desktop_control import WindowsDesktopBackend
     from manisha.core.task_session import TaskCancelledError, TaskSession
 
-    class FakePyAutoGUI:
+    class FakeUser32:
         def __init__(self):
-            self.scrolls = []
-        def scroll(self, amount):
-            self.scrolls.append(amount)
+            self.wheel_data = []
+        def SendInput(self, count, batch, size):
+            self.wheel_data.extend(
+                batch[i].mi.mouseData for i in range(count)
+                if batch[i].type == 0 and batch[i].mi.dwFlags == 0x0800
+            )
+            return count
 
     backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
-    backend._pyautogui = FakePyAutoGUI()
+    backend._user32 = FakeUser32()
     session = TaskSession()
     backend.bind_task_session(session)
-    waits = []
     def stop_after_first_batch(timeout=None):
-        waits.append(timeout)
         session.stop("emergency_stop")
         return True
     session.wait_for_stop = stop_after_first_batch
@@ -414,9 +414,7 @@ def test_windows_backend_scroll_checks_emergency_stop_between_bounded_batches():
     with pytest.raises(TaskCancelledError, match="emergency_stop"):
         backend.scroll(35)
 
-    assert backend._pyautogui.scrolls == [10]
-    assert all(-10 <= value <= 10 for value in backend._pyautogui.scrolls)
-
+    assert backend._user32.wheel_data == [1200]
 
 def test_windows_backend_window_enumeration_stops_when_task_is_cancelled():
     from types import SimpleNamespace
@@ -662,16 +660,28 @@ def test_windows_backend_discrete_action_checks_stop_after_device_action(
     session = TaskSession()
     calls = []
 
+    class FakeUser32:
+        def __init__(self):
+            self.first_action = True
+        def GetSystemMetrics(self, index):
+            return {76: 0, 77: 0, 78: 1200, 79: 800}[index]
+        def SendInput(self, count, batch, size):
+            if self.first_action:
+                calls.append(("SendInput", count))
+                self.first_action = False
+                session.stop("emergency_stop")
+            return count
+
     class FakePyAutoGUI:
-        def click(self, **kwargs): calls.append(("click", kwargs)); session.stop("emergency_stop")
-        def press(self, key): calls.append(("press", key)); session.stop("emergency_stop")
-        def moveTo(self, **kwargs): calls.append(("moveTo", kwargs)); session.stop("emergency_stop")
-        def doubleClick(self, **kwargs): calls.append(("doubleClick", kwargs)); session.stop("emergency_stop")
-        def write(self, value, **kwargs): calls.append(("write", value)); session.stop("emergency_stop")
+        def keyUp(self, _key): pass
+        def mouseUp(self, _button): pass
 
     backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
+    backend._user32 = FakeUser32()
     backend._pyautogui = FakePyAutoGUI()
     backend.bind_task_session(session)
+    if method == "type_text":
+        monkeypatch.setattr("manisha.core.desktop_control.time.sleep", lambda _seconds: None)
     if method == "open_url":
         def open_browser(*args, **kwargs):
             calls.append(("open_url", args[0]))
@@ -681,8 +691,7 @@ def test_windows_backend_discrete_action_checks_stop_after_device_action(
 
     with pytest.raises(TaskCancelledError, match="emergency_stop"):
         getattr(backend, method)(*args)
-    assert len(calls) == 1
-
+    assert calls == [("open_url", "https://example.com")] if method == "open_url" else len(calls) == 1
 
 @pytest.mark.parametrize("method,args", [
     ("click", (10, 20)),
@@ -702,15 +711,19 @@ def test_windows_backend_discrete_action_checks_stop_before_device_action(
     session.stop("user_cancelled")
     calls = []
 
-    class FakePyAutoGUI:
-        def __getattr__(self, name):
-            def record(*args, **kwargs):
-                calls.append((name, args, kwargs))
-            return record
+    class FakeUser32:
+        def GetSystemMetrics(self, index):
+            return {76: 0, 77: 0, 78: 1200, 79: 800}[index]
+        def SendInput(self, count, batch, size):
+            calls.append(("SendInput", count))
+            return count
 
     backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
-    backend._pyautogui = FakePyAutoGUI()
+    backend._user32 = FakeUser32()
+    backend._pyautogui = type("FakePyAutoGUI", (), {"keyUp": lambda *a: None, "mouseUp": lambda *a, **k: None})()
     backend.bind_task_session(session)
+    if method == "type_text":
+        monkeypatch.setattr("manisha.core.desktop_control.time.sleep", lambda _seconds: None)
     if method == "open_url":
         monkeypatch.setattr(
             "manisha.core.desktop_control.webbrowser.open",
@@ -721,53 +734,55 @@ def test_windows_backend_discrete_action_checks_stop_before_device_action(
         getattr(backend, method)(*args)
     assert calls == []
 
+def test_windows_backend_drag_releases_mouse_when_native_input_batch_is_partial():
+    from manisha.core.desktop_control import WindowsDesktopBackend, DesktopControlError
 
-def test_windows_backend_drag_releases_mouse_when_mouse_down_raises():
-    from manisha.core.desktop_control import WindowsDesktopBackend
-
-    class FakePyAutoGUI:
+    class FakeUser32:
         def __init__(self):
-            self.calls = []
-        def moveTo(self, **kwargs):
-            self.calls.append(("move", kwargs))
-        def mouseDown(self, button):
-            self.calls.append(("down", button))
-            raise RuntimeError("mouse device failed")
-        def mouseUp(self, button):
-            self.calls.append(("up", button))
+            self.calls = 0
+            self.last_flags = None
+        def GetSystemMetrics(self, index):
+            return {76: 0, 77: 0, 78: 1200, 79: 800}[index]
+        def SendInput(self, count, batch, size):
+            self.calls += 1
+            self.last_flags = [batch[i].mi.dwFlags for i in range(count) if batch[i].type == 0]
+            return count - 1 if self.calls == 1 else count
 
     backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
-    backend._pyautogui = FakePyAutoGUI()
+    backend._user32 = FakeUser32()
 
-    with pytest.raises(RuntimeError, match="mouse device failed"):
+    with pytest.raises(DesktopControlError, match="only part"):
         backend.drag(0, 0, 100, 100, 0.1)
-    assert backend._pyautogui.calls == [
-        ("move", {"x": 0, "y": 0}),
-        ("down", "left"),
-        ("up", "left"),
-    ]
-
+    assert backend._user32.calls >= 2
+    assert backend._user32.last_flags == [0x0004]
 
 def test_windows_backend_drag_cleanup_does_not_mask_emergency_stop():
     from manisha.core.desktop_control import WindowsDesktopBackend
     from manisha.core.task_session import TaskCancelledError, TaskSession
 
-    class FakePyAutoGUI:
-        def moveTo(self, **kwargs):
-            pass
-        def mouseDown(self, button):
-            session.stop("emergency_stop")
-        def mouseUp(self, button):
-            raise RuntimeError("mouse release device error")
-
     session = TaskSession()
+
+    class FakeUser32:
+        def __init__(self):
+            self.calls = 0
+            self.last_flags = []
+        def GetSystemMetrics(self, index):
+            return {76: 0, 77: 0, 78: 1200, 79: 800}[index]
+        def SendInput(self, count, batch, size):
+            self.calls += 1
+            if self.calls == 1:
+                session.stop("emergency_stop")
+            self.last_flags = [batch[i].mi.dwFlags for i in range(count) if batch[i].type == 0]
+            return count
+
     backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
-    backend._pyautogui = FakePyAutoGUI()
+    backend._user32 = FakeUser32()
     backend.bind_task_session(session)
 
     with pytest.raises(TaskCancelledError, match="emergency_stop"):
         backend.drag(0, 0, 100, 100, 0.1)
-
+    assert backend._user32.calls >= 2
+    assert backend._user32.last_flags == [0x0004]
 
 @pytest.mark.parametrize("url", [
     "http://localhost./admin",
