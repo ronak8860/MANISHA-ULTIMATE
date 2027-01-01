@@ -16,7 +16,7 @@ datas = []
 if tesseract_root.is_dir():
     datas.append((str(tesseract_root), "tesseract"))
 
-hiddenimports = collect_submodules("openpyxl") + collect_submodules("cv2")
+hiddenimports = (\n    collect_submodules("openpyxl")\n    + collect_submodules("cv2")\n    + collect_submodules("uiautomation")\n)
 a = Analysis(
     [str(repo_root / "manisha" / "__main__.py")],
     pathex=[str(repo_root)],
