@@ -416,7 +416,7 @@ def test_mission_cancel_tool_rejects_negated_intent(tmp_path, request_text):
     store = MissionStore(tmp_path / "cancel-tool-negated.sqlite")
     mission_id = store.create("Do not cancel")
     registry = ToolRegistry()
-    register_mission_tools(registry, store, user_request=request)
+    register_mission_tools(registry, store, user_request=request_text)
     with pytest.raises(MissionPlanError, match="does not authorize"):
         registry.call("mission.cancel", {"mission_id": mission_id}, autonomy_level=2)
     assert store.get(mission_id)["status"] == "QUEUED"
