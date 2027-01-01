@@ -28,9 +28,9 @@ def test_plan_normalizes_explicit_dependencies():
 
 
 @pytest.mark.parametrize("dependencies", [
-    ["missing"], ["later"], ["analyze"], "collect", [1],
+    ["missing"], ["analyze"], "collect", [1],
 ])
-def test_plan_rejects_unknown_forward_duplicate_self_or_malformed_dependencies(dependencies):
+def test_plan_rejects_unknown_duplicate_self_or_malformed_dependencies(dependencies):
     with pytest.raises(MissionPlanError):
         validate_mission_plan({
             "steps": [step("first", depends_on=dependencies), step("later")],

@@ -195,10 +195,6 @@ def validate_mission_plan(plan):
         if any(not isinstance(item, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", item)
                for item in dependencies):
             raise MissionPlanError(f"Step {step_id} dependencies must contain valid step IDs.")
-        if any(item not in by_id for item in dependencies):
-            raise MissionPlanError(
-                f"Step {step_id} dependencies must reference earlier steps."
-            )
         if len(set(dependencies)) != len(dependencies):
             raise MissionPlanError(f"Step {step_id} dependencies cannot contain duplicates.")
         if step_id in dependencies:

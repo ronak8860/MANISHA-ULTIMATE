@@ -549,10 +549,12 @@ def test_mission_plan_rejects_non_finite_numbers(tmp_path, number):
         store.create("Reject non-finite plan number", plan={"value": number})
 
 
-def test_mission_plan_rejects_overlong_strings(tmp_path):
+def test_mission_plan_accepts_strings_over_50000_within_encoded_limit(tmp_path):
     store = MissionStore(tmp_path / "missions.sqlite")
-    with pytest.raises(ValueError, match="bounded JSON"):
-        store.create("Reject overlong plan string", plan={"value": "x" * 50001})
+    mission_id = store.create(
+        "Accept bounded long plan string", plan={"value": "x" * 50001}
+    )
+    assert len(store.get(mission_id)["plan"]["value"]) == 50001
 
 
 def test_mission_plan_rejects_encoded_size_over_256_kb(tmp_path):
