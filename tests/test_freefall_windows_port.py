@@ -8,7 +8,7 @@ import pytest
 
 from manisha.core.freefall_compat import OSEvent
 from manisha.core.freefall_windows import (
-    INPUT, OUR_TAG, WindowsBackend, normalize_absolute, typing_clusters,
+    INPUT, OUR_TAG, WindowsBackend, normalize_absolute, typing_clusters,\n    type_chunks,
 )
 
 
@@ -113,3 +113,17 @@ def test_sendinput_partial_batch_is_reported(monkeypatch):
     backend._user32.SendInput = lambda count, batch, size: count - 1
     with pytest.raises(OSError, match="SendInput failed"):
         WindowsBackend._dispatch(backend, [INPUT(), INPUT()])
+
+
+
+def test_type_chunks_respect_utf16_limit_without_splitting_emoji_or_hindi_glyphs():
+    text = "👩‍💻" + "कि" * 20 + "a" * 33
+    chunks = type_chunks(text, limit=32)
+    assert "".join(chunks) == text
+    assert all(sum(2 if ord(ch) > 0xFFFF else 1 for ch in chunk) <= 32 for chunk in chunks)
+    assert chunks[0].startswith("👩‍💻")
+    assert all(not chunk.endswith("क") for chunk in chunks[:-1])
+
+
+def test_type_chunks_split_long_ascii_text_at_bounded_utf16_units():
+    assert type_chunks("a" * 33, limit=32) == ["a" * 32, "a"]
