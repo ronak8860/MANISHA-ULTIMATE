@@ -558,7 +558,7 @@ def test_mission_plan_rejects_overlong_strings(tmp_path):
 def test_mission_plan_rejects_encoded_size_over_256_kb(tmp_path):
     store = MissionStore(tmp_path / "missions.sqlite")
     with pytest.raises(ValueError, match="256 KB"):
-        store.create("Reject oversized encoded plan", plan={"value": "x" * (256 * 1024)})
+        store.create("Reject oversized encoded plan", plan={"value": ["x" * 50000 for _ in range(6)]})
 
 
 def test_mission_plan_rejects_non_json_container_types(tmp_path):

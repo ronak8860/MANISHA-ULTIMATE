@@ -753,7 +753,7 @@ class MissionStore:
             ).fetchone()
             if attempt_row["attempts"] >= MAX_STEP_ATTEMPTS:
                 raise ValueError(
-                    f"Mission step reached the maximum of {MAX_STEP_ATTEMPTS} attempts."
+                    f"Mission step attempt limit reached ({MAX_STEP_ATTEMPTS})."
                 )
             mission = self.db.execute(
                 "SELECT status FROM missions WHERE id=?", (mission_id,)
@@ -1050,8 +1050,8 @@ class MissionStore:
                     )
                 if unresolved_statuses.get("INTERRUPTED", 0):
                     raise InvalidMissionTransition(
-                        "Interrupted mission steps must be reviewed and explicitly "
-                        "authorized for retry before the mission can resume."
+                        "Mission cannot resume until interrupted steps are reviewed and explicitly "
+                        "authorized for retry."
                     )
             if new_status == "COMPLETED":
                 unfinished = self.db.execute(
