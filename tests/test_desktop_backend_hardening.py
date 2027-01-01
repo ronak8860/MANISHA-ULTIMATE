@@ -480,3 +480,27 @@ def test_window_close_rechecks_task_stop_before_wm_close():
     with pytest.raises(TaskCancelledError, match="user_input_takeover"):
         backend.close_window("Notepad")
     assert calls == []
+
+
+
+def test_openultron_ui_automation_click_rejects_coordinates_outside_virtual_desktop(monkeypatch):
+    calls = []
+
+    class Adapter:
+        def click(self, x, y):
+            calls.append((x, y))
+
+    backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
+    backend._input_adapter = Adapter()
+    backend._task_session = TaskSession()
+    backend.screen_bounds = lambda: (0, 0, 100, 100)
+    monkeypatch.setattr(
+        "manisha.core.openultron_uia.inspect_controls",
+        lambda query, limit: [{
+            "name": "Offscreen", "control_type": "Button", "x": 500, "y": 500,
+            "visible": True, "enabled": True, "is_password": False,
+        }],
+    )
+    with pytest.raises(DesktopControlError, match="outside"):
+        backend.click_control("Offscreen")
+    assert calls == []
