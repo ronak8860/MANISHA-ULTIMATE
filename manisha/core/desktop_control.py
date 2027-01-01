@@ -10,7 +10,7 @@ import re
 import webbrowser
 from urllib.parse import urlsplit
 
-from manisha.core.task_session import TaskCancelledError
+from manisha.core.task_session import TaskCancelledError\nfrom manisha.core.freefall_compat import type_chunks
 
 
 class DesktopControlError(RuntimeError):
@@ -194,9 +194,9 @@ class DesktopController:
             raise DesktopControlError("Typing into password or credential fields is never allowed.")
         # Chunk long text so a concurrent Emergency Stop can halt further
         # typing promptly. Text already entered cannot be automatically undone.
-        for offset in range(0, len(value), 32):
+        for chunk in type_chunks(value, limit=32):
             self._authorize()
-            self.backend.type_text(value[offset:offset + 32])
+            self.backend.type_text(chunk)
             self._authorize()
 
     def inspect_controls(self, query=None, limit=40):
