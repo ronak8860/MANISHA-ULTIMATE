@@ -339,3 +339,26 @@ def test_read_text_file_redacts_additional_provider_credentials(tmp_path, secret
 
     assert secret not in result
     assert "[REDACTED]" in result
+
+
+def test_restore_preserves_restored_data_if_manifest_cleanup_fails(tmp_path, monkeypatch):
+    source = tmp_path / "report.txt"
+    source.write_text("important restored data", encoding="utf-8")
+    recovery = tmp_path / "recovery"
+    item = FileTools.quarantine_file(source, recovery)
+
+    original_unlink = Path.unlink
+    manifest = recovery / f"{item['token']}.json"
+
+    def fail_manifest_cleanup(path, *args, **kwargs):
+        if path == manifest:
+            raise OSError("simulated manifest cleanup failure")
+        return original_unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", fail_manifest_cleanup)
+
+    with pytest.raises(OSError, match="manifest cleanup"):
+        FileTools.restore_file(item["token"], recovery)
+
+    assert source.read_text(encoding="utf-8") == "important restored data"
+    assert not Path(item["quarantine_path"]).exists()
