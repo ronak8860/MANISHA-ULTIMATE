@@ -74,16 +74,24 @@ def test_scroll_preserves_pyautogui_positive_up_convention():
     assert [event.dy for event in backend.events] == [4, -3]
 
 
-def test_release_all_attempts_all_mouse_buttons_and_modifiers_after_stop():
+def test_release_all_releases_only_agent_held_keys_and_buttons():
     backend = FakeBackend()
     adapter = FreeFallInputAdapter(backend=backend)
+    adapter._held_keys.update({"control", "shift"})
+    adapter._held_buttons.add("left")
     adapter.release_all_inputs()
     released = [(event.kind, event.key, event.button) for event in backend.events]
     assert ("key_up", "control", "left") in released
     assert ("key_up", "shift", "left") in released
     assert ("mouse_up", None, "left") in released
-    assert ("mouse_up", None, "middle") in released
-    assert ("mouse_up", None, "right") in released
+    assert not any(event.kind == "mouse_up" and event.button in {"middle", "right"} for event in backend.events)
+
+
+def test_release_all_does_not_release_user_owned_inputs():
+    backend = FakeBackend()
+    adapter = FreeFallInputAdapter(backend=backend)
+    adapter.release_all_inputs()
+    assert backend.events == []
 
 
 
