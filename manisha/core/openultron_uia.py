@@ -163,13 +163,20 @@ def _snapshot(win: Any, *, fresh: bool = False) -> list[dict[str, Any]]:
     records: list[dict[str, Any]] = []
     web_records: list[dict[str, Any]] = []
     try:
-        stack = [win.Element.BuildUpdatedCache(request)]
+        stack = [(win.Element.BuildUpdatedCache(request), False)]
         while stack and len(records) + len(web_records) < 400:
-            element = stack.pop()
+            element, in_page = stack.pop()
             kind = U.ControlTypeNames.get(element.CachedControlType, "")
             rect = element.CachedBoundingRectangle
             name = element.CachedName or ""
             localized = element.CachedLocalizedControlType or ""
+            on_screen = (
+                rect.right > rect.left
+                and rect.bottom > rect.top
+                and box.left <= (rect.left + rect.right) // 2 <= box.right
+                and box.top <= (rect.top + rect.bottom) // 2 <= box.bottom
+            )
+            in_page = in_page or (kind == "DocumentControl" and on_screen)
             if (
                 not name and kind == "GroupControl"
                 and ("video" in localized.casefold() or "audio" in localized.casefold())
@@ -185,15 +192,17 @@ def _snapshot(win: Any, *, fresh: bool = False) -> list[dict[str, Any]]:
                 is_enabled=element.CachedIsEnabled,
             )
             if record is not None and not (browser and kind == "DocumentControl"):
-                is_page = kind == "DocumentControl"
-                into = web_records if is_page else records
+                into = web_records if in_page else records
                 if not into or into[-1]["name"] != record["name"]:
                     into.append(record)
                 elif record["control_type"] != "Heading":
                     into[-1] = record
             children = element.GetCachedChildren()
             if children:
-                stack.extend(children.GetElement(i) for i in range(children.Length - 1, -1, -1))
+                stack.extend(
+                    (children.GetElement(i), in_page)
+                    for i in range(children.Length - 1, -1, -1)
+                )
     except Exception:
         # A window can close during traversal; return only the safe partial snapshot.
         pass
