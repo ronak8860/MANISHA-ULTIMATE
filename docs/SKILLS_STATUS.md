@@ -63,7 +63,7 @@ This matrix records honest baseline status. It is not a promise that a listed sk
 | 57 | Autonomous Workflows | PARTIALLY IMPLEMENTED | Persistent mission plans, bounded sequential dispatch, pause/retry and progress; broader autonomous planning remains limited |
 | 58 | API and MCP Integrations | NEEDS CONFIGURATION | Approved connector registry |
 | 59 | Cybersecurity and Privacy | PARTIALLY IMPLEMENTED | Expand threat model and security tests |
-| 60 | Monitoring and Self-Improvement | PARTIALLY IMPLEMENTED | Structured telemetry and controlled proposals; Skill Factory supports metadata-only proposals and explicit review, not installation |
+| 60 | Monitoring and Self-Improvement | PARTIALLY IMPLEMENTED | Structured telemetry and controlled proposals; Skill Factory supports declarative proposals, bounded static review and optional Windows Sandbox staging; skill execution/installation remain disabled |
 
 ## Status definitions
 - IMPLEMENTED: code exists, but may not yet be verified in the target environment.
