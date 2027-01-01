@@ -5,9 +5,12 @@ moving a real mouse or typing into the user's desktop.
 """
 from __future__ import annotations
 
+import ctypes
 import ipaddress
 import re
+import time
 import webbrowser
+from ctypes import wintypes
 from urllib.parse import urlsplit
 
 from manisha.core.task_session import TaskCancelledError
@@ -247,6 +250,87 @@ class DesktopController:
         self._authorize()
 
 
+
+
+# Native Windows input support, adapted from the documented Win32 SendInput
+# approach used by Freefall (MIT; Copyright 2026 Freefall contributors).
+# MANISHA keeps its own task authorization, password-field checks and UIA layer.
+_INPUT_MOUSE = 0
+_INPUT_KEYBOARD = 1
+_MOUSE_MOVE = 0x0001
+_MOUSE_LEFTDOWN = 0x0002
+_MOUSE_LEFTUP = 0x0004
+_MOUSE_RIGHTUP = 0x0010
+_MOUSE_MIDDLEUP = 0x0040
+_MOUSE_WHEEL = 0x0800
+_MOUSE_ABSOLUTE = 0x8000
+_MOUSE_VIRTUALDESK = 0x4000
+_KEY_EXTENDED = 0x0001
+_KEY_UP = 0x0002
+_KEY_UNICODE = 0x0004
+_WHEEL_DELTA = 120
+_VIRTUAL_SCREEN = (76, 77, 78, 79)
+_INPUT_TAG = 0x4D414E49534841
+
+class _MOUSEINPUT(ctypes.Structure):
+    _fields_ = [
+        ("dx", wintypes.LONG), ("dy", wintypes.LONG),
+        ("mouseData", wintypes.DWORD), ("dwFlags", wintypes.DWORD),
+        ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t),
+    ]
+
+class _KEYBDINPUT(ctypes.Structure):
+    _fields_ = [
+        ("wVk", wintypes.WORD), ("wScan", wintypes.WORD),
+        ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD),
+        ("dwExtraInfo", ctypes.c_size_t),
+    ]
+
+class _HARDWAREINPUT(ctypes.Structure):
+    _fields_ = [
+        ("uMsg", wintypes.DWORD), ("wParamL", wintypes.WORD),
+        ("wParamH", wintypes.WORD),
+    ]
+
+class _INPUTUNION(ctypes.Union):
+    _fields_ = [("mi", _MOUSEINPUT), ("ki", _KEYBDINPUT), ("hi", _HARDWAREINPUT)]
+
+class _INPUT(ctypes.Structure):
+    _anonymous_ = ("u",)
+    _fields_ = [("type", wintypes.DWORD), ("u", _INPUTUNION)]
+
+def normalize_absolute(x, y, left, top, width, height):
+    """Map physical virtual-desktop pixels to Win32 absolute 0..65535."""
+    if width <= 1 or height <= 1:
+        raise ValueError("Virtual desktop dimensions must be greater than one pixel.")
+    px = round((x - left) * 65535 / (width - 1))
+    py = round((y - top) * 65535 / (height - 1))
+    return max(0, min(65535, px)), max(0, min(65535, py))
+
+_KEY_VKS = {
+    **{chr(code): code for code in range(ord("A"), ord("Z") + 1)},
+    **{str(code): ord(str(code)) for code in range(10)},
+    "enter": 0x0D, "tab": 0x09, "space": 0x20, "backspace": 0x08,
+    "delete": 0x2E, "esc": 0x1B, "home": 0x24, "end": 0x23,
+    "pageup": 0x21, "pagedown": 0x22, "left": 0x25, "up": 0x26,
+    "right": 0x27, "down": 0x28, "shift": 0x10, "ctrl": 0x11,
+    "alt": 0x12, "win": 0x5B,
+    **{f"f{n}": 0x6F + n for n in range(1, 13)},
+}
+_EXTENDED_VKS = {0x2D, 0x2E, 0x24, 0x23, 0x21, 0x22, 0x25, 0x26, 0x27, 0x28, 0x5B, 0x5C}
+
+def _keyboard_input(vk=0, scan=0, flags=0):
+    event = _INPUT()
+    event.type = _INPUT_KEYBOARD
+    event.ki = _KEYBDINPUT(vk, scan, flags, 0, _INPUT_TAG)
+    return event
+
+def _mouse_input(flags, dx=0, dy=0, data=0):
+    event = _INPUT()
+    event.type = _INPUT_MOUSE
+    event.mi = _MOUSEINPUT(dx, dy, data & 0xFFFFFFFF, flags, 0, _INPUT_TAG)
+    return event
+
 class WindowsDesktopBackend:
     """Lazy Windows adapter using PyAutoGUI and UI Automation password detection."""
 
@@ -262,6 +346,38 @@ class WindowsDesktopBackend:
             ) from exc
         self._pyautogui = pyautogui
         self._desktop = Desktop
+        self._user32 = ctypes.WinDLL("user32", use_last_error=True)
+        self._user32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(_INPUT), ctypes.c_int]
+        self._user32.SendInput.restype = wintypes.UINT
+        self._user32.GetSystemMetrics.argtypes = [ctypes.c_int]
+        self._user32.GetSystemMetrics.restype = ctypes.c_int
+
+    def _send_mouse_events(self, *events):
+        if not events:
+            return
+        self._raise_if_task_stopped()
+        batch = (_INPUT * len(events))(*events)
+        sent = self._user32.SendInput(len(events), batch, ctypes.sizeof(_INPUT))
+        if sent != len(events):
+            error = ctypes.get_last_error()
+            raise DesktopControlError(
+                "Windows accepted only part of a desktop input batch; remaining input was not sent."
+            ) from OSError(error, "SendInput failed")
+        self._raise_if_task_stopped()
+
+    def _absolute_move_event(self, x, y):
+        left, top, width, height = (
+            self._user32.GetSystemMetrics(index) for index in _VIRTUAL_SCREEN
+        )
+        if width <= 1 or height <= 1:
+            raise DesktopControlError("Windows did not report valid virtual desktop dimensions.")
+        try:
+            px, py = normalize_absolute(x, y, left, top, width, height)
+        except ValueError as exc:
+            raise DesktopControlError("Windows virtual desktop dimensions are invalid.") from exc
+        return _mouse_input(
+            _MOUSE_MOVE | _MOUSE_ABSOLUTE | _MOUSE_VIRTUALDESK, px, py
+        )
 
     def screen_size(self):
         self._raise_if_task_stopped()
@@ -269,28 +385,50 @@ class WindowsDesktopBackend:
         self._raise_if_task_stopped()
         return int(size.width), int(size.height)
 
-    def click(self, x, y):
+    def click(
         self._raise_if_task_stopped()
-        self._pyautogui.click(x=x, y=y)
-        self._raise_if_task_stopped()
-
-    def press_key(self, key):
-        self._raise_if_task_stopped()
-        if "+" in key:
-            modifiers, final_key = key.split("+", 1)
-            self._pyautogui.hotkey(modifiers, final_key)
-        else:
-            self._pyautogui.press(key)
+        self._send_mouse_events(
+            self._absolute_move_event(x, y),
+            _mouse_input(_MOUSE_LEFTDOWN),
+            _mouse_input(_MOUSE_LEFTUP),
+        )
         self._raise_if_task_stopped()
 
-    def move_mouse(self, x, y):
+    def press_key(
         self._raise_if_task_stopped()
-        self._pyautogui.moveTo(x=x, y=y)
+        parts = key.split("+")
+        try:
+            virtual_keys = [_KEY_VKS[part] for part in parts]
+        except KeyError as exc:
+            raise DesktopControlError("Unsupported Windows key in the approved shortcut.") from exc
+        events = []
+        for vk in virtual_keys:
+            flags = _KEY_EXTENDED if vk in _EXTENDED_VKS else 0
+            events.append(_keyboard_input(vk=vk, flags=flags))
+        for vk in reversed(virtual_keys):
+            flags = _KEY_UP | (_KEY_EXTENDED if vk in _EXTENDED_VKS else 0)
+            events.append(_keyboard_input(vk=vk, flags=flags))
+        self._send_mouse_events(*events)
         self._raise_if_task_stopped()
 
-    def double_click(self, x, y):
+    def move_mouse(
         self._raise_if_task_stopped()
-        self._pyautogui.doubleClick(x=x, y=y, interval=0.08)
+        self._send_mouse_events(self._absolute_move_event(x, y))
+        self._raise_if_task_stopped()
+
+    def double_click(
+        self._raise_if_task_stopped()
+        self._send_mouse_events(
+            self._absolute_move_event(x, y),
+            _mouse_input(_MOUSE_LEFTDOWN),
+            _mouse_input(_MOUSE_LEFTUP),
+        )
+        time.sleep(0.08)
+        self._raise_if_task_stopped()
+        self._send_mouse_events(
+            _mouse_input(_MOUSE_LEFTDOWN),
+            _mouse_input(_MOUSE_LEFTUP),
+        )
         self._raise_if_task_stopped()
 
     def bind_task_session(self, task_session):
@@ -305,50 +443,30 @@ class WindowsDesktopBackend:
         elif session is not None and not session.is_active():
             raise DesktopControlError("The desktop task has been stopped.")
 
-    def drag(self, start_x, start_y, end_x, end_y, duration):
-        """Drag in short steps so Emergency Stop can interrupt the gesture."""
-        import time
-
+    def drag(
         steps = max(1, min(100, int(duration / 0.02) + 1))
         self._raise_if_task_stopped()
         started = time.monotonic()
+        self._send_mouse_events(self._absolute_move_event(start_x, start_y), _mouse_input(_MOUSE_LEFTDOWN))
         try:
-            self._raise_if_task_stopped()
-            self._pyautogui.moveTo(x=start_x, y=start_y)
-            self._raise_if_task_stopped()
-            self._pyautogui.mouseDown(button="left")
-            self._raise_if_task_stopped()
             for step in range(1, steps + 1):
                 self._raise_if_task_stopped()
+                fraction = step / steps
+                x = round(start_x + (end_x - start_x) * fraction)
+                y = round(start_y + (end_y - start_y) * fraction)
+                self._send_mouse_events(self._absolute_move_event(x, y))
                 session = getattr(self, "_task_session", None)
                 wait_for_stop = getattr(session, "wait_for_stop", None)
-                if callable(wait_for_stop) and wait_for_stop(timeout=min(0.02, duration / steps)):
-                    self._raise_if_task_stopped()
-                fraction = step / steps
-                self._pyautogui.moveTo(
-                    x=round(start_x + (end_x - start_x) * fraction),
-                    y=round(start_y + (end_y - start_y) * fraction),
-                )
-                self._raise_if_task_stopped()
                 remaining = started + duration * fraction - time.monotonic()
-                if remaining > 0 and not callable(wait_for_stop):
-                    time.sleep(min(0.02, remaining))
-            self._raise_if_task_stopped()
-        except BaseException:
-            # A cleanup failure must never replace the original cancellation
-            # or device error. The mouse release is still attempted.
-            try:
-                self._pyautogui.mouseUp(button="left")
-            except Exception:
-                pass
-            raise
-        else:
-            try:
-                self._pyautogui.mouseUp(button="left")
-            except Exception as exc:
-                raise DesktopControlError(
-                    "The drag finished, but Windows could not confirm mouse release."
-                ) from exc
+                if remaining > 0:
+                    if callable(wait_for_stop):
+                        if wait_for_stop(timeout=min(0.02, remaining)):
+                            self._raise_if_task_stopped()
+                    else:
+                        time.sleep(min(0.02, remaining))
+                self._raise_if_task_stopped()
+        finally:
+            self._send_mouse_events(_mouse_input(_MOUSE_LEFTUP))
 
     def list_windows(self, limit=30):
         try:
@@ -414,23 +532,36 @@ class WindowsDesktopBackend:
         except Exception as exc:
             raise DesktopControlError("Could not activate the selected application window.") from exc
 
-    def scroll(self, amount):
-        """Scroll in bounded wheel batches, checking task cancellation between them."""
-        session = getattr(self, "_task_session", None)
+    def scroll(
         remaining = amount
         while remaining:
             self._raise_if_task_stopped()
             chunk = max(-10, min(10, remaining))
-            self._pyautogui.scroll(chunk)
+            wheel_data = ctypes.c_uint32(chunk * _WHEEL_DELTA).value
+            self._send_mouse_events(_mouse_input(_MOUSE_WHEEL, data=wheel_data))
             remaining -= chunk
             if remaining:
+                session = getattr(self, "_task_session", None)
                 wait_for_stop = getattr(session, "wait_for_stop", None)
                 if callable(wait_for_stop) and wait_for_stop(timeout=0.02):
                     self._raise_if_task_stopped()
         self._raise_if_task_stopped()
 
-    def release_all_inputs(self):
-        """Release common modifiers/keys and mouse buttons after task stop."""
+    def release_all_inputs(
+        if hasattr(self, "_user32"):
+            release_events = []
+            for vk in (0x10, 0x11, 0x12, 0x5B, 0x5C, 0x0D, 0x09, 0x1B, 0x20, 0x08, 0x2E):
+                flags = _KEY_UP | (_KEY_EXTENDED if vk in _EXTENDED_VKS else 0)
+                release_events.append(_keyboard_input(vk=vk, flags=flags))
+            release_events.extend([
+                _mouse_input(_MOUSE_LEFTUP), _mouse_input(_MOUSE_RIGHTUP),
+                _mouse_input(_MOUSE_MIDDLEUP),
+            ])
+            try:
+                self._send_mouse_events(*release_events)
+            except Exception:
+                pass
+        # Retain the established best-effort PyAutoGUI cleanup as a second path.
         for key in (
             "ctrl", "ctrlleft", "ctrlright", "alt", "altleft", "altright",
             "shift", "shiftleft", "shiftright", "win", "winleft", "winright",
@@ -458,9 +589,26 @@ class WindowsDesktopBackend:
         except Exception:
             return None
 
-    def type_text(self, value):
+    def type_text(
         self._raise_if_task_stopped()
-        self._pyautogui.write(value, interval=0.01)
+        if not isinstance(value, str):
+            raise DesktopControlError("Text must be Unicode text.")
+        session = getattr(self, "_task_session", None)
+        wait_for_stop = getattr(session, "wait_for_stop", None)
+        for character in value:
+            self._raise_if_task_stopped()
+            encoded = character.encode("utf-16-le", errors="surrogatepass")
+            events = []
+            for offset in range(0, len(encoded), 2):
+                unit = int.from_bytes(encoded[offset:offset + 2], "little")
+                events.append(_keyboard_input(scan=unit, flags=_KEY_UNICODE))
+                events.append(_keyboard_input(scan=unit, flags=_KEY_UNICODE | _KEY_UP))
+            self._send_mouse_events(*events)
+            if wait_for_stop is not None:
+                if wait_for_stop(timeout=0.015):
+                    self._raise_if_task_stopped()
+            else:
+                time.sleep(0.015)
         self._raise_if_task_stopped()
 
     def _active_controls(self):
