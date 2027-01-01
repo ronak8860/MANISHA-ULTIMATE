@@ -1,3 +1,4 @@
+import os
 import sys
 from types import SimpleNamespace
 
@@ -53,7 +54,7 @@ def test_monitor_does_not_stop_an_already_finished_task():
     assert session.stop_reason == "completed"
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="Win32 hook installation requires Windows")
+@pytest.mark.skipif(sys.platform != "win32" or os.environ.get("MANISHA_RUN_INTERACTIVE_DESKTOP_TESTS") != "1", reason="requires an interactive Windows desktop and explicit opt-in")
 def test_monitor_starts_and_stops_real_hooks():
     session = TaskSession()
     monitor = WindowsInputMonitor(session).start()
