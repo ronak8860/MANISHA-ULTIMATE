@@ -28,6 +28,8 @@ class FreeFallInputAdapter:
     def __init__(self, backend=None):
         self.backend = backend if backend is not None else WindowsBackend()
         self._task_session = None
+        self._held_keys = set()
+        self._held_buttons = set()
 
     def bind_task_session(self, task_session):
         self._task_session = task_session
@@ -51,11 +53,13 @@ class FreeFallInputAdapter:
             self._check()
             self.backend.post(OSEvent("mouse_down", x=x, y=y, button="left"))
             pressed = True
+            self._held_buttons.add("left")
             self._check()
         finally:
             if pressed:
                 try:
                     self.backend.post(OSEvent("mouse_up", x=x, y=y, button="left"))
+                    self._held_buttons.discard("left")
                 except Exception:
                     self.release_all_inputs()
                     raise
@@ -77,9 +81,11 @@ class FreeFallInputAdapter:
         try:
             for part in parts:
                 pressed.append(part)
+                self._held_keys.add(part)
                 self._post(OSEvent("key_down", key=part))
             for part in reversed(pressed):
                 self._post(OSEvent("key_up", key=part))
+                self._held_keys.discard(part)
                 pressed.pop()
         except Exception:
             self.release_all_inputs()
@@ -112,6 +118,7 @@ class FreeFallInputAdapter:
             self._check()
             self.backend.post(OSEvent("mouse_down", x=start_x, y=start_y, button="left"))
             pressed = True
+            self._held_buttons.add("left")
             self._check()
             for step in range(1, steps + 1):
                 self._check()
@@ -134,28 +141,29 @@ class FreeFallInputAdapter:
                     self.backend.post(
                         OSEvent("mouse_up", x=end_x, y=end_y, button="left")
                     )
+                    self._held_buttons.discard("left")
                 except Exception:
                     self.release_all_inputs()
                     raise
 
     def release_all_inputs(self):
-        """Best-effort key/button release; deliberately bypasses task cancellation."""
-        keys = (
-            "shift", "control", "option", "cmd",
-            "rightshift", "rightcontrol", "rightoption", "rightcmd",
-            "return", "tab", "escape", "space", "delete", "forwarddelete",
-            "left", "right", "up", "down", "home", "end", "pageup", "pagedown",
-        )
-        for key in keys:
+        """Release only inputs MANISHA itself may still be holding.
+
+        Do not release keys/buttons physically held by the user during takeover.
+        Cleanup deliberately bypasses task cancellation.
+        """
+        for key in tuple(self._held_keys):
             try:
                 self.backend.post(OSEvent("key_up", key=key))
             except Exception:
                 continue
-        for button in ("left", "middle", "right"):
+            self._held_keys.discard(key)
+        for button in tuple(self._held_buttons):
             try:
                 self.backend.post(OSEvent("mouse_up", button=button))
             except Exception:
                 continue
+            self._held_buttons.discard(button)
         held = getattr(self.backend, "_held_vks", None)
         if isinstance(held, set):
             held.clear()
