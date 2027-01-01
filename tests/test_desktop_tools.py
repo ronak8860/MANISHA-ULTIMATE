@@ -565,3 +565,20 @@ def test_close_window_is_blocked_for_payment_or_credential_tasks():
     with pytest.raises(DesktopControlError, match="payment or credential"):
         call(registry, "desktop.close_window", {"title": "Banking"}, session)
     assert backend.actions == []
+
+
+
+def test_open_app_does_not_match_app_name_inside_an_unrelated_word(monkeypatch):
+    registry, backend, session = make_registry("Open Edge.")
+    backend.list_windows = lambda limit=30: [
+        {"title": "Knowledge Base", "visible": True, "enabled": True}
+    ]
+    opened = []
+    monkeypatch.setattr(
+        "manisha.core.windows_apps.open_windows_app",
+        lambda name, check_task=None: opened.append(name) or {"opened": name, "target": "msedge.exe"},
+    )
+    result = call(registry, "desktop.open_app", {"name": "Edge"}, session)
+    assert result["status"] == "success"
+    assert opened == ["Edge"]
+    assert not any(action[0] == "activate_window" for action in backend.actions)
