@@ -12,76 +12,40 @@ def make_backend(pyautogui, session=None):
     return backend
 
 
-def test_successful_drag_reports_mouse_release_failure():
-    class Device:
-        def moveTo(self, **kwargs):
-            pass
-        def mouseDown(self, button):
-            pass
-        def mouseUp(self, button):
-            raise RuntimeError("release failed")
-
-    with pytest.raises(DesktopControlError, match="release"):
-        make_backend(Device()).drag(0, 0, 20, 20, 0.05)
-
-
-def test_drag_preserves_primary_device_error_when_release_also_fails():
-    class Device:
-        def moveTo(self, **kwargs):
-            pass
-        def mouseDown(self, button):
-            raise RuntimeError("primary mouse-down failure")
-        def mouseUp(self, button):
-            raise RuntimeError("secondary release failure")
-
-    with pytest.raises(RuntimeError, match="primary mouse-down failure"):
-        make_backend(Device()).drag(0, 0, 20, 20, 0.05)
-
-
-def test_drag_preserves_emergency_stop_when_release_also_fails():
-    session = TaskSession()
-
-    class Device:
-        def moveTo(self, **kwargs):
-            pass
-        def mouseDown(self, button):
-            session.stop("emergency_stop")
-        def mouseUp(self, button):
-            raise RuntimeError("release failed")
-
-    with pytest.raises(TaskCancelledError, match="emergency_stop"):
-        make_backend(Device(), session).drag(0, 0, 20, 20, 0.05)
-
-
-def test_drag_attempts_release_if_initial_pointer_move_fails():
+def test_windows_backend_delegates_input_actions_to_freefall_adapter():
     calls = []
 
-    class Device:
-        def moveTo(self, **kwargs):
-            calls.append("move")
-            raise RuntimeError("pointer failed")
-        def mouseDown(self, button):
-            calls.append("down")
-        def mouseUp(self, button):
-            calls.append("up")
+    class Adapter:
+        def click(self, *args): calls.append(("click", *args))
+        def press_key(self, *args): calls.append(("press_key", *args))
+        def move_mouse(self, *args): calls.append(("move_mouse", *args))
+        def double_click(self, *args): calls.append(("double_click", *args))
+        def drag(self, *args): calls.append(("drag", *args))
+        def scroll(self, *args): calls.append(("scroll", *args))
+        def type_text(self, *args): calls.append(("type_text", *args))
+        def release_all_inputs(self): calls.append(("release_all_inputs",))
 
-    with pytest.raises(RuntimeError, match="pointer failed"):
-        make_backend(Device()).drag(0, 0, 20, 20, 0.05)
-    assert calls == ["move", "up"]
-
-
-def test_drag_does_not_attempt_release_when_task_was_already_stopped():
-    session = TaskSession()
-    session.stop("user_cancelled")
-    calls = []
-
-    class Device:
-        def mouseUp(self, button):
-            calls.append("up")
-
-    with pytest.raises(TaskCancelledError, match="user_cancelled"):
-        make_backend(Device(), session).drag(0, 0, 20, 20, 0.05)
-    assert calls == []
+    backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
+    backend._input_adapter = Adapter()
+    backend._task_session = TaskSession()
+    backend.click(10, 20)
+    backend.press_key("ctrl+s")
+    backend.move_mouse(30, 40)
+    backend.double_click(50, 60)
+    backend.drag(1, 2, 3, 4, 0.5)
+    backend.scroll(-2)
+    backend.type_text("hello")
+    backend.release_all_inputs()
+    assert calls == [
+        ("click", 10, 20),
+        ("press_key", "ctrl+s"),
+        ("move_mouse", 30, 40),
+        ("double_click", 50, 60),
+        ("drag", 1, 2, 3, 4, 0.5),
+        ("scroll", -2),
+        ("type_text", "hello"),
+        ("release_all_inputs",),
+    ]
 
 
 def test_active_control_scan_stops_immediately_after_visibility_check():
