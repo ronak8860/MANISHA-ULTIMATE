@@ -3,21 +3,84 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [main]
-    paths: ['manisha/**','tests/**','installer/**','pyproject.toml','.github/workflows/windows-build.yml']
+    paths: ['manisha/**','tests/**','installer/**','pyproject.toml','native/**','rust/**','.github/workflows/windows-build.yml']
   push:
-    branches: [main]
-    paths: ['manisha/**','tests/**','installer/**','pyproject.toml','.github/workflows/windows-build.yml']
+    branches: [main, 'feature/master-release-browser-controls']
+    paths: ['manisha/**','tests/**','installer/**','pyproject.toml','native/**','rust/**','.github/workflows/windows-build.yml']
 jobs:
+  runner-probe:
+    name: "Hosted runner probe (${{ matrix.os }})"
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    timeout-minutes: 3
+    steps:
+      - name: Confirm hosted runner assignment
+        run: echo "MANISHA_RUNNER_PROBE_OK"
+      - name: Report runtime
+        run: python --version
+
   build:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: '3.11'}
-      - run: python -m pip install --upgrade pip pytest pyinstaller openpyxl keyring vosk sounddevice pyttsx3 pillow pyautogui pywinauto
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Configure and test C++ native engine
+        run: |
+          cmake -S native -B build/native -A x64
+          cmake --build build/native --config Release
+          ctest --test-dir build/native -C Release --output-on-failure
+      - name: Test and build Rust policy library
+        run: |
+          cargo test --manifest-path rust/manisha-policy/Cargo.toml --locked
+          cargo build --release --manifest-path rust/manisha-policy/Cargo.toml --locked
+          New-Item -ItemType Directory -Force native/bin | Out-Null
+          Copy-Item rust/manisha-policy/target/release/manisha_policy.dll native/bin/manisha_policy.dll
+          if (!(Test-Path 'native/bin/manisha_native.dll')) { throw "C++ native DLL was not produced." }
+          if (!(Test-Path 'native/bin/manisha_policy.dll')) { throw "Rust policy DLL was not produced." }
+        shell: pwsh
+      - name: Verify packaged native ABI contracts
+        run: python -c "from manisha.core.native_runtime import inspect_native_runtime; result = inspect_native_runtime(native_dir='native/bin'); print(result); assert result['status'] == 'ready', result"
+      - name: Install and stage bundled Tesseract OCR
+        shell: pwsh
+        run: |
+          choco install tesseract --version=5.5.3.20260724 --no-progress -y
+          $source = Join-Path $env:ProgramFiles 'Tesseract-OCR'
+          if (!(Test-Path (Join-Path $source 'tesseract.exe'))) { throw "Tesseract installation was not found." }
+          New-Item -ItemType Directory -Force release/tesseract | Out-Null
+          Copy-Item (Join-Path $source '*') release/tesseract -Recurse -Force
+          $tessdata = 'release/tesseract/tessdata'
+          if (!(Test-Path "$tessdata/eng.traineddata")) { throw "English Tesseract language data is missing." }
+          # Immutable tessdata_best commit; verify the downloaded Git blob object ID.
+          $modelUrl = 'https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/09e43262466eae95f1b772ab3289eccddede2dd5/hin.traineddata'
+          Invoke-WebRequest $modelUrl -OutFile "$tessdata/hin.traineddata"
+          if (!(Test-Path "$tessdata/hin.traineddata") -or (Get-Item "$tessdata/hin.traineddata").Length -ne 11895564) { throw "Hindi Tesseract language data size mismatch." }
+          $modelBlob = (git hash-object "$tessdata/hin.traineddata").Trim()
+          if ($modelBlob -ne 'bb1e1c2da68a2b56d74fdf49a9dd53e7198b3302') { throw "Hindi Tesseract language data integrity check failed." }
+      - run: python -m pip install --upgrade pip pytest pyinstaller openpyxl keyring vosk sounddevice pyttsx3 pillow pyautogui pywinauto uiautomation pypdf python-docx reportlab pytesseract opencv-python-headless
       - run: python -m pytest -q
-      - run: pyinstaller --noconfirm --clean --onefile --windowed --name MANISHA --collect-all vosk --collect-all sounddevice --collect-all pyttsx3 --collect-all comtypes --collect-all win32com --collect-all PIL manisha/__main__.py
+      - name: Package Python app with native modules
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --clean --onefile --windowed --name MANISHA --hidden-import pythoncom --hidden-import pywintypes --collect-all vosk --collect-all sounddevice --collect-all pyttsx3 --collect-all comtypes --collect-all win32com --collect-all PIL --collect-all docx --collect-all pypdf --collect-all pytesseract --collect-all cv2 --add-data "release/tesseract;tesseract" --add-binary "native/bin/manisha_native.dll;native" --add-binary "native/bin/manisha_policy.dll;native" manisha/__main__.py
       - uses: Minionguyjpro/Inno-Setup-Action@v1.2.5
         with: {path: installer/MANISHA.iss, options: /O+}
+      - name: Generate release SBOM and installer checksum
+        shell: pwsh
+        run: |
+          python -m pip install cyclonedx-bom
+          New-Item -ItemType Directory -Force release | Out-Null
+          cyclonedx-py environment --output-file release/MANISHA-SBOM.json --output-format JSON
+          $hash = (Get-FileHash release/MANISHA_Setup.exe -Algorithm SHA256).Hash.ToLower()
+          Set-Content -Path release/MANISHA_Setup.exe.sha256 -Value "$hash  MANISHA_Setup.exe" -Encoding ascii
       - uses: actions/upload-artifact@v4
-        with: {name: MANISHA-Windows-Installer, path: release/MANISHA_Setup.exe}
+        with:
+          name: MANISHA-Windows-Installer
+          path: |
+            release/MANISHA_Setup.exe
+            release/MANISHA-SBOM.json
+            release/MANISHA_Setup.exe.sha256

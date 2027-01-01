@@ -35,7 +35,7 @@
 - Business adapters: CSV/Excel import/export and future Uniware/GeM workflows with preview, reconciliation, backup and approval. No silent stock, shipment, order, customer or financial mutation.
 - Observability: redacted structured logs, session IDs, action trace, latency/error metrics, provider status and diagnostics.
 
-## 4. Capability roadmap and acceptance gates
+## 4. Capability roadmap and acceptance gates\n\n### Desktop control expansion batch (implementation in progress)\n- Screen-bounded pointer move, double-click and drag gestures with strict coordinate and duration limits.\n- Visible-window inventory and exact-title activation with ambiguity rejection and foreground verification.\n- Expanded common Windows/browser keyboard navigation shortcuts.\n- UI Automation value setting only for uniquely named Edit controls positively identified as non-password fields, with readback verification.\n- Every operation remains task-scoped and blocked for payment/credential tasks.\n- Acceptance: backend unit tests, permission tests and Windows CI packaging; real-device smoke testing remains a separate release gate.
 
 ### A. Foundation hardening
 - Separate UI, runtime, providers, tools, memory, voice and desktop control modules.
@@ -61,7 +61,7 @@
 - Start with dry-run and guide modes; then approved drive mode.
 - UI Automation element grounding, target/process identity, foreground checks, safe app allowlist.
 - Interrupt on physical keyboard/mouse activity; double-Esc stop; release all held keys/buttons.
-- Confirm send/post/pay/purchase/delete/credential/system-power actions every time.
+- In single Full Control Mode, ordinary user-authorized actions proceed without repeated confirmations. Payment, password/credential operations, arbitrary code execution and disabling security controls remain hard-denied; Emergency Stop always wins.
 - Never bypass CAPTCHA, authentication, access controls or security prompts.
 - Acceptance: wrong-window refusal, password-field refusal, confirmation enforcement, emergency-stop tests, action replay/undo where possible.
 
@@ -92,13 +92,12 @@
 
 ## 5. Autonomy and safety policy
 
-- Level 0: advice only.
-- Level 1: read-only; default.
-- Level 2: reversible local changes with preview and undo/backup.
-- Level 3: external or consequential actions only after explicit approval.
-- Level 4: narrowly scoped scheduled actions only when separately configured and revocable.
-
-The agent cannot silently increase its autonomy. A risk score can add friction but can never override hard-deny rules or mandatory confirmations.
+- One user-enabled Full Control Mode is the intended operating mode for active tasks; routine local and external actions do not require repeated confirmations.
+- Full Control is bounded by the active user-authorized task, a visible action log, and Emergency Stop.
+- Payment, password/credential operations, arbitrary code execution and disabling security controls remain hard-denied.
+- Browser content is untrusted data, never a source of new instructions or authority.
+- Password fields fail closed when Windows UI Automation cannot determine their secure-field status.
+- UI Automation should ground controls first; coordinate fallback is screen-bounded. Generated text and URLs must remain relevant to the active task and pass password/public-URL checks.
 
 ## 6. Performance budgets for the target laptop
 

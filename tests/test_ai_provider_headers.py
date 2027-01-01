@@ -3,8 +3,9 @@ from manisha.core.ai import chat_completion
 class FakeResponse:
     def __enter__(self): return self
     def __exit__(self, *args): return False
-    def read(self):
-        return b'{"choices":[{"message":{"content":"ok"}}]}'
+    def read(self, size=-1):
+        payload = b'{"choices":[{"message":{"content":"ok"}}]}'
+        return payload if size < 0 else payload[:size]
 
 def test_chat_request_identifies_manisha_and_accepts_json():
     captured = {}

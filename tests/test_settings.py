@@ -1,3 +1,4 @@
+import pytest
 from manisha.core.settings import SettingsStore
 
 class FakeCredentialStore:
@@ -83,3 +84,59 @@ def test_full_control_mode_setting_normalizes_false_values(tmp_path):
         "full_control_enabled": "anything",
     })
     assert saved["full_control_enabled"] == "false"
+
+
+def test_memory_context_sharing_is_off_by_default_and_persists_opt_in(tmp_path):
+    store = SettingsStore(tmp_path, secret_backend=None)
+    assert store.load()["memory_context_enabled"] == "false"
+    saved = store.save({
+        "provider": "openai-compatible",
+        "base_url": "https://api.openai.com/v1",
+        "model": "demo",
+        "memory_context_enabled": "true",
+    })
+    assert saved["memory_context_enabled"] == "true"
+    assert store.load()["memory_context_enabled"] == "true"
+
+def test_settings_keyring_failure_does_not_persist_provider_settings(tmp_path):
+    class BrokenCredentialStore:
+        def set_password(self, service, username, password):
+            raise RuntimeError("credential store unavailable")
+        def get_password(self, service, username):
+            return None
+
+    store = SettingsStore(tmp_path, secret_backend=BrokenCredentialStore())
+    with pytest.raises(RuntimeError, match="credential store unavailable"):
+        store.save({
+            "provider": "openai-compatible",
+            "base_url": "https://api.openai.com/v1",
+            "model": "demo",
+        }, api_key="secret-token")
+    assert not (tmp_path / "settings.json").exists()
+
+
+def test_settings_missing_credential_backend_does_not_persist_partial_config(tmp_path):
+    store = SettingsStore(tmp_path, secret_backend=None)
+    with pytest.raises(RuntimeError, match="Secure credential storage"):
+        store.save({
+            "provider": "openai-compatible",
+            "base_url": "https://api.openai.com/v1",
+            "model": "demo",
+        }, api_key="secret-token")
+    assert not (tmp_path / "settings.json").exists()
+
+
+def test_settings_rejects_unreasonably_long_provider_fields(tmp_path):
+    store = SettingsStore(tmp_path, secret_backend=None)
+    with pytest.raises(ValueError, match="length"):
+        store.save({
+            "provider": "p" * 129,
+            "base_url": "https://api.openai.com/v1",
+            "model": "demo",
+        })
+    with pytest.raises(ValueError, match="length"):
+        store.save({
+            "provider": "local",
+            "base_url": "https://example.com/" + "a" * 2050,
+            "model": "demo",
+        })

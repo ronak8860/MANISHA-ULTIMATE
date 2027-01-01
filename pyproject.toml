@@ -1,17 +1,37 @@
 [build-system]
 requires = ["setuptools>=69", "wheel"]
 build-backend = "setuptools.build_meta"
+
 [project]
 name = "manisha-ultimate"
 version = "0.2.0"
 description = "MANISHA desktop AI assistant"
 requires-python = ">=3.10"
-dependencies = ["openpyxl>=3.1", "keyring>=24", "Pillow>=10"]
+dependencies = [
+  "openpyxl>=3.1",
+  "keyring>=24",
+  "Pillow>=10",
+  "pypdf>=5.0",
+  "python-docx>=1.1",
+  "reportlab>=4.0",
+  "pytesseract>=0.3.10",
+]
+
 [project.optional-dependencies]
+vision = ["opencv-python-headless>=4.10"]
 build = ["pyinstaller>=6.0"]
 test = ["pytest>=8"]
 voice = ["vosk>=0.3.45", "sounddevice>=0.4.6", "pyttsx3>=2.90"]
+windows = [
+  "pywin32>=306; platform_system == 'Windows'",
+  "pyautogui>=0.9.54; platform_system == 'Windows'",
+  "pywinauto>=0.6.9; platform_system == 'Windows'",
+  "comtypes>=1.2.0; platform_system == 'Windows'",
+  "uiautomation>=2.0.20; platform_system == 'Windows'",
+]
+
 [project.scripts]
 manisha = "manisha.__main__:main"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

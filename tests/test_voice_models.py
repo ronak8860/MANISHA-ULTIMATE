@@ -92,3 +92,97 @@ def test_existing_valid_model_skips_network(tmp_path, monkeypatch):
         lambda *args, **kwargs: pytest.fail("network should not be used"),
     )
     assert download_and_install_model("english", tmp_path) == model_dir
+
+
+def test_invalid_existing_model_directory_is_preserved_and_not_replaced(tmp_path, monkeypatch):
+    model_id = MODEL_CATALOG["hindi"]["model_id"]
+    target = tmp_path / model_id
+    target.mkdir()
+    marker = target / "user-data.txt"
+    marker.write_text("preserve", encoding="utf-8")
+    monkeypatch.setattr(
+        "urllib.request.urlopen",
+        lambda *args, **kwargs: pytest.fail("must not download over an existing directory"),
+    )
+    with pytest.raises(FileExistsError, match="already exists"):
+        download_and_install_model("hindi", tmp_path)
+    assert marker.read_text(encoding="utf-8") == "preserve"
+
+
+def test_rejects_duplicate_archive_members(tmp_path, monkeypatch):
+    model_id = MODEL_CATALOG["hindi"]["model_id"]
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w") as archive:
+        archive.writestr(f"{model_id}/am/final.mdl", "first")
+        archive.writestr(f"{model_id}/am/final.mdl", "second")
+    payload = stream.getvalue()
+    monkeypatch.setattr(
+        "urllib.request.urlopen", lambda request, timeout=30: _Response(payload)
+    )
+    with pytest.raises(ValueError, match="duplicate"):
+        download_and_install_model("hindi", tmp_path)
+
+
+def test_rejects_special_file_archive_members(tmp_path, monkeypatch):
+    import stat
+
+    model_id = MODEL_CATALOG["hindi"]["model_id"]
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w") as archive:
+        info = zipfile.ZipInfo(f"{model_id}/am/final.mdl")
+        info.external_attr = (stat.S_IFIFO | 0o600) << 16
+        archive.writestr(info, "not a regular file")
+    payload = stream.getvalue()
+    monkeypatch.setattr(
+        "urllib.request.urlopen", lambda request, timeout=30: _Response(payload)
+    )
+    with pytest.raises(ValueError, match="special file"):
+        download_and_install_model("hindi", tmp_path)
+
+
+def test_rejects_redirect_outside_official_model_host(tmp_path, monkeypatch):
+    model_id = MODEL_CATALOG["hindi"]["model_id"]
+    payload = _model_archive(model_id)
+
+    class RedirectedResponse(_Response):
+        def geturl(self):
+            return "https://attacker.example/model.zip"
+
+    monkeypatch.setattr(
+        "urllib.request.urlopen",
+        lambda request, timeout=30: RedirectedResponse(payload),
+    )
+    with pytest.raises(ValueError, match="redirect"):
+        download_and_install_model("hindi", tmp_path)
+
+
+def test_rejects_encrypted_archive_members(tmp_path, monkeypatch):
+    model_id = MODEL_CATALOG["hindi"]["model_id"]
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w") as archive:
+        archive.writestr(f"{model_id}/am/final.mdl", "fixture")
+    payload = bytearray(stream.getvalue())
+    # Set the encrypted bit in both local and central directory headers.
+    local = payload.find(bytes.fromhex("504b0304"))
+    central = payload.find(bytes.fromhex("504b0102"))
+    assert local >= 0 and central >= 0
+    payload[local + 6] |= 0x1
+    payload[central + 8] |= 0x1
+    monkeypatch.setattr(
+        "urllib.request.urlopen", lambda request, timeout=30: _Response(payload)
+    )
+    with pytest.raises(ValueError, match="(?i)encrypted"):
+        download_and_install_model("hindi", tmp_path)
+
+
+def test_rejects_extreme_compression_ratio(tmp_path, monkeypatch):
+    model_id = MODEL_CATALOG["hindi"]["model_id"]
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(f"{model_id}/am/final.mdl", b"A" * (2 * 1024 * 1024))
+    payload = stream.getvalue()
+    monkeypatch.setattr(
+        "urllib.request.urlopen", lambda request, timeout=30: _Response(payload)
+    )
+    with pytest.raises(ValueError, match="compression ratio"):
+        download_and_install_model("hindi", tmp_path)

@@ -47,7 +47,7 @@ Deliver one coordinated Windows desktop release for Windows 11 on 8 GB RAM / Int
 ## Current verified baseline (2026-12-29)
 - Existing project: Python 3.10+, Tkinter UI, SQLite task store, OpenAI-compatible chat, keyring settings, basic openpyxl formula/fill/chart utility.
 - Existing UI sections: Dashboard, AI Chat, Mission Control, Skills, Settings, Diagnostics.
-- Not present in the baseline: voice, live screen/desktop control, browser automation, advanced Excel/PivotTables, 60 implemented skills, multi-agent orchestration, Skill Factory, Digital Twin, Uniware/GeM adapters, full memory controls, offline LLM.
+- Not present in the baseline: full voice suite, live screen/desktop control, broad browser automation, complete advanced Excel/PivotTables, 60 implemented skills, independent LLM multi-agent orchestration, executable Skill Factory, broad Digital Twin, Uniware/GeM adapters, and offline LLM. Optional scanned-PDF OCR uses a separately installed Tesseract engine.
 - The current installer is a foundation build, not the complete target product.
 
 ## Hardware and cost constraints
