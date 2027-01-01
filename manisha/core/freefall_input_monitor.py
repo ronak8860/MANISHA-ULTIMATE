@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import sys
 import threading
+from threading import Event
 
 
 class WindowsInputMonitor:
@@ -14,6 +15,7 @@ class WindowsInputMonitor:
         self.task_session = task_session
         self.error = None
         self._ready = threading.Event()
+        self._stop_requested = Event()
         self._thread = None
         self._hook_thread_id = None
 
@@ -32,6 +34,8 @@ class WindowsInputMonitor:
             self._ready.set()
 
     def start(self):
+        if not self.task_session.is_active():
+            raise RuntimeError("Cannot monitor input for a stopped task.")
         if sys.platform != "win32":
             raise RuntimeError("Windows input takeover monitoring is available only on Windows.")
         self._thread = threading.Thread(
@@ -47,6 +51,7 @@ class WindowsInputMonitor:
         return self
 
     def stop(self):
+        self._stop_requested.set()
         if sys.platform != "win32":
             return
         from manisha.core.freefall_interrupt_win import stop_hook
