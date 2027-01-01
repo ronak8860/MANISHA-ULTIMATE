@@ -985,3 +985,13 @@ def test_close_window_rejects_non_exact_title():
     with pytest.raises(DesktopControlError):
         controller(backend).close_window("Excel")
     assert backend.actions == []
+
+
+
+def test_desktop_controller_chunks_text_on_grapheme_boundaries():
+    from manisha.core.freefall_compat import type_chunks
+
+    value = "👩‍💻" + "कि" * 20 + "a" * 33
+    backend = FakeBackend()
+    controller(backend).type_text(value)
+    assert backend.actions == [("type", chunk) for chunk in type_chunks(value, limit=32)]
