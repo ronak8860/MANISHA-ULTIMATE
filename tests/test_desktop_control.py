@@ -521,24 +521,6 @@ def test_windows_backend_window_listing_checks_stop_after_final_window():
         backend.list_windows()
 
 
-@pytest.mark.parametrize("method,args", [
-    ("click", (10, 20)),
-    ("press_key", ("enter",)),
-    ("move_mouse", (10, 20)),
-    ("double_click", (10, 20)),
-    ("type_text", ("ordinary text",)),
-    ("open_url", ("https://example.com",)),
-])
-
-@pytest.mark.parametrize("method,args", [
-    ("click", (10, 20)),
-    ("press_key", ("enter",)),
-    ("move_mouse", (10, 20)),
-    ("double_click", (10, 20)),
-    ("type_text", ("ordinary text",)),
-    ("open_url", ("https://example.com",)),
-])
-
 @pytest.mark.parametrize("url", [
     "http://localhost./admin",
     "http://service.localhost./admin",
