@@ -443,6 +443,7 @@ def register_desktop_tools(registry, controller, *, user_request):
             result = open_windows_app(target)
         except (ValueError, FileNotFoundError, OSError) as exc:
             raise DesktopControlError(str(exc)) from exc
+        return {"action": "open_app", **result}
 
 
     registry.register(
