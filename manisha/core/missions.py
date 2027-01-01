@@ -82,8 +82,6 @@ def _encode_bounded_json(value, *, max_bytes, label):
                 raise ValueError(f"{label} must be bounded JSON-compatible data.")
             continue
         if isinstance(item, str):
-            if len(item) > 50000:
-                raise ValueError(f"{label} must be bounded JSON-compatible data.")
             if len(item.encode("utf-8")) > max_bytes:
                 raise ValueError(f"{label} exceeds the {max_bytes // 1024} KB size limit.")
             continue
@@ -91,8 +89,10 @@ def _encode_bounded_json(value, *, max_bytes, label):
             if len(item) > 128:
                 raise ValueError(f"{label} must be bounded JSON-compatible data.")
             for key, child in item.items():
-                if not isinstance(key, str) or len(key) > 50000:
+                if not isinstance(key, str):
                     raise ValueError(f"{label} must be bounded JSON-compatible data.")
+                if len(key.encode("utf-8")) > max_bytes:
+                    raise ValueError(f"{label} exceeds the {max_bytes // 1024} KB size limit.")
                 pending.append((child, depth + 1))
             continue
         if isinstance(item, list):

@@ -574,7 +574,10 @@ def test_consolidate_workbooks_preserves_native_date_values(tmp_path):
     result = ExcelBatchTools.consolidate_workbooks([source], "Orders")
     output = load_workbook(result["output_file"], data_only=True)["Consolidated Data"]
 
-    assert output["B2"].value == date(2026, 12, 31)
+    # Excel stores dates as serial numbers; openpyxl reloads date-only
+    # cells as midnight datetimes. The date format preserves date-only display.
+    assert output["B2"].value.date() == date(2026, 12, 31)
+    assert output["B2"].number_format == "yyyy-mm-dd"
 
 
 
