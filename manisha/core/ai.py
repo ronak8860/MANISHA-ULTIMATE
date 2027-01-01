@@ -63,7 +63,7 @@ def chat_completion(
             with opener(request, timeout=timeout) as response:
                 raw_response = response.read(MAX_PROVIDER_RESPONSE_BYTES + 1)
                 if len(raw_response) > MAX_PROVIDER_RESPONSE_BYTES:
-                    raise ProviderError("Provider response exceeded the safe 2,000,000-byte limit.")
+                    raise ProviderError("Provider response exceeded the safe 2,000,000-byte size limit.")
                 data = json.loads(raw_response.decode("utf-8"))
         except HTTPError as exc:
             raise ProviderError(f"Provider returned HTTP {exc.code}. Response details were withheld for privacy.") from exc

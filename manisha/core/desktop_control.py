@@ -206,7 +206,7 @@ class DesktopController:
         """Open an explicitly supplied public HTTP(S) URL in the default browser."""
         self._authorize()
         if not isinstance(url, str) or not url or len(url) > 2048 or any(ch.isspace() for ch in url):
-            raise DesktopControlError("Browser URL must be a valid HTTP(S) URL under 2048 characters.")
+            raise DesktopControlError("Browser URL must be a valid public HTTP or HTTPS URL under 2048 characters.")
         try:
             parsed = urlsplit(url)
             host = parsed.hostname

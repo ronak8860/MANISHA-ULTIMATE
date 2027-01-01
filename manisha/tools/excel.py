@@ -311,7 +311,8 @@ class ExcelTools:
                     value = metric
                     numeric_total += value
                 else:
-                    non_numeric_metric_rows += 1
+                    if metric is not None and not (isinstance(metric, str) and not metric.strip()):
+                        non_numeric_metric_rows += 1
                     value = 0
                 if category is None or (isinstance(category, str) and not category.strip()):
                     blank_category_rows += 1
@@ -395,7 +396,7 @@ class ExcelTools:
         if source.suffix.lower() not in {".xlsx", ".xlsm"}:
             raise ValueError("Only .xlsx and .xlsm workbooks are supported for editing.")
         if isinstance(header_row, bool) or not isinstance(header_row, int) or not 1 <= header_row <= 1048576:
-            raise ValueError("header_row must be an Excel row number starting at 1.")
+            raise ValueError("header row must be an Excel row number starting at 1.")
         if not isinstance(freeze_header, bool) or not isinstance(autofilter, bool) or not isinstance(auto_width, bool):
             raise ValueError("Formatting options must be boolean values.")
         if (isinstance(max_width, bool) or not isinstance(max_width, (int, float))

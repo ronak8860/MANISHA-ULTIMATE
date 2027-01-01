@@ -587,10 +587,10 @@ def test_mission_step_cannot_start_before_dependencies_complete(tmp_path):
          "capability": "research.execute", "input": {}, "depends_on": ["prepare"]},
     ])
 
-    with pytest.raises(ValueError, match="dependencies"):
-        store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "PLANNED")
     store.transition(mission_id, "RUNNING")
-    store.record_step_started(mission_id, "execute")
+    with pytest.raises(ValueError, match="dependencies"):
+        store.record_step_started(mission_id, "execute")
 
     assert store.list_step_runs(mission_id)[1]["status"] == "PENDING"
 

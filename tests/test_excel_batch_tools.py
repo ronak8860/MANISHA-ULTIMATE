@@ -339,15 +339,15 @@ def test_profile_workbooks_reports_column_quality_metrics_and_formula_counts(tmp
     source = make_workbook(
         tmp_path / "profile.xlsx",
         [["Order ID", "Qty", "Status", "Date", "Calculated"],
+         [None, None, None, None],
          ["00012", 4, " Ready ", date(2026, 12, 30)],
          ["00013", None, "Ready", date(2026, 12, 31)],
-         ["00013", None, "Ready", date(2026, 12, 31), None],
-         [None, None, None, None]],
+         ["00013", None, "Ready", date(2026, 12, 31), None]],
     )
     workbook = load_workbook(source)
-    workbook["Orders"]["E2"] = "=B2*2"
-    workbook["Orders"]["E3"] = "#DIV/0!"
+    workbook["Orders"]["E3"] = "=B3*2"
     workbook["Orders"]["E4"] = "#DIV/0!"
+    workbook["Orders"]["E5"] = "#DIV/0!"
     workbook.save(source)
 
     result = ExcelBatchTools.profile_workbooks([source])
@@ -624,7 +624,7 @@ def test_audit_stock_movement_flags_duplicate_blank_keys_and_invalid_quantities(
     assert result["invalid_quantity_count"] == 1
     assert result["exception_count"] == 3
     assert result["records"][0]["status"] == "MATCH"
-    assert result["records"][1]["status"] == "INVALID_QUANTITY"
+    assert result["records"][3]["status"] == "INVALID_QUANTITY"
 
 
 def test_audit_stock_movement_supports_six_workbooks_and_reports_each_file(tmp_path):

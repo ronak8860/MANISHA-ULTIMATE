@@ -176,7 +176,7 @@ def reconcile_fulfillment_flow(
             or not 1 <= max_rows <= _MAX_ROWS):
         raise ValueError("The row limit must be between 1 and 100000.")
     if isinstance(tolerance, bool) or not isinstance(tolerance, (int, float, Decimal)):
-        raise ValueError("Tolerance must be a finite non-negative number.")
+        raise ValueError("tolerance must be a finite non-negative number.")
     try:
         tolerance_value = Decimal(str(tolerance))
     except (InvalidOperation, ValueError):

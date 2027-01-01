@@ -579,6 +579,8 @@ class ExcelBatchTools:
             header_cell.data_type = "s"
         for output_row, (values, source_types, display_name) in enumerate(all_rows, start=2):
             for column_index, (value, source_type) in enumerate(zip(values, source_types), start=1):
+                if isinstance(value, datetime) and value.time() == time.min:
+                    value = value.date()
                 cell = data.cell(output_row, column_index, value)
                 # Preserve literal strings that resemble formulas/errors as text.
                 if isinstance(value, str) and source_type == "s":
@@ -794,7 +796,7 @@ class ExcelBatchTools:
         if (not isinstance(compare_columns, (list, tuple)) or not compare_columns
                 or any(not isinstance(item, str) or not item.strip()
                        for item in compare_columns)):
-            raise ValueError("Provide one or more exact column headers to compare.")
+            raise ValueError("Provide one or more comparison columns using exact column headers.")
         columns = list(dict.fromkeys(item.strip() for item in compare_columns))
         if len(columns) != len(compare_columns):
             raise ValueError("Comparison columns must be unique.")
@@ -967,7 +969,7 @@ class ExcelBatchTools:
                 or not 1 <= max_rows <= _DEFAULT_MAX_ROWS):
             raise ValueError("The row limit must be between 1 and 100000.")
         if (isinstance(tolerance, bool) or not isinstance(tolerance, (int, float, Decimal))):
-            raise ValueError("Tolerance must be a finite non-negative number.")
+            raise ValueError("tolerance must be a finite non-negative number.")
         try:
             tolerance_value = Decimal(str(tolerance))
         except (InvalidOperation, ValueError):

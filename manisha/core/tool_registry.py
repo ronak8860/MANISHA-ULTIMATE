@@ -20,6 +20,10 @@ class ToolValidationError(ValueError):
     """Raised when a tool payload does not match its input contract."""
 
 
+class ToolExecutionError(Exception):
+    """A deliberately bounded operational failure safe to return to a tool caller."""
+
+
 @dataclass(frozen=True)
 class ToolSpec:
     name: str
@@ -138,13 +142,39 @@ class ToolRegistry:
             raise ValueError("Tool schema required fields contain duplicate entries.")
         if schema.get("additionalProperties", False) is not False:
             raise ValueError("Tool schemas must set additionalProperties to false.")
-        if any(not isinstance(key, str) or not key or len(key) > 128
-               or not isinstance(value, dict)
-               or not isinstance(value.get("type"), str)
-               or value.get("type") not in _SUPPORTED_TYPES
-               or set(value) - {"type", "enum", "description"}
-               for key, value in properties.items()):
-            raise ValueError("Each tool property needs a supported type.")
+        allowed_property_fields = {
+            "type", "enum", "description", "minimum", "maximum", "maxLength", "items"
+        }
+        for key, value in properties.items():
+            if (not isinstance(key, str) or not key or len(key) > 128
+                    or not isinstance(value, dict)
+                    or not isinstance(value.get("type"), str)
+                    or value.get("type") not in _SUPPORTED_TYPES
+                    or set(value) - allowed_property_fields):
+                raise ValueError("Each tool property needs a supported type.")
+            expected = value["type"]
+            for bound in ("minimum", "maximum"):
+                if bound in value:
+                    bound_value = value[bound]
+                    if (expected not in {"integer", "number"}
+                            or isinstance(bound_value, bool)
+                            or not isinstance(bound_value, (int, float))
+                            or (isinstance(bound_value, float) and not math.isfinite(bound_value))):
+                        raise ValueError(f"{bound} for property {key!r} must be a finite numeric bound.")
+            if ("minimum" in value and "maximum" in value
+                    and value["minimum"] > value["maximum"]):
+                raise ValueError(f"Numeric bounds for property {key!r} are inverted.")
+            if "maxLength" in value:
+                limit = value["maxLength"]
+                if (expected != "string" or isinstance(limit, bool)
+                        or not isinstance(limit, int) or not 0 <= limit <= _MAX_STRING_LENGTH):
+                    raise ValueError(f"maxLength for property {key!r} must be a bounded string length.")
+            if "items" in value:
+                item_spec = value["items"]
+                if (expected != "array" or not isinstance(item_spec, dict)
+                        or set(item_spec) != {"type"}
+                        or item_spec.get("type") not in {"string", "integer", "number", "boolean"}):
+                    raise ValueError(f"Array items for property {key!r} need a supported scalar type.")
         if any(not isinstance(key, str) or key not in properties for key in required):
             raise ValueError("Required fields must exist in properties.")
         for key, value in properties.items():
@@ -249,6 +279,17 @@ class ToolRegistry:
                     type(value) is type(option) and value == option
                     for option in spec["enum"]):
                 raise ToolValidationError(f"Field {key!r} is not an allowed value.")
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                if "minimum" in spec and value < spec["minimum"]:
+                    raise ToolValidationError(f"Field {key!r} must be at least {spec['minimum']}.")
+                if "maximum" in spec and value > spec["maximum"]:
+                    raise ToolValidationError(f"Field {key!r} must be at most {spec['maximum']}.")
+            if isinstance(value, str) and "maxLength" in spec and len(value) > spec["maxLength"]:
+                raise ToolValidationError(f"Field {key!r} exceeds its maximum length.")
+            if isinstance(value, list) and "items" in spec:
+                item_type = spec["items"]["type"]
+                if any(not cls._matches_type(item, item_type) for item in value):
+                    raise ToolValidationError(f"Every item in field {key!r} must be of type {item_type}.")
             cls._validate_json_value(value, depth=1, budget=budget)
         try:
             encoded = json.dumps(payload, ensure_ascii=False, allow_nan=False,
@@ -310,8 +351,8 @@ class ToolRegistry:
             return {"status": status, "reason": decision["reason"]}
         try:
             result = spec.handler(deepcopy(payload))
-        except (KeyError, ValueError):
-            # Tool callers receive a bounded failure result instead of an uncaught
-            # application exception; schema validation above remains explicit.
+        except (KeyError, ToolExecutionError):
+            # Only explicitly classified operational failures are converted.
+            # Validation, authorization and safety exceptions must reach callers.
             return {"status": "error", "reason": "The requested operation could not be completed."}
         return {"status": "success", "result": result}

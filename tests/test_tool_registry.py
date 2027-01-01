@@ -515,3 +515,68 @@ def test_rejects_non_text_top_level_payload_keys_cleanly():
     registry = registry_with_read_tool()
     with pytest.raises(ToolValidationError, match="field names"):
         registry.call("inventory.lookup", {1: "ABC"})
+
+
+def test_schema_numeric_string_and_array_constraints_are_enforced():
+    registry = ToolRegistry()
+    registry.register(
+        name="reports.validate",
+        description="Validate bounded report inputs",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "limit": {"type": "integer", "minimum": 1, "maximum": 10},
+                "label": {"type": "string", "maxLength": 8},
+                "columns": {"type": "array", "items": {"type": "string"}},
+            },
+            "required": ["limit", "label", "columns"],
+            "additionalProperties": False,
+        },
+        action={"kind": "read", "scope": "local"},
+        handler=lambda payload: payload,
+    )
+    valid = registry.call(
+        "reports.validate",
+        {"limit": 5, "label": "Orders", "columns": ["SKU", "Qty"]},
+        autonomy_level=1,
+    )
+    assert valid["status"] == "success"
+    with pytest.raises(ToolValidationError, match="at least"):
+        registry.call(
+            "reports.validate",
+            {"limit": 0, "label": "Orders", "columns": ["SKU"]},
+            autonomy_level=1,
+        )
+    with pytest.raises(ToolValidationError, match="maximum length"):
+        registry.call(
+            "reports.validate",
+            {"limit": 5, "label": "Too-long-label", "columns": ["SKU"]},
+            autonomy_level=1,
+        )
+    with pytest.raises(ToolValidationError, match="Every item"):
+        registry.call(
+            "reports.validate",
+            {"limit": 5, "label": "Orders", "columns": ["SKU", 7]},
+            autonomy_level=1,
+        )
+
+
+def test_handler_validation_exceptions_are_not_converted_to_generic_errors():
+    registry = registry_with_read_tool(
+        lambda payload: (_ for _ in ()).throw(ValueError("unsafe path rejected"))
+    )
+    with pytest.raises(ValueError, match="unsafe path"):
+        registry.call("inventory.lookup", {"sku": "ABC"}, autonomy_level=1)
+
+
+def test_only_explicit_tool_execution_errors_become_bounded_results():
+    from manisha.core.tool_registry import ToolExecutionError
+
+    registry = registry_with_read_tool(
+        lambda payload: (_ for _ in ()).throw(ToolExecutionError("private detail"))
+    )
+    result = registry.call("inventory.lookup", {"sku": "ABC"}, autonomy_level=1)
+    assert result == {
+        "status": "error",
+        "reason": "The requested operation could not be completed.",
+    }

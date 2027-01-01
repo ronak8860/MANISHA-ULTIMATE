@@ -83,7 +83,7 @@ def analyze_courier_mis(
         periods = {name: defaultdict(Counter) for name in ("daily_mis", "weekly_mis", "monthly_mis")}
         courier_metrics = defaultdict(Counter)
         rto_reasons = Counter()
-        totals = Counter()
+        totals = Counter({"total_shipments": 0, "delivered_count": 0, "rto_count": 0, "exception_count": 0, "blank_order_id_count": 0, "invalid_order_date_count": 0})
         detail_sample = []
 
         for row_number, row in enumerate(worksheet.iter_rows(min_row=2, max_col=len(headers)), start=2):

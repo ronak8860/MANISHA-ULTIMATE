@@ -45,7 +45,7 @@ def test_daily_sla_metrics_and_breach_calculation(tmp_path):
          date(2026, 12, 29), date(2026, 12, 30), "Delivered"],
         ["O2", "A2", "BlueDart", date(2026, 12, 29), date(2026, 12, 30),
          date(2026, 12, 30), None, "In Transit"],
-        ["O3", "A3", "Delhivery", date(2026, 12, 30), date(2026, 12, 30),
+        ["O3", "A3", "Delhivery", date(2026, 12, 30), date(2026, 12, 31),
          date(2026, 12, 30), date(2026, 12, 31), "Delivered"],
     ])
 

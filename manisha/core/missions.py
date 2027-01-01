@@ -82,8 +82,8 @@ def _encode_bounded_json(value, *, max_bytes, label):
                 raise ValueError(f"{label} must be bounded JSON-compatible data.")
             continue
         if isinstance(item, str):
-            if len(item) > 50000:
-                raise ValueError(f"{label} must be bounded JSON-compatible data.")
+            if len(item.encode("utf-8")) > max_bytes:
+                raise ValueError(f"{label} exceeds the {max_bytes // 1024} KB size limit.")
             continue
         if isinstance(item, dict):
             if len(item) > 128:
@@ -901,7 +901,7 @@ class MissionStore:
                 raise ValueError("Mission step is not in a startable state.")
             if row["attempts"] >= MAX_STEP_ATTEMPTS:
                 raise ValueError(
-                    f"Mission step reached the maximum of {MAX_STEP_ATTEMPTS} attempts."
+                    f"Mission step attempt limit reached ({MAX_STEP_ATTEMPTS})."
                 )
             attempts = row["attempts"] + 1
             self.db.execute(

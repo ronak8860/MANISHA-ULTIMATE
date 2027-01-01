@@ -5,13 +5,15 @@ from manisha.core.vision_overlay import draw_detection_overlay
 
 def test_overlay_draws_bounding_boxes_and_object_labels_without_mutating_source():
     source = Image.new("RGB", (100, 80), "black")
+    original = source.copy()
     result = draw_detection_overlay(source, [{
         "label": "bottle", "confidence": 0.91,
         "box": [10, 12, 50, 60], "track_id": 7,
     }])
 
     assert result is not source
-    assert ImageChops.difference(source, result).getbbox() is None
+    assert ImageChops.difference(source, original).getbbox() is None
+    assert ImageChops.difference(source, result).getbbox() is not None
     assert result.getpixel((10, 20)) != source.getpixel((10, 20))
     assert result.getpixel((30, 12)) != source.getpixel((30, 12))
 
