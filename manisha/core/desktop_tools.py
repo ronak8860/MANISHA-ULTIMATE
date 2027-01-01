@@ -16,7 +16,10 @@ def _url_was_explicitly_supplied(request, url):
     if not isinstance(url, str) or not url:
         return False
     for match in re.finditer(r"""[A-Za-z][A-Za-z0-9+.-]*:[^\s<>"']+""", request, re.IGNORECASE):
-        candidate = match.group(0).rstrip(".,;:!?)]}")
+        candidate = match.group(0).rstrip(".,;:!?")
+        for closing, opening in ((")", "("), ("]", "["), ("}", "{")):
+            while candidate.endswith(closing) and candidate.count(closing) > candidate.count(opening):
+                candidate = candidate[:-1]
         if candidate == url:
             return True
     return False
