@@ -13,8 +13,8 @@ def test_open_app_normalizes_spoken_alias_and_uses_fixed_target():
 
 
 def test_open_app_uses_start_menu_shortcut_for_installed_program(tmp_path):
-    program = tmp_path / "Vendor" / "Warehouse Tool.lnk"
-    program.parent.mkdir()
+    program = tmp_path / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Vendor" / "Warehouse Tool.lnk"
+    program.parent.mkdir(parents=True)
     program.write_text("shortcut placeholder")
     opened = []
     env = {
@@ -27,8 +27,10 @@ def test_open_app_uses_start_menu_shortcut_for_installed_program(tmp_path):
 
 
 def test_open_app_refuses_ambiguous_partial_start_menu_matches(tmp_path):
+    root = tmp_path / "Microsoft" / "Windows" / "Start Menu" / "Programs"
+    root.mkdir(parents=True)
     for name in ("Warehouse Tool.lnk", "Warehouse Tools Admin.lnk"):
-        (tmp_path / name).write_text("shortcut placeholder")
+        (root / name).write_text("shortcut placeholder")
     env = {"ProgramData": str(tmp_path / "missing"), "APPDATA": str(tmp_path)}
     with pytest.raises(ValueError, match="ambiguous"):
         open_windows_app("Warehouse", startfile=lambda _path: None, env=env)
