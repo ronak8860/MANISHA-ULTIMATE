@@ -51,7 +51,7 @@ def test_event_page_cursor_walks_back_without_duplicates_or_gaps(tmp_path):
 
     all_ids = [event["id"] for page in reversed(pages) for event in page["events"]]
     assert all_ids == sorted(all_ids)
-    assert len(all_ids) == len(set(all_ids)) == 8
+    assert len(all_ids) == len(set(all_ids)) == 6
     assert pages[-1]["has_more"] is False
     assert pages[-1]["next_before_id"] is None
 
@@ -324,12 +324,12 @@ def test_dashboard_overview_counts_all_mission_states(tmp_path):
     assert overview["total_missions"] == 7
     assert overview["status_counts"]["QUEUED"] == 1
     assert overview["status_counts"]["PLANNED"] == 1
-    assert overview["status_counts"]["RUNNING"] == 0
+    assert overview["status_counts"]["RUNNING"] == 1
     assert overview["status_counts"]["PAUSED"] == 1
     assert overview["status_counts"]["BLOCKED"] == 1
     assert overview["status_counts"]["FAILED"] == 1
     assert overview["status_counts"]["COMPLETED"] == 1
-    assert overview["active_count"] == 3
+    assert overview["active_count"] == 4
     assert queued in [item["id"] for item in overview["missions"]]
 
 

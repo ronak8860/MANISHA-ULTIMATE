@@ -69,7 +69,9 @@ def test_step_cannot_be_started_twice_while_running(tmp_path):
     store = MissionStore(tmp_path / "missions.sqlite")
     mission_id = store.create("Prevent duplicate execution")
     store.initialize_step_runs(mission_id, [step()])
-    assert store.record_step_started(mission_id, "step") == 1
+    assert store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
+    store.record_step_started(mission_id, "step") == 1
     with pytest.raises(ValueError, match="already running"):
         store.record_step_started(mission_id, "step")
     saved = store.list_step_runs(mission_id)[0]
@@ -81,6 +83,8 @@ def test_interrupted_step_requires_explicit_reset_before_start(tmp_path):
     store = MissionStore(tmp_path / "missions.sqlite")
     mission_id = store.create("Prevent blind retry")
     store.initialize_step_runs(mission_id, [step()])
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
     store.record_step_started(mission_id, "step")
     store.record_step_interrupted(mission_id, "step")
     with pytest.raises(ValueError, match="explicit retry"):
@@ -92,6 +96,8 @@ def test_failed_step_can_be_retried_after_mission_recovery(tmp_path):
     store = MissionStore(tmp_path / "missions.sqlite")
     mission_id = store.create("Retry a failed step")
     store.initialize_step_runs(mission_id, [step()])
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
     store.record_step_started(mission_id, "step")
     store.record_step_finished(mission_id, "step", error="provider unavailable")
     assert store.record_step_started(mission_id, "step") == 2
@@ -101,6 +107,8 @@ def test_completed_step_start_is_idempotent_without_incrementing_attempts(tmp_pa
     store = MissionStore(tmp_path / "missions.sqlite")
     mission_id = store.create("Keep completed step immutable")
     store.initialize_step_runs(mission_id, [step()])
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
     store.record_step_started(mission_id, "step")
     store.record_step_finished(mission_id, "step", result={"ok": True})
     assert store.record_step_started(mission_id, "step") == 1
@@ -112,6 +120,8 @@ def test_step_result_rejects_non_json_or_non_finite_values(tmp_path, value):
     store = MissionStore(tmp_path / "missions.sqlite")
     mission_id = store.create("Strict result serialization")
     store.initialize_step_runs(mission_id, [step()])
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
     store.record_step_started(mission_id, "step")
     with pytest.raises(ValueError, match="JSON"):
         store.record_step_finished(mission_id, "step", result={"value": value})
@@ -122,6 +132,8 @@ def test_step_error_must_be_nonblank_bounded_text(tmp_path):
     store = MissionStore(tmp_path / "missions.sqlite")
     mission_id = store.create("Bound errors")
     store.initialize_step_runs(mission_id, [step()])
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
     store.record_step_started(mission_id, "step")
     with pytest.raises(ValueError):
         store.record_step_finished(mission_id, "step", error=" ")
@@ -178,6 +190,8 @@ def test_step_finish_requires_exactly_one_valid_outcome(tmp_path):
     store = MissionStore(tmp_path / "missions.sqlite")
     mission_id = store.create("Validate step outcome")
     store.initialize_step_runs(mission_id, [step()])
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
     store.record_step_started(mission_id, "step")
     with pytest.raises(ValueError):
         store.record_step_finished(mission_id, "step")

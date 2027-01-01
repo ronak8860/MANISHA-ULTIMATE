@@ -308,5 +308,10 @@ class ToolRegistry:
         if decision["decision"] != "allow":
             status = "denied" if decision["decision"] == "deny" else decision["decision"]
             return {"status": status, "reason": decision["reason"]}
-        result = spec.handler(deepcopy(payload))
+        try:
+            result = spec.handler(deepcopy(payload))
+        except (KeyError, ValueError):
+            # Tool callers receive a bounded failure result instead of an uncaught
+            # application exception; schema validation above remains explicit.
+            return {"status": "error", "reason": "The requested operation could not be completed."}
         return {"status": "success", "result": result}

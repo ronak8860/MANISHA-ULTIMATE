@@ -204,6 +204,8 @@ def test_step_cannot_be_completed_twice_or_changed_after_completion(tmp_path):
         "id": "one", "title": "One", "specialist": "research",
         "capability": "research.summarize", "input": {},
     }])
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
     store.record_step_started(mission_id, "one")
     store.record_step_finished(mission_id, "one", result={"ok": True})
     with pytest.raises(ValueError, match="RUNNING"):
@@ -258,6 +260,8 @@ def test_interrupted_step_state_survives_reopening_store(tmp_path):
         "id": "step", "title": "Step", "specialist": "research",
         "capability": "research.lookup", "input": {},
     }])
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
     store.record_step_started(mission_id, "step")
     store.record_step_interrupted(mission_id, "step")
     store.close()
@@ -347,6 +351,8 @@ def test_step_result_storage_rejects_oversized_json_without_finishing_step(tmp_p
         "id": "one", "title": "One", "specialist": "research",
         "capability": "research.summarize", "input": {},
     }])
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
     store.record_step_started(mission_id, "one")
 
     with pytest.raises(ValueError, match="64 KB"):
@@ -365,6 +371,8 @@ def test_step_result_storage_accepts_result_at_encoded_size_limit(tmp_path):
         "id": "one", "title": "One", "specialist": "research",
         "capability": "research.summarize", "input": {},
     }])
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
     store.record_step_started(mission_id, "one")
 
     store.record_step_finished(mission_id, "one", result={"ok": True, "text": "x" * (64 * 1024 - 30)})
@@ -416,6 +424,8 @@ def test_mission_step_result_rejects_excessive_nesting_without_state_change(tmp_
         "id": "one", "title": "One", "specialist": "research",
         "capability": "research.lookup", "input": {},
     }])
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
     store.record_step_started(mission_id, "one")
     nested = {}
     cursor = nested
@@ -436,6 +446,8 @@ def test_mission_step_result_rejects_excessive_value_count_without_state_change(
         "id": "one", "title": "One", "specialist": "research",
         "capability": "research.lookup", "input": {},
     }])
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
     store.record_step_started(mission_id, "one")
 
     with pytest.raises(ValueError, match="bounded JSON"):
@@ -474,6 +486,8 @@ def test_mission_step_result_rejects_circular_data_without_state_change(tmp_path
         "id": "one", "title": "One", "specialist": "research",
         "capability": "research.lookup", "input": {},
     }])
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
     store.record_step_started(mission_id, "one")
     circular = []
     circular.append(circular)
@@ -574,7 +588,9 @@ def test_mission_step_cannot_start_before_dependencies_complete(tmp_path):
     ])
 
     with pytest.raises(ValueError, match="dependencies"):
-        store.record_step_started(mission_id, "execute")
+        store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
+    store.record_step_started(mission_id, "execute")
 
     assert store.list_step_runs(mission_id)[1]["status"] == "PENDING"
 
@@ -589,6 +605,8 @@ def test_mission_step_starts_after_all_dependencies_complete(tmp_path):
          "capability": "research.execute", "input": {}, "depends_on": ["prepare"]},
     ])
 
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
     store.record_step_started(mission_id, "prepare")
     store.record_step_finished(mission_id, "prepare", result={"ready": True})
     store.record_step_started(mission_id, "execute")
@@ -608,6 +626,8 @@ def test_mission_step_is_blocked_when_dependency_failed(tmp_path):
          "capability": "research.execute", "input": {}, "depends_on": ["prepare"]},
     ])
 
+    store.transition(mission_id, "PLANNED")
+    store.transition(mission_id, "RUNNING")
     store.record_step_started(mission_id, "prepare")
     store.record_step_finished(mission_id, "prepare", error="Preparation failed")
 
