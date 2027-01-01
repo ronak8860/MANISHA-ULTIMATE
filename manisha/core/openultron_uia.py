@@ -100,7 +100,7 @@ def _front_window_handle() -> int:
     return found[0] if found else int(fg)
 
 
-def focus_window(hwnd: int) -> bool:
+def focus_window(hwnd: int, input_adapter=None) -> bool:
     """Focus a window using OpenUltron's foreground-thread attachment strategy."""
     if sys.platform != "win32":
         raise RuntimeError("Window focus is available only on Windows.")
@@ -135,8 +135,11 @@ def focus_window(hwnd: int) -> bool:
             user32.AttachThreadInput(me, thread_id, False)
     time.sleep(0.15)
     if user32.GetForegroundWindow() != hwnd:
-        user32.keybd_event(0x12, 0, 0, 0)
-        user32.keybd_event(0x12, 0, 2, 0)
+        # Use FreeFall's tagged input so the manual-takeover hook recognizes
+        # this Alt tap as MANISHA input, not as a real user takeover.
+        if input_adapter is None:
+            return False
+        input_adapter.press_key("alt")
         user32.SetForegroundWindow(hwnd)
         time.sleep(0.15)
     return user32.GetForegroundWindow() == hwnd
