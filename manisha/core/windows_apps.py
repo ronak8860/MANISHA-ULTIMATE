@@ -96,7 +96,9 @@ def open_windows_app(name: str, *, startfile=None, env=None, check_task=None) ->
     shortcuts = _start_menu_shortcuts(os.environ if env is None else env)
     exact = shortcuts.get(key)
     if exact is not None:
-        if callable(check_task):\n            check_task()\n        opener(str(exact))
+        if callable(check_task):
+            check_task()
+        opener(str(exact))
         return {"opened": exact.stem, "target": str(exact)}
 
     partial = sorted(
@@ -107,6 +109,8 @@ def open_windows_app(name: str, *, startfile=None, env=None, check_task=None) ->
         choices = ", ".join(path.stem for path in partial[:5])
         raise ValueError(f"Application name is ambiguous; matching Start Menu apps: {choices}.")
     if len(partial) == 1:
-        if callable(check_task):\n            check_task()\n        opener(str(partial[0]))
+        if callable(check_task):
+            check_task()
+        opener(str(partial[0]))
         return {"opened": partial[0].stem, "target": str(partial[0])}
     raise FileNotFoundError(f"MANISHA could not find an app called {name.strip()} on this PC.")
