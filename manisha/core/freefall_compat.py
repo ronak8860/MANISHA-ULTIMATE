@@ -55,3 +55,40 @@ def _clusters(text: str) -> list[str]:
         out.append(text[i:j])
         i = j
     return out
+
+
+
+def _units(text: str) -> int:
+    """Count UTF-16 code units, matching the Win32 Unicode input path."""
+    return sum(2 if ord(char) > 0xFFFF else 1 for char in text)
+
+
+def type_chunks(text: str, limit: int = 32) -> list[str]:
+    """Split bounded text between grapheme clusters, never between normal glyphs."""
+    if limit < 1:
+        raise ValueError("Text chunk limit must be positive.")
+    out: list[str] = []
+    current: list[str] = []
+    used = 0
+    for cluster in _clusters(text):
+        size = _units(cluster)
+        if size > limit:
+            if current:
+                out.append("".join(current))
+                current, used = [], 0
+            for char in cluster:
+                char_units = _units(char)
+                if used + char_units > limit and current:
+                    out.append("".join(current))
+                    current, used = [], 0
+                current.append(char)
+                used += char_units
+            continue
+        if used + size > limit and current:
+            out.append("".join(current))
+            current, used = [], 0
+        current.append(cluster)
+        used += size
+    if current:
+        out.append("".join(current))
+    return out
