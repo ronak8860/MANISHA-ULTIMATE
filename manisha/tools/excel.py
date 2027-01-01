@@ -122,8 +122,39 @@ class ExcelTools:
             workbook.close()
 
     @staticmethod
+    def _validate_new_output(source, output):
+        """Reject source aliases and pre-existing destinations before editing."""
+        source = Path(source).expanduser().resolve()
+        output = Path(output).expanduser().resolve()
+        if source == output:
+            raise ValueError("Output must be a separate output file; source workbooks are never overwritten.")
+        if output.exists():
+            raise FileExistsError(f"Output already exists: {output}")
+        return source, output
+
+    @staticmethod
+    def _save_new(workbook, output):
+        """Create a new destination exclusively, then save without clobbering races."""
+        output = Path(output)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        descriptor = os.open(
+            str(output), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600
+        )
+        os.close(descriptor)
+        try:
+            workbook.save(output)
+        except Exception:
+            try:
+                output.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise
+        return str(output)
+
+    @staticmethod
     def put_formula(source, output, sheet, cell, formula):
         """Write one formula to exactly the requested worksheet cell."""
+        source, output = ExcelTools._validate_new_output(source, output)
         target = ExcelTools._single_cell(cell)
         if not isinstance(formula, str) or not formula.strip().startswith("="):
             raise ValueError("Formula must start with '='.")
@@ -131,13 +162,14 @@ class ExcelTools:
         try:
             worksheet = ExcelTools._sheet(workbook, sheet)
             worksheet[target] = formula.strip()
-            return ExcelTools._save(workbook, output)
+            return ExcelTools._save_new(workbook, output)
         finally:
             workbook.close()
 
     @staticmethod
     def fill_formula(source, output, sheet, source_cell, target_range):
         """Translate a source formula into every cell of an explicit target range."""
+        source, output = ExcelTools._validate_new_output(source, output)
         origin = ExcelTools._single_cell(source_cell)
         min_col, min_row, max_col, max_row = ExcelTools._cell_range(target_range)
         workbook = ExcelTools._load(source)
@@ -151,7 +183,7 @@ class ExcelTools:
             ):
                 for cell in row:
                     cell.value = Translator(formula, origin=origin).translate_formula(cell.coordinate)
-            return ExcelTools._save(workbook, output)
+            return ExcelTools._save_new(workbook, output)
         finally:
             workbook.close()
 
@@ -625,6 +657,7 @@ class ExcelTools:
         ExcelTools._cell_range(data_range)
         ExcelTools._cell_range(categories_range)
         anchor = ExcelTools._single_cell(anchor)
+        source, output = ExcelTools._validate_new_output(source, output)
         workbook = ExcelTools._load(source)
         try:
             worksheet = ExcelTools._sheet(workbook, sheet)
@@ -638,6 +671,6 @@ class ExcelTools:
                 Reference(worksheet, range_string=f"'{sheet}'!{categories_range}")
             )
             worksheet.add_chart(chart, anchor)
-            return ExcelTools._save(workbook, output)
+            return ExcelTools._save_new(workbook, output)
         finally:
             workbook.close()
