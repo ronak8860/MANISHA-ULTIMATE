@@ -944,3 +944,44 @@ def test_desktop_controller_rejects_points_outside_virtual_monitor_union(x, y):
     with pytest.raises(DesktopControlError):
         controller(backend).click(x, y)
     assert backend.actions == []
+
+
+
+def test_close_window_requires_one_exact_visible_enabled_window():
+    backend = FakeBackend()
+    backend.list_windows = lambda limit: [
+        {"title": "Book1 - Excel", "visible": True, "enabled": True}
+    ]
+    backend.close_window = lambda title: backend.actions.append(("close_window", title))
+    desktop = controller(backend)
+    desktop.close_window("Book1 - Excel")
+    assert backend.actions == [("close_window", "Book1 - Excel")]
+
+
+@pytest.mark.parametrize("windows", [
+    [],
+    [{"title": "Book1 - Excel", "visible": False, "enabled": True}],
+    [{"title": "Book1 - Excel", "visible": True, "enabled": False}],
+    [
+        {"title": "Book1 - Excel", "visible": True, "enabled": True},
+        {"title": "Book1 - Excel", "visible": True, "enabled": True},
+    ],
+])
+def test_close_window_rejects_missing_hidden_disabled_or_ambiguous_targets(windows):
+    backend = FakeBackend()
+    backend.list_windows = lambda limit: windows
+    backend.close_window = lambda title: backend.actions.append(("close_window", title))
+    with pytest.raises(DesktopControlError):
+        controller(backend).close_window("Book1 - Excel")
+    assert backend.actions == []
+
+
+def test_close_window_rejects_non_exact_title():
+    backend = FakeBackend()
+    backend.list_windows = lambda limit: [
+        {"title": "Book1 - Excel", "visible": True, "enabled": True}
+    ]
+    backend.close_window = lambda title: backend.actions.append(("close_window", title))
+    with pytest.raises(DesktopControlError):
+        controller(backend).close_window("Excel")
+    assert backend.actions == []
