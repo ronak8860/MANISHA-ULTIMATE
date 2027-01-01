@@ -44,7 +44,7 @@ def _normalize_app_name(name: str) -> str:
     if any(ord(char) < 32 for char in target) or any(ch in target for ch in ("/", "\\")):
         raise ValueError("Application name must be a plain app name, not a path or command.")
     key = re.sub(
-        r"^(the|my)\\s+|\\s+(browser|app|application|program)$",
+        r"^(the|my)\s+|\s+(browser|app|application|program)$",
         "",
         target.casefold(),
     ).strip()
