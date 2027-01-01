@@ -47,3 +47,35 @@ def test_open_app_reports_unknown_program_without_launching():
     with pytest.raises(FileNotFoundError, match="could not find"):
         open_windows_app("Unknown Local Program", startfile=opened.append, env={})
     assert opened == []
+
+
+
+def test_open_app_rechecks_task_before_shell_launch():
+    from manisha.core.task_session import TaskSession
+
+    session = TaskSession()
+    opened = []
+    result = open_windows_app(
+        "Calculator",
+        startfile=opened.append,
+        env={},
+        check_task=session.raise_if_stopped,
+    )
+    assert result["target"] == "calc.exe"
+    assert opened == ["calc.exe"]
+
+
+def test_open_app_does_not_launch_after_task_is_cancelled():
+    from manisha.core.task_session import TaskCancelledError, TaskSession
+
+    session = TaskSession()
+    session.stop("user_input_takeover")
+    opened = []
+    with pytest.raises(TaskCancelledError):
+        open_windows_app(
+            "Calculator",
+            startfile=opened.append,
+            env={},
+            check_task=session.raise_if_stopped,
+        )
+    assert opened == []
