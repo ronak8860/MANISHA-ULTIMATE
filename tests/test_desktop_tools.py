@@ -97,7 +97,7 @@ def test_registers_all_desktop_tools_with_closed_schemas():
         "desktop.read_browser_page", "desktop.open_browser_link", "desktop.fill_browser_field",
         "desktop.select_browser_option", "desktop.set_browser_checkbox", "desktop.select_browser_radio",
         "desktop.move_mouse", "desktop.double_click", "desktop.drag",
-        "desktop.list_windows", "desktop.activate_window", "desktop.set_control_value"
+        "desktop.open_app", "desktop.list_windows", "desktop.activate_window", "desktop.set_control_value"
     }
 
 
@@ -480,4 +480,43 @@ def test_browser_navigation_does_not_accept_a_url_that_is_only_a_prefix():
     registry, backend, session = make_registry("Open https://example.com/help.evil in browser.")
     with pytest.raises(DesktopControlError, match="explicitly provide"):
         call(registry, "desktop.open_url", {"url": "https://example.com/help"}, session)
+    assert backend.actions == []
+
+
+
+def test_open_app_is_registered_as_a_routine_local_launch(monkeypatch):
+    registry, _backend, session = make_registry("Open Calculator.")
+    opened = []
+    monkeypatch.setattr(
+        "manisha.core.windows_apps.open_windows_app",
+        lambda name: opened.append(name) or {"opened": name, "target": "calc.exe"},
+    )
+    result = call(registry, "desktop.open_app", {"name": "Calculator"}, session)
+    assert result["status"] == "success"
+    assert result["result"]["action"] == "open_app"
+    assert opened == ["Calculator"]
+
+
+def test_open_app_accepts_named_app_in_a_productivity_task(monkeypatch):
+    registry, _backend, session = make_registry("Create a workbook in Excel and format the sheet.")
+    opened = []
+    monkeypatch.setattr(
+        "manisha.core.windows_apps.open_windows_app",
+        lambda name: opened.append(name) or {"opened": name, "target": "excel.lnk"},
+    )
+    result = call(registry, "desktop.open_app", {"name": "Excel"}, session)
+    assert result["status"] == "success"
+    assert opened == ["Excel"]
+
+
+def test_open_app_requires_app_name_or_explicit_open_intent():
+    registry, _backend, session = make_registry("Please help me with this task.")
+    with pytest.raises(DesktopControlError, match="must be named"):
+        call(registry, "desktop.open_app", {"name": "Notepad"}, session)
+
+
+def test_open_app_is_blocked_for_payment_or_credential_tasks():
+    registry, backend, session = make_registry("Open the banking app and complete the payment.")
+    with pytest.raises(DesktopControlError, match="payment or credential"):
+        call(registry, "desktop.open_app", {"name": "Banking"}, session)
     assert backend.actions == []
