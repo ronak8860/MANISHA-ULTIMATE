@@ -266,6 +266,7 @@ class DesktopController:
 class WindowsDesktopBackend:
     """MANISHA policy/UIA adapter backed by FreeFall's proven Win32 input engine."""
 
+
     def __init__(self):
         if __import__("sys").platform != "win32":
             raise DesktopControlError("Desktop automation is available only on Windows.")
@@ -283,11 +284,13 @@ class WindowsDesktopBackend:
             ) from exc
         self._pyautogui = pyautogui
         self._desktop = Desktop
+
     def screen_size(self):
         self._raise_if_task_stopped()
         size = self._pyautogui.size()
         self._raise_if_task_stopped()
         return int(size.width), int(size.height)
+
 
     def screen_bounds(self):
         """Physical-pixel bounds for the complete Windows virtual desktop."""
@@ -302,22 +305,27 @@ class WindowsDesktopBackend:
         width, height = self.screen_size()
         return 0, 0, width, height
 
+
     def click(self, x, y):
         self._raise_if_task_stopped()
         self._input_adapter.click(x, y)
         self._raise_if_task_stopped()
+
     def press_key(self, key):
         self._raise_if_task_stopped()
         self._input_adapter.press_key(key)
         self._raise_if_task_stopped()
+
     def move_mouse(self, x, y):
         self._raise_if_task_stopped()
         self._input_adapter.move_mouse(x, y)
         self._raise_if_task_stopped()
+
     def double_click(self, x, y):
         self._raise_if_task_stopped()
         self._input_adapter.double_click(x, y)
         self._raise_if_task_stopped()
+
     def bind_task_session(self, task_session):
         """Attach task cancellation and listen-only manual-takeover hooks."""
         self._task_session = task_session
@@ -344,6 +352,7 @@ class WindowsDesktopBackend:
             if callable(register_stop):
                 register_stop(monitor.stop)
 
+
     def _raise_if_task_stopped(self):
         session = getattr(self, "_task_session", None)
         check = getattr(session, "raise_if_stopped", None)
@@ -352,10 +361,12 @@ class WindowsDesktopBackend:
         elif session is not None and not session.is_active():
             raise DesktopControlError("The desktop task has been stopped.")
 
+
     def drag(self, start_x, start_y, end_x, end_y, duration):
         self._raise_if_task_stopped()
         self._input_adapter.drag(start_x, start_y, end_x, end_y, duration)
         self._raise_if_task_stopped()
+
     def list_windows(self, limit=30):
         try:
             result = []
@@ -386,6 +397,7 @@ class WindowsDesktopBackend:
             raise
         except Exception as exc:
             raise DesktopControlError("Could not list visible Windows applications.") from exc
+
 
     def activate_window(self, title):
         try:
@@ -422,14 +434,17 @@ class WindowsDesktopBackend:
         except Exception as exc:
             raise DesktopControlError("Could not activate the selected application window.") from exc
 
+
     def scroll(self, amount):
         self._raise_if_task_stopped()
         self._input_adapter.scroll(amount)
         self._raise_if_task_stopped()
+
     def release_all_inputs(self):
         adapter = getattr(self, "_input_adapter", None)
         if adapter is not None:
             adapter.release_all_inputs()
+
     def is_password_field(self):
         """Return None rather than guessing if UI Automation cannot inspect focus."""
         try:
@@ -441,10 +456,12 @@ class WindowsDesktopBackend:
         except Exception:
             return None
 
+
     def type_text(self, value):
         self._raise_if_task_stopped()
         self._input_adapter.type_text(value)
         self._raise_if_task_stopped()
+
     def _active_controls(self):
         """Return active-window controls with UIA labels and safe geometry only."""
         try:
@@ -488,6 +505,7 @@ class WindowsDesktopBackend:
         except Exception as exc:
             raise DesktopControlError("Could not inspect the active window with Windows UI Automation.") from exc
 
+
     def inspect_controls(self, query=None, limit=40):
         self._raise_if_task_stopped()
         try:
@@ -509,6 +527,7 @@ class WindowsDesktopBackend:
             result = [item for item in result if needle in item["name"].casefold()]
         self._raise_if_task_stopped()
         return result[:limit]
+
 
     def click_control(self, name):
         self._raise_if_task_stopped()
@@ -574,6 +593,7 @@ class WindowsDesktopBackend:
             raise
         except Exception as exc:
             raise DesktopControlError("Could not click the selected UI Automation control.") from exc
+
 
     def operate_control(self, name, operation, value=None):
         """Use UIA control patterns; never fall back to blind coordinate clicks."""
@@ -658,6 +678,7 @@ class WindowsDesktopBackend:
             raise
         except Exception as exc:
             raise DesktopControlError("Windows UI Automation could not complete and verify the requested control operation.") from exc
+
 
     def open_url(self, url):
         self._raise_if_task_stopped()
