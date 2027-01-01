@@ -1,7 +1,8 @@
 """Register guarded desktop actions for the trusted AI tool registry."""
 import re
 
-from manisha.core.desktop_control import DesktopControlError\nfrom manisha.core.task_session import TaskCancelledError
+from manisha.core.desktop_control import DesktopControlError
+from manisha.core.task_session import TaskCancelledError
 
 
 _SENSITIVE_TASK_TERMS = re.compile(
@@ -440,7 +441,9 @@ def register_desktop_tools(registry, controller, *, user_request):
             pass
         from manisha.core.windows_apps import open_windows_app
         try:
-            result = open_windows_app(\n                target, check_task=controller.task_session.raise_if_stopped\n            )
+            result = open_windows_app(
+                target, check_task=controller.task_session.raise_if_stopped
+            )
         except TaskCancelledError:
             raise
         except (ValueError, FileNotFoundError, OSError) as exc:
