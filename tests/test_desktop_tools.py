@@ -489,7 +489,7 @@ def test_open_app_is_registered_as_a_routine_local_launch(monkeypatch):
     opened = []
     monkeypatch.setattr(
         "manisha.core.windows_apps.open_windows_app",
-        lambda name: opened.append(name) or {"opened": name, "target": "calc.exe"},
+        lambda name, check_task=None: opened.append(name) or {"opened": name, "target": "calc.exe"},
     )
     result = call(registry, "desktop.open_app", {"name": "Calculator"}, session)
     assert result["status"] == "success"
@@ -502,7 +502,7 @@ def test_open_app_accepts_named_app_in_a_productivity_task(monkeypatch):
     opened = []
     monkeypatch.setattr(
         "manisha.core.windows_apps.open_windows_app",
-        lambda name: opened.append(name) or {"opened": name, "target": "excel.lnk"},
+        lambda name, check_task=None: opened.append(name) or {"opened": name, "target": "excel.lnk"},
     )
     result = call(registry, "desktop.open_app", {"name": "Excel"}, session)
     assert result["status"] == "success"
