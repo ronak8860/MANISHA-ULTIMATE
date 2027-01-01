@@ -149,8 +149,8 @@ def test_windows_desktop_backend_uses_the_integrated_freefall_adapter():
 
     backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
     backend._input_adapter = Adapter()
-    backend._task_session = Active()
     backend.screen_bounds = lambda: (0, 0, 100, 100)
+    backend.bind_task_session(Active())
     backend.click(12, 34)
     assert backend._input_adapter.session is not None
     assert backend._input_adapter.actions == [("click", 12, 34)]
