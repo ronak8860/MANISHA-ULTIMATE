@@ -388,3 +388,68 @@ def test_windows_backend_uses_freefall_physical_virtual_screen_bounds():
     backend._input_adapter = Adapter()
     backend._task_session = TaskSession()
     assert backend.screen_bounds() == (-1920, 0, 3840, 1080)
+
+
+
+def test_backend_binds_manual_takeover_monitor_to_task_session(monkeypatch):
+    import sys
+
+    calls = []
+
+    class Adapter:
+        def bind_task_session(self, session):
+            calls.append(("bind", session))
+        def release_all_inputs(self):
+            calls.append(("release",))
+
+    class Monitor:
+        def __init__(self, session):
+            self.session = session
+        def start(self):
+            calls.append(("start", self.session))
+            return self
+        def stop(self):
+            calls.append(("stop",))
+
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(
+        "manisha.core.freefall_input_monitor.WindowsInputMonitor", Monitor
+    )
+    backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
+    backend._input_adapter = Adapter()
+    backend._input_monitor = None
+    session = TaskSession()
+    backend.bind_task_session(session)
+    session.stop("user_input_takeover")
+    assert calls == [("bind", session), ("start", session), ("stop",), ("release",)]
+
+
+def test_backend_fails_closed_if_manual_takeover_monitor_cannot_start(monkeypatch):
+    import sys
+
+    calls = []
+
+    class Adapter:
+        def bind_task_session(self, session):
+            pass
+        def release_all_inputs(self):
+            calls.append("release")
+
+    class BrokenMonitor:
+        def __init__(self, session):
+            self.session = session
+        def start(self):
+            raise RuntimeError("hook installation failed")
+        def stop(self):
+            calls.append("stop")
+
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(
+        "manisha.core.freefall_input_monitor.WindowsInputMonitor", BrokenMonitor
+    )
+    backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
+    backend._input_adapter = Adapter()
+    backend._input_monitor = None
+    with pytest.raises(DesktopControlError, match="takeover monitor"):
+        backend.bind_task_session(TaskSession())
+    assert calls == ["release"]
