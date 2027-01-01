@@ -446,3 +446,48 @@ def test_summary_dashboard_rejects_existing_sheet_and_non_numeric_metric(tmp_pat
     )
     assert result["non_numeric_metric_rows"] == 1
     assert result["total_numeric_value"] == 3
+
+
+@pytest.mark.parametrize(
+    "operation",
+    ["put_formula", "fill_formula", "add_chart"],
+)
+def test_excel_writers_never_overwrite_the_source_workbook(tmp_path, operation):
+    source = workbook_file(tmp_path)
+    workbook = load_workbook(source)
+    workbook["Orders"]["D2"] = "=A2*B2"
+    workbook.save(source)
+    original_bytes = source.read_bytes()
+
+    with pytest.raises(ValueError, match="separate output"):
+        if operation == "put_formula":
+            ExcelTools.put_formula(source, source, "Orders", "E2", "=1+1")
+        elif operation == "fill_formula":
+            ExcelTools.fill_formula(source, source, "Orders", "D2", "D3:D4")
+        else:
+            ExcelTools.add_chart(source, source, "Orders", "A1:A2", "B1:B2")
+
+    assert source.read_bytes() == original_bytes
+
+
+@pytest.mark.parametrize(
+    "operation",
+    ["put_formula", "fill_formula", "add_chart"],
+)
+def test_excel_writers_never_overwrite_an_existing_output(tmp_path, operation):
+    source = workbook_file(tmp_path)
+    workbook = load_workbook(source)
+    workbook["Orders"]["D2"] = "=A2*B2"
+    workbook.save(source)
+    output = tmp_path / "existing.xlsx"
+    output.write_bytes(b"preserve-existing-output")
+
+    with pytest.raises(FileExistsError, match="already exists"):
+        if operation == "put_formula":
+            ExcelTools.put_formula(source, output, "Orders", "E2", "=1+1")
+        elif operation == "fill_formula":
+            ExcelTools.fill_formula(source, output, "Orders", "D2", "D3:D4")
+        else:
+            ExcelTools.add_chart(source, output, "Orders", "A1:A2", "B1:B2")
+
+    assert output.read_bytes() == b"preserve-existing-output"
