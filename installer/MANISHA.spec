@@ -5,6 +5,7 @@ from PyInstaller.utils.hooks import collect_submodules
 repo_root = Path(SPECPATH).resolve().parent.parent
 native_root = repo_root / "native" / "bin"
 tesseract_root = repo_root / "release" / "tesseract"
+third_party_root = repo_root / "third_party"
 
 binaries = []
 for dll_name in ("manisha_native.dll", "manisha_policy.dll"):
@@ -15,6 +16,8 @@ for dll_name in ("manisha_native.dll", "manisha_policy.dll"):
 datas = []
 if tesseract_root.is_dir():
     datas.append((str(tesseract_root), "tesseract"))
+if third_party_root.is_dir():
+    datas.append((str(third_party_root), "third_party"))
 
 hiddenimports = (\n    collect_submodules("openpyxl")\n    + collect_submodules("cv2")\n    + collect_submodules("uiautomation")\n)
 a = Analysis(
