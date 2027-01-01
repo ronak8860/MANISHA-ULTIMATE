@@ -928,3 +928,31 @@ def test_native_input_cleanup_still_runs_after_task_stop():
     backend.release_all_inputs()
 
     assert backend._user32.count > 0
+
+
+
+def test_desktop_controller_accepts_coordinates_on_all_virtual_monitors():
+    class MultiMonitorBackend(FakeBackend):
+        def screen_bounds(self):
+            return (-1920, 0, 3840, 1080)
+
+    backend = MultiMonitorBackend()
+    desktop = controller(backend)
+    desktop.click(-1919, 0)
+    desktop.move_mouse(1919, 1079)
+    assert backend.actions == [
+        ("click", -1919, 0),
+        ("move", 1919, 1079),
+    ]
+
+
+@pytest.mark.parametrize("x,y", [(-1921, 0), (0, -1), (1920, 0), (0, 1080)])
+def test_desktop_controller_rejects_points_outside_virtual_monitor_union(x, y):
+    class MultiMonitorBackend(FakeBackend):
+        def screen_bounds(self):
+            return (-1920, 0, 3840, 1080)
+
+    backend = MultiMonitorBackend()
+    with pytest.raises(DesktopControlError):
+        controller(backend).click(x, y)
+    assert backend.actions == []
