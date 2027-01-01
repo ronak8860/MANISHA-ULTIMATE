@@ -441,7 +441,7 @@ class WindowsDesktopBackend:
                 raise DesktopControlError("Window title changed or became ambiguous before activation.")
             self._raise_if_task_stopped()
             from manisha.core.openultron_uia import focus_window
-            if not focus_window(int(matches[0].handle)):
+            if not focus_window(int(matches[0].handle), input_adapter=self._input_adapter):
                 raise DesktopControlError("Windows did not focus the requested application window.")
             self._raise_if_task_stopped()
             active = self._desktop(backend="uia").get_active()
