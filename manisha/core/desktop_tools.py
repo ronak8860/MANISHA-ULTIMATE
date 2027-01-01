@@ -421,30 +421,29 @@ def register_desktop_tools(registry, controller, *, user_request):
         # Reuse a unique visible app window rather than launching duplicates.
         try:
             visible_windows = controller.list_windows(30)
-            matches = [
-                item for item in visible_windows
-                if any(
-                    re.search(rf"\b{re.escape(word)}\b", item.get("title", ""), re.IGNORECASE)
-                    for word in target_words
-                )
-            ]
-            exact = [
-                item for item in matches
-                if target.casefold() in item.get("title", "").casefold()
-            ]
-            if len(exact) == 1:
-                matches = exact
-            if len(matches) == 1:
-                title = matches[0]["title"]
-                controller.activate_window(title)
-                return {"action": "open_app", "opened": target, "already_open": True, "window_title": title}
-            if len(matches) > 1:
-                raise DesktopControlError("More than one matching app window is open; specify which window to use.")
-        except (DesktopControlError, TaskCancelledError):
+        except TaskCancelledError:
             raise
         except Exception:
-            # If window enumeration is unavailable, fall back to Start Menu launch.
-            pass
+            visible_windows = []
+        matches = [
+            item for item in visible_windows
+            if any(
+                re.search(rf"\b{re.escape(word)}\b", item.get("title", ""), re.IGNORECASE)
+                for word in target_words
+            )
+        ]
+        exact = [
+            item for item in matches
+            if target.casefold() in item.get("title", "").casefold()
+        ]
+        if len(exact) == 1:
+            matches = exact
+        if len(matches) == 1:
+            title = matches[0]["title"]
+            controller.activate_window(title)
+            return {"action": "open_app", "opened": target, "already_open": True, "window_title": title}
+        if len(matches) > 1:
+            raise DesktopControlError("More than one matching app window is open; specify which window to use.")
         from manisha.core.windows_apps import open_windows_app
         try:
             result = open_windows_app(
