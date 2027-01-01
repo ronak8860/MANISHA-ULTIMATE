@@ -73,7 +73,7 @@ def _start_menu_shortcuts(env: dict[str, str]) -> dict[str, Path]:
     return found
 
 
-def open_windows_app(name: str, *, startfile=None, env=None) -> dict[str, str]:
+def open_windows_app(name: str, *, startfile=None, env=None, check_task=None) -> dict[str, str]:
     """Open one allowlisted Windows app or one uniquely matched Start Menu shortcut.
 
     No shell, command interpreter, user-supplied executable path, or arguments
@@ -88,13 +88,13 @@ def open_windows_app(name: str, *, startfile=None, env=None) -> dict[str, str]:
 
     fixed_target = _ALIASES.get(key)
     if fixed_target:
-        opener(fixed_target)
+        if callable(check_task):\n            check_task()\n        opener(fixed_target)
         return {"opened": name.strip(), "target": fixed_target}
 
     shortcuts = _start_menu_shortcuts(os.environ if env is None else env)
     exact = shortcuts.get(key)
     if exact is not None:
-        opener(str(exact))
+        if callable(check_task):\n            check_task()\n        opener(str(exact))
         return {"opened": exact.stem, "target": str(exact)}
 
     partial = sorted(
@@ -105,6 +105,6 @@ def open_windows_app(name: str, *, startfile=None, env=None) -> dict[str, str]:
         choices = ", ".join(path.stem for path in partial[:5])
         raise ValueError(f"Application name is ambiguous; matching Start Menu apps: {choices}.")
     if len(partial) == 1:
-        opener(str(partial[0]))
+        if callable(check_task):\n            check_task()\n        opener(str(partial[0]))
         return {"opened": partial[0].stem, "target": str(partial[0])}
     raise FileNotFoundError(f"MANISHA could not find an app called {name.strip()} on this PC.")
