@@ -537,3 +537,31 @@ def test_open_app_reuses_existing_unique_window_instead_of_launching_duplicate(m
     assert result["status"] == "success"
     assert result["result"]["already_open"] is True
     assert backend.actions == [("activate_window", "Book1 - Excel")]
+
+
+
+def test_close_window_is_registered_as_local_cancel_action():
+    registry, backend, session = make_registry("Close Book1 - Excel.")
+    backend.list_windows = lambda limit=30: [
+        {"title": "Book1 - Excel", "visible": True, "enabled": True}
+    ]
+    backend.close_window = lambda title: backend.actions.append(("close_window", title))
+    result = call(
+        registry, "desktop.close_window", {"title": "Book1 - Excel"}, session
+    )
+    assert result["status"] == "success"
+    assert result["result"]["action"] == "close_window"
+    assert backend.actions == [("close_window", "Book1 - Excel")]
+
+
+def test_close_window_requires_explicit_close_intent():
+    registry, _backend, session = make_registry("Please inspect this workbook.")
+    with pytest.raises(DesktopControlError, match="close"):
+        call(registry, "desktop.close_window", {"title": "Book1 - Excel"}, session)
+
+
+def test_close_window_is_blocked_for_payment_or_credential_tasks():
+    registry, backend, session = make_registry("Close the banking app after completing payment.")
+    with pytest.raises(DesktopControlError, match="payment or credential"):
+        call(registry, "desktop.close_window", {"title": "Banking"}, session)
+    assert backend.actions == []
