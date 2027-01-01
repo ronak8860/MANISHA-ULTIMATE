@@ -107,7 +107,8 @@ def test_scroll_uses_vertical_and_horizontal_wheel_units():
     assert [event.mi.mouseData for event in events] == [(-360) & 0xFFFFFFFF, (-240) & 0xFFFFFFFF]
 
 
-def test_sendinput_partial_batch_is_reported():
+def test_sendinput_partial_batch_is_reported(monkeypatch):
+    monkeypatch.setattr("manisha.core.freefall_windows.ctypes.get_last_error", lambda: 5, raising=False)
     backend, _ = make_backend()
     backend._user32.SendInput = lambda count, batch, size: count - 1
     with pytest.raises(OSError, match="SendInput failed"):
