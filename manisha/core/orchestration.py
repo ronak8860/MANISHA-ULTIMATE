@@ -266,10 +266,9 @@ class MissionRunner:
         if isinstance(max_steps, bool) or not isinstance(max_steps, int) or not 1 <= max_steps <= 100:
             raise MissionPlanError("max_steps must be an integer from 1 to 100.")
         if (isinstance(max_duration_seconds, bool)
-                or not isinstance(max_duration_seconds, (int, float))
-                or not math.isfinite(max_duration_seconds)
+                or not isinstance(max_duration_seconds, int)
                 or not 1 <= max_duration_seconds <= 300):
-            raise MissionPlanError("max_duration_seconds must be a finite number from 1 to 300.")
+            raise MissionPlanError("max_duration_seconds must be an integer from 1 to 300.")
         if should_stop is not None and not callable(should_stop):
             raise MissionPlanError("Mission stop guard must be callable.")
         stop_guard = should_stop if should_stop is not None else (lambda: False)
@@ -480,6 +479,17 @@ class MissionRunner:
                         expected_worker_id=self.worker_id,
                     )
                     return {"status": "PAUSED", "mission": self.store.get(mission_id)}
+                if time.monotonic() >= deadline and executed_steps < total:
+                    reason = "Execution paused after reaching the per-run time budget."
+                    self.store.transition(
+                        mission_id, "PAUSED", reason=reason,
+                        expected_worker_id=self.worker_id,
+                    )
+                    return {
+                        "status": "PAUSED", "budget_exhausted": "max_duration_seconds",
+                        "executed_steps": executed_steps,
+                        "reason": reason, "mission": self.store.get(mission_id),
+                    }
             mission = self.store.transition(
                 mission_id, "COMPLETED", reason="All mission steps completed.",
                 expected_worker_id=self.worker_id,
