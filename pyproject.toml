@@ -27,6 +27,7 @@ windows = [
   "pyautogui>=0.9.54; platform_system == 'Windows'",
   "pywinauto>=0.6.9; platform_system == 'Windows'",
   "comtypes>=1.2.0; platform_system == 'Windows'",
+  "uiautomation>=2.0.20; platform_system == 'Windows'",
 ]
 
 [project.scripts]
