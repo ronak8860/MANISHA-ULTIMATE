@@ -352,3 +352,39 @@ def test_window_activation_stops_after_visibility_check_before_enabled_check():
     with pytest.raises(TaskCancelledError, match="user_cancelled"):
         backend.activate_window("Notepad")
     assert calls == []
+
+
+
+def test_openultron_ui_automation_control_is_clicked_through_freefall_adapter(monkeypatch):
+    calls = []
+
+    class Adapter:
+        def click(self, x, y):
+            calls.append(("click", x, y))
+
+    backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
+    backend._input_adapter = Adapter()
+    backend._task_session = TaskSession()
+    monkeypatch.setattr(
+        "manisha.core.openultron_uia.inspect_controls",
+        lambda query, limit: [{
+            "name": "Save", "control_type": "Button", "x": 75, "y": 35,
+            "visible": True, "enabled": True, "is_password": False,
+        }],
+    )
+    backend.click_control("Save")
+    assert calls == [("click", 75, 35)]
+
+
+def test_windows_backend_uses_freefall_physical_virtual_screen_bounds():
+    class InputBackend:
+        def _virtual_screen(self):
+            return (-1920, 0, 3840, 1080)
+
+    class Adapter:
+        backend = InputBackend()
+
+    backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
+    backend._input_adapter = Adapter()
+    backend._task_session = TaskSession()
+    assert backend.screen_bounds() == (-1920, 0, 3840, 1080)
