@@ -468,6 +468,40 @@ def register_desktop_tools(registry, controller, *, user_request):
         handler=open_app,
     )
 
+    def close_window(payload):
+        if sensitive_task:
+            raise DesktopControlError(
+                "Window closing is disabled for payment or credential tasks."
+            )
+        if not re.search(
+            r"\b(close|exit|quit|shut|band|khatam)\b", request, re.IGNORECASE
+        ):
+            raise DesktopControlError(
+                "The user task must explicitly request closing or exiting a window."
+            )
+        title = payload["title"].strip()
+        if not title:
+            raise DesktopControlError("An exact window title is required.")
+        controller.close_window(title)
+        return {"action": "close_window", "title": title, "mode": "graceful"}
+
+    registry.register(
+        name="desktop.close_window",
+        description=(
+            "Gracefully request closure of one exact visible Windows window. "
+            "Use desktop.list_windows first and pass its exact title. Applications "
+            "may show their own unsaved-changes prompt; never force-terminate or auto-confirm it."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {"title": {"type": "string", "description": "Exact title returned by desktop.list_windows."}},
+            "required": ["title"],
+            "additionalProperties": False,
+        },
+        action={"kind": "cancel", "scope": "local"},
+        handler=close_window,
+    )
+
     registry.register(
         name="desktop.list_windows", description="List up to 30 visible Windows application windows and their titles.",
         input_schema={"type":"object","properties":{"limit":{"type":"integer"}},"required":[],"additionalProperties":False},
