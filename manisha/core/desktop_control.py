@@ -476,6 +476,7 @@ class WindowsDesktopBackend:
             raise DesktopControlError("Window title must match exactly one visible enabled window.")
         # WM_CLOSE is graceful: applications can show their own unsaved-changes prompt.
         # MANISHA never force-terminates the process or auto-confirms that prompt.
+        self._raise_if_task_stopped()
         matches[0].close()
         self._raise_if_task_stopped()
 
