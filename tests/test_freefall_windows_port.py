@@ -9,8 +9,8 @@ import pytest
 from manisha.core.freefall_compat import OSEvent
 from manisha.core.freefall_windows import (
     INPUT, OUR_TAG, WindowsBackend, normalize_absolute, typing_clusters,
-    type_chunks,
 )
+from manisha.core.freefall_compat import type_chunks
 
 
 def test_input_structure_matches_win32_pointer_width():
