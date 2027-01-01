@@ -71,6 +71,11 @@ class DesktopController:
             raise DesktopControlError("An active task session is required.")
 
     def click(self, x, y):
+        adapter = getattr(self, "_input_adapter", None)
+        if adapter is not None:
+            adapter.click(x, y)
+            self._raise_if_task_stopped()
+            return
         self._authorize()
         if (isinstance(x, bool) or not isinstance(x, int)
                 or isinstance(y, bool) or not isinstance(y, int)):
@@ -92,18 +97,33 @@ class DesktopController:
             raise DesktopControlError("Coordinates are outside the current screen.")
 
     def move_mouse(self, x, y):
+        adapter = getattr(self, "_input_adapter", None)
+        if adapter is not None:
+            adapter.move_mouse(x, y)
+            self._raise_if_task_stopped()
+            return
         self._authorize()
         self._validate_point(x, y)
         self.backend.move_mouse(x, y)
         self._authorize()
 
     def double_click(self, x, y):
+        adapter = getattr(self, "_input_adapter", None)
+        if adapter is not None:
+            adapter.double_click(x, y)
+            self._raise_if_task_stopped()
+            return
         self._authorize()
         self._validate_point(x, y)
         self.backend.double_click(x, y)
         self._authorize()
 
     def drag(self, start_x, start_y, end_x, end_y, *, duration=0.5):
+        adapter = getattr(self, "_input_adapter", None)
+        if adapter is not None:
+            adapter.drag(start_x, start_y, end_x, end_y, duration)
+            self._raise_if_task_stopped()
+            return
         self._authorize()
         self._validate_point(start_x, start_y)
         self._validate_point(end_x, end_y)
@@ -138,6 +158,11 @@ class DesktopController:
         self._authorize()
 
     def press_key(self, key):
+        adapter = getattr(self, "_input_adapter", None)
+        if adapter is not None:
+            adapter.press_key(key)
+            self._raise_if_task_stopped()
+            return
         self._authorize()
         if not isinstance(key, str):
             raise DesktopControlError("Keyboard key must be text.")
@@ -148,6 +173,11 @@ class DesktopController:
         self._authorize()
 
     def scroll(self, amount):
+        adapter = getattr(self, "_input_adapter", None)
+        if adapter is not None:
+            adapter.scroll(amount)
+            self._raise_if_task_stopped()
+            return
         self._authorize()
         if isinstance(amount, bool) or not isinstance(amount, int) or not -1000 <= amount <= 1000:
             raise DesktopControlError("Scroll amount must be an integer between -1000 and 1000.")
@@ -155,6 +185,11 @@ class DesktopController:
         self._authorize()
 
     def type_text(self, value):
+        adapter = getattr(self, "_input_adapter", None)
+        if adapter is not None:
+            adapter.type_text(value)
+            self._raise_if_task_stopped()
+            return
         self._authorize()
         if not isinstance(value, str) or not value or len(value) > 4000 or "\x00" in value:
             raise DesktopControlError("Text must be non-empty, at most 4000 characters, and contain no NUL.")
@@ -337,6 +372,10 @@ class WindowsDesktopBackend:
     def __init__(self):
         if __import__("sys").platform != "win32":
             raise DesktopControlError("Desktop automation is available only on Windows.")
+        # FreeFall's tested SendInput backend sets per-monitor DPI awareness before
+        # any screen library is initialized. MANISHA retains its own policy/UIA layer.
+        from manisha.core.freefall_adapter import FreeFallInputAdapter
+        self._input_adapter = FreeFallInputAdapter()
         try:
             import pyautogui
             from pywinauto import Desktop
@@ -448,6 +487,9 @@ class WindowsDesktopBackend:
     def bind_task_session(self, task_session):
         """Attach the task's cancellation signal to interruptible backend work."""
         self._task_session = task_session
+        adapter = getattr(self, "_input_adapter", None)
+        if adapter is not None:
+            adapter.bind_task_session(task_session)
 
     def _raise_if_task_stopped(self):
         session = getattr(self, "_task_session", None)
@@ -562,6 +604,10 @@ class WindowsDesktopBackend:
         self._raise_if_task_stopped()
 
     def release_all_inputs(self):
+        adapter = getattr(self, "_input_adapter", None)
+        if adapter is not None:
+            adapter.release_all_inputs()
+            return
         if hasattr(self, "_user32"):
             release_events = []
             for vk in (0x10, 0x11, 0x12, 0x5B, 0x5C, 0x0D, 0x09, 0x1B, 0x20, 0x08, 0x2E):
