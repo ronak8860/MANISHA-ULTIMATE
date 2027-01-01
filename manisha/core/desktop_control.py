@@ -389,12 +389,16 @@ class WindowsDesktopBackend:
 
     def click(self, x, y):
         self._raise_if_task_stopped()
-        self._send_mouse_events(
-            self._absolute_move_event(x, y),
-            _mouse_input(_MOUSE_LEFTDOWN),
-            _mouse_input(_MOUSE_LEFTUP),
-        )
-        self._raise_if_task_stopped()
+        try:
+            self._send_mouse_events(
+                self._absolute_move_event(x, y),
+                _mouse_input(_MOUSE_LEFTDOWN),
+                _mouse_input(_MOUSE_LEFTUP),
+            )
+            self._raise_if_task_stopped()
+        except Exception:
+            self.release_all_inputs()
+            raise
 
     def press_key(self, key):
         self._raise_if_task_stopped()
@@ -410,8 +414,12 @@ class WindowsDesktopBackend:
         for vk in reversed(virtual_keys):
             flags = _KEY_UP | (_KEY_EXTENDED if vk in _EXTENDED_VKS else 0)
             events.append(_keyboard_input(vk=vk, flags=flags))
-        self._send_mouse_events(*events)
-        self._raise_if_task_stopped()
+        try:
+            self._send_mouse_events(*events)
+            self._raise_if_task_stopped()
+        except Exception:
+            self.release_all_inputs()
+            raise
 
     def move_mouse(self, x, y):
         self._raise_if_task_stopped()
@@ -420,18 +428,22 @@ class WindowsDesktopBackend:
 
     def double_click(self, x, y):
         self._raise_if_task_stopped()
-        self._send_mouse_events(
-            self._absolute_move_event(x, y),
-            _mouse_input(_MOUSE_LEFTDOWN),
-            _mouse_input(_MOUSE_LEFTUP),
-        )
-        time.sleep(0.08)
-        self._raise_if_task_stopped()
-        self._send_mouse_events(
-            _mouse_input(_MOUSE_LEFTDOWN),
-            _mouse_input(_MOUSE_LEFTUP),
-        )
-        self._raise_if_task_stopped()
+        try:
+            self._send_mouse_events(
+                self._absolute_move_event(x, y),
+                _mouse_input(_MOUSE_LEFTDOWN),
+                _mouse_input(_MOUSE_LEFTUP),
+            )
+            time.sleep(0.08)
+            self._raise_if_task_stopped()
+            self._send_mouse_events(
+                _mouse_input(_MOUSE_LEFTDOWN),
+                _mouse_input(_MOUSE_LEFTUP),
+            )
+            self._raise_if_task_stopped()
+        except Exception:
+            self.release_all_inputs()
+            raise
 
     def bind_task_session(self, task_session):
         """Attach the task's cancellation signal to interruptible backend work."""
@@ -605,7 +617,11 @@ class WindowsDesktopBackend:
                 unit = int.from_bytes(encoded[offset:offset + 2], "little")
                 events.append(_keyboard_input(scan=unit, flags=_KEY_UNICODE))
                 events.append(_keyboard_input(scan=unit, flags=_KEY_UNICODE | _KEY_UP))
-            self._send_mouse_events(*events)
+            try:
+                self._send_mouse_events(*events)
+            except Exception:
+                self.release_all_inputs()
+                raise
             if wait_for_stop is not None:
                 if wait_for_stop(timeout=0.015):
                     self._raise_if_task_stopped()
