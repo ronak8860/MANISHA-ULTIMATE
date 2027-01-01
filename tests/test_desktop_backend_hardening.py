@@ -453,3 +453,28 @@ def test_backend_fails_closed_if_manual_takeover_monitor_cannot_start(monkeypatc
     with pytest.raises(DesktopControlError, match="takeover monitor"):
         backend.bind_task_session(TaskSession())
     assert calls == ["release"]
+
+
+
+def test_window_close_rechecks_task_stop_before_wm_close():
+    session = TaskSession()
+    calls = []
+
+    class Window:
+        def window_text(self):
+            return "Notepad"
+        def is_visible(self):
+            return True
+        def is_enabled(self):
+            session.stop("user_input_takeover")
+            return True
+        def close(self):
+            calls.append("close")
+
+    backend = make_backend(object(), session)
+    backend._desktop = lambda backend: type(
+        "Desktop", (), {"windows": lambda self: [Window()]}
+    )()
+    with pytest.raises(TaskCancelledError, match="user_input_takeover"):
+        backend.close_window("Notepad")
+    assert calls == []
