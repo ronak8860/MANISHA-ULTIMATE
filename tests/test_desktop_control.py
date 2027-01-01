@@ -198,30 +198,18 @@ def test_failing_stop_callback_does_not_prevent_other_cleanup():
     assert session.is_active() is False
 
 
-def test_windows_backend_cleanup_attempts_extended_keys_and_all_mouse_buttons():
+def test_windows_backend_cleanup_delegates_to_freefall_agent_input_tracking():
+    calls = []
+
+    class FakeAdapter:
+        def release_all_inputs(self):
+            calls.append("release_agent_held_inputs")
+
     from manisha.core.desktop_control import WindowsDesktopBackend
-
-    class FakePyAutoGUI:
-        def __init__(self):
-            self.keys = []
-            self.buttons = []
-
-        def keyUp(self, key):
-            self.keys.append(key)
-            if key == "ctrlleft":
-                raise RuntimeError("key already released")
-
-        def mouseUp(self, button):
-            self.buttons.append(button)
-
     backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
-    backend._pyautogui = FakePyAutoGUI()
+    backend._input_adapter = FakeAdapter()
     backend.release_all_inputs()
-    assert {"ctrlleft", "ctrlright", "altleft", "altright",
-            "shiftleft", "shiftright", "winleft", "winright",
-            "esc", "tab", "backspace", "delete"} <= set(backend._pyautogui.keys)
-    assert backend._pyautogui.buttons == ["left", "middle", "right"]
-
+    assert calls == ["release_agent_held_inputs"]
 
 def test_move_mouse_and_double_click_are_screen_bounded():
     backend = FakeBackend()
