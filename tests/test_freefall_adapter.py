@@ -84,3 +84,64 @@ def test_release_all_attempts_all_mouse_buttons_and_modifiers_after_stop():
     assert ("mouse_up", None, "left") in released
     assert ("mouse_up", None, "middle") in released
     assert ("mouse_up", None, "right") in released
+
+
+
+def test_click_releases_button_if_task_stops_immediately_after_mouse_down():
+    backend = FakeBackend()
+
+    class StopAfterSecondCheck:
+        def __init__(self):
+            self.checks = 0
+        def raise_if_stopped(self):
+            self.checks += 1
+            if self.checks == 2:
+                raise RuntimeError("emergency_stop")
+
+    adapter = FreeFallInputAdapter(backend=backend)
+    adapter.bind_task_session(StopAfterSecondCheck())
+    with pytest.raises(RuntimeError, match="emergency_stop"):
+        adapter.click(20, 30)
+    assert [event.kind for event in backend.events] == ["mouse_down", "mouse_up"]
+
+
+def test_press_key_releases_modifiers_when_task_stops_after_key_down():
+    backend = FakeBackend()
+
+    class StopAfterKeyDown:
+        def __init__(self):
+            self.checks = 0
+        def raise_if_stopped(self):
+            self.checks += 1
+            if self.checks == 3:
+                raise RuntimeError("emergency_stop")
+
+    adapter = FreeFallInputAdapter(backend=backend)
+    adapter.bind_task_session(StopAfterKeyDown())
+    with pytest.raises(RuntimeError, match="emergency_stop"):
+        adapter.press_key("ctrl+s")
+    assert any(event.kind == "key_up" and event.key == "control" for event in backend.events)
+
+
+def test_windows_desktop_backend_uses_the_integrated_freefall_adapter():
+    from manisha.core.desktop_control import WindowsDesktopBackend
+
+    class Active:
+        def is_active(self):
+            return True
+
+    class Adapter:
+        def __init__(self):
+            self.actions = []
+            self.session = None
+        def bind_task_session(self, session):
+            self.session = session
+        def click(self, x, y):
+            self.actions.append(("click", x, y))
+
+    backend = WindowsDesktopBackend.__new__(WindowsDesktopBackend)
+    backend._input_adapter = Adapter()
+    backend.bind_task_session(Active())
+    backend.click(12, 34)
+    assert backend._input_adapter.session is not None
+    assert backend._input_adapter.actions == [("click", 12, 34)]
