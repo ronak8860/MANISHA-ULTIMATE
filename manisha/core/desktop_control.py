@@ -270,7 +270,7 @@ _KEY_UP = 0x0002
 _KEY_UNICODE = 0x0004
 _WHEEL_DELTA = 120
 _VIRTUAL_SCREEN = (76, 77, 78, 79)
-_INPUT_TAG = 0x4D414E49534841
+_INPUT_TAG = 0x4D414E49
 
 class _MOUSEINPUT(ctypes.Structure):
     _fields_ = [
@@ -308,7 +308,7 @@ def normalize_absolute(x, y, left, top, width, height):
     return max(0, min(65535, px)), max(0, min(65535, py))
 
 _KEY_VKS = {
-    **{chr(code): code for code in range(ord("A"), ord("Z") + 1)},
+    **{chr(code).lower(): code for code in range(ord("A"), ord("Z") + 1)},
     **{str(code): ord(str(code)) for code in range(10)},
     "enter": 0x0D, "tab": 0x09, "space": 0x20, "backspace": 0x08,
     "delete": 0x2E, "esc": 0x1B, "home": 0x24, "end": 0x23,
@@ -352,10 +352,11 @@ class WindowsDesktopBackend:
         self._user32.GetSystemMetrics.argtypes = [ctypes.c_int]
         self._user32.GetSystemMetrics.restype = ctypes.c_int
 
-    def _send_mouse_events(self, *events):
+    def _send_mouse_events(self, *events, check_task=True):
         if not events:
             return
-        self._raise_if_task_stopped()
+        if check_task:
+            self._raise_if_task_stopped()
         batch = (_INPUT * len(events))(*events)
         sent = self._user32.SendInput(len(events), batch, ctypes.sizeof(_INPUT))
         if sent != len(events):
@@ -363,7 +364,8 @@ class WindowsDesktopBackend:
             raise DesktopControlError(
                 "Windows accepted only part of a desktop input batch; remaining input was not sent."
             ) from OSError(error, "SendInput failed")
-        self._raise_if_task_stopped()
+        if check_task:
+            self._raise_if_task_stopped()
 
     def _absolute_move_event(self, x, y):
         left, top, width, height = (
@@ -466,7 +468,7 @@ class WindowsDesktopBackend:
                         time.sleep(min(0.02, remaining))
                 self._raise_if_task_stopped()
         finally:
-            self._send_mouse_events(_mouse_input(_MOUSE_LEFTUP))
+            self._send_mouse_events(_mouse_input(_MOUSE_LEFTUP), check_task=False)
 
     def list_windows(self, limit=30):
         try:
@@ -558,7 +560,7 @@ class WindowsDesktopBackend:
                 _mouse_input(_MOUSE_MIDDLEUP),
             ])
             try:
-                self._send_mouse_events(*release_events)
+                self._send_mouse_events(*release_events, check_task=False)
             except Exception:
                 pass
         # Retain the established best-effort PyAutoGUI cleanup as a second path.
